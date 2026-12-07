@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.1
 
 - Music bar always visible: under Account > Appearance the new switch "Always show the music bar" keeps the music bar (or the mini player) at the bottom of every page, as on the music page, on the computer and on the phone. Off by default: outside the music page the bar then shows only while music plays and for 15 minutes afterwards, as before. The setting belongs to the account and applies to all its devices; without the Music section it is not offered.
 
