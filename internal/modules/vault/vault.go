@@ -48,6 +48,8 @@ const (
 	maxPrivateBlob = 8192
 	// maxNameBlob: verschlüsselter Name einer Gruppe.
 	maxNameBlob = 2048
+	// maxPinsBlob: verschlüsselte Liste der gemerkten Schlüssel der Empfänger.
+	maxPinsBlob = 256 << 10
 	// Körper der Anfragen.
 	maxBody      = 256 << 10
 	maxBatchBody = 8 << 20
@@ -156,6 +158,8 @@ func (m *Module) Routes() http.Handler {
 	mux.HandleFunc("GET /pending", m.handlePending)
 	mux.HandleFunc("POST /sharekeys", m.handleShareKeys)
 	mux.HandleFunc("GET /shared", m.handleShared)
+	mux.HandleFunc("GET /pins", m.handlePins)
+	mux.HandleFunc("PUT /pins", m.handlePinsUpdate)
 	return mux
 }
 

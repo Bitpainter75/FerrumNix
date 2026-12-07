@@ -15,6 +15,8 @@
 // binden: ein Eintrag lässt sich auf dem Server nicht gegen einen anderen tauschen.
 // Format eines verschlüsselten Werts: "v1:<IV>:<Geheimtext>" in Base64url, IV 96 Bit zufällig.
 
+import { formatFingerprint } from './vaultpins.js'
+
 export const KDF_ITERATIONS = 600000
 const enc = new TextEncoder()
 const dec = new TextDecoder()
@@ -68,6 +70,7 @@ export const aad = {
 	shareItem: (owner, id) => `fnx-vault|v1|share-item|${owner}|${id}`,
 	shareGroup: (owner, id, version) => `fnx-vault|v1|share-group|${owner}|${id}|${version}`,
 	export: () => 'fnx-vault|v1|export',
+	sharePins: (uid) => `fnx-vault|v1|share-pins|${uid}|pins`,
 	passkey: (uid, credentialId) => `fnx-vault|v1|vault-key|${uid}|passkey|${credentialId}`,
 	attachmentKey: (owner, itemId, attId) => `fnx-vault|v1|attachment-key|${owner}|${itemId}|${attId}`,
 	attachmentMeta: (owner, attId) => `fnx-vault|v1|attachment-meta|${owner}|${attId}`,
@@ -265,9 +268,14 @@ export async function shareUnwrap(privateKey, blob, label) {
 // fingerprint: kurzer Fingerabdruck eines öffentlichen Schlüssels (SHA-256, 16 Byte als Hex in
 // Gruppen zu vier), zum Vergleichen über einen anderen Weg.
 export async function fingerprint(publicKeyText) {
+	return formatFingerprint(await keyHash(publicKeyText))
+}
+
+// keyHash: SHA-256 des öffentlichen Schlüssels (SPKI) als Hex, für gemerkte Schlüssel der
+// Empfänger (lib/vaultpins.js).
+export async function keyHash(publicKeyText) {
 	const h = new Uint8Array(await subtle().digest('SHA-256', fromB64u(publicKeyText)))
-	const hex = [...h.slice(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('')
-	return hex.match(/.{4}/g).join(' ').toUpperCase()
+	return [...h].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
 // --- Tresor anlegen ---

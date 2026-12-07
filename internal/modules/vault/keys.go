@@ -394,7 +394,8 @@ func (m *Module) handleSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 // ResetVault löscht den ganzen Tresor eines Kontos: Einträge, Anhänge (Zeilen und Dateien),
-// Gruppen, Freigaben des Kontos, die an das Konto geteilten Schlüssel und die Passkeys. Nur für
+// Gruppen, Freigaben des Kontos, Freigaben direkt an das Konto, die an das Konto geteilten
+// Schlüssel und die Passkeys. Nur für
 // Administratoren über die Kontenverwaltung (Neuanfang, wenn Kennwort und
 // Wiederherstellungsschlüssel verloren sind); danach richtet das Konto einen neuen Tresor ein.
 // Liefert false, wenn es keinen Tresor gab.
@@ -417,6 +418,9 @@ func (m *Module) ResetVault(ctx context.Context, uid int64) (bool, error) {
 		"DELETE FROM vault_items WHERE owner_id = ?",
 		"DELETE FROM vault_groups WHERE owner_id = ?",
 		"DELETE FROM vault_shares WHERE owner_id = ?",
+		// Freigaben direkt an das Konto enden ebenfalls: sonst verpackte der Browser des
+		// Besitzers den Schlüssel nach einem neuen Tresor für dessen neuen Schlüssel.
+		"DELETE FROM vault_shares WHERE user_id = ?",
 		"DELETE FROM vault_share_keys WHERE user_id = ?",
 		"DELETE FROM vault_keys WHERE user_id = ?",
 	} {
