@@ -162,6 +162,8 @@
       selfAction(() => post(`/m/accounts/users/${u.id}/password`, { password: passwordValue }), 'passwordSet')
       return
     }
+    // Fremdes Konto: Sitzungen enden und App-Kennwörter werden widerrufen, das vorher sagen.
+    if (!(await askConfirm(t('accounts.confirmPassword', { name: u.username }), { okLabel: t('accounts.confirmPasswordOk') }))) return
     const ok = await run(
       () => post(`/m/accounts/users/${u.id}/password`, { password: passwordValue }),
       t('accounts.passwordSet'),

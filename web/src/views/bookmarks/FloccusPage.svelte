@@ -14,17 +14,20 @@
   let setup = $derived(floccusSetup(publicOrigin()))
   let name = $state('Floccus')
   let fresh = $state(null)
+  // Kennwort des Kontos zur Bestätigung; ein App-Kennwort überdauert die Sitzung.
+  let password = $state('')
   let busy = $state(false)
   let error = $state('')
   let copied = $state('')
 
   async function create(e) {
     e.preventDefault()
-    if (!name.trim()) return
+    if (!name.trim() || !password) return
     busy = true
     error = ''
     try {
-      fresh = await createAppPassword(name.trim())
+      fresh = await createAppPassword(name.trim(), password)
+      password = ''
     } catch (err) {
       error = errorText(err)
     } finally {
@@ -67,7 +70,8 @@
   {:else}
     <form class="new" onsubmit={create}>
       <input bind:value={name} aria-label={t('apppw.name')} maxlength="80" />
-      <button class="accent" data-write disabled={busy || !name.trim()}><Icon name="plus" size={16} /> {t('apppw.create')}</button>
+      <input type="password" bind:value={password} placeholder={t('apppw.confirmPassword')} aria-label={t('apppw.confirmPassword')} title={t('apppw.confirmPasswordHint')} autocomplete="current-password" />
+      <button class="accent" data-write disabled={busy || !name.trim() || !password}><Icon name="plus" size={16} /> {t('apppw.create')}</button>
     </form>
   {/if}
   <p class="dim small">{t('bookmarks.floccus.tokenManage')}</p>
@@ -159,12 +163,13 @@
 
   .new {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     margin: 8px 0;
   }
 
   .new input {
-    flex: 1;
+    flex: 1 1 160px;
     min-width: 0;
   }
 

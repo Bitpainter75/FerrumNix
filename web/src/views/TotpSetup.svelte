@@ -13,6 +13,8 @@
   let codes = $state(null)
   let username = $state('')
   let code = $state('')
+  // Kennwort zur Bestätigung: eine Sitzung allein genügt nicht, um einen zweiten Faktor einzurichten.
+  let password = $state('')
   let error = $state('')
   let busy = $state(false)
 
@@ -50,7 +52,8 @@
     error = ''
     busy = true
     try {
-      const res = await post('/me/totp/enable', { code: code.replace(/\s/g, ''), setupId })
+      const res = await post('/me/totp/enable', { code: code.replace(/\s/g, ''), setupId, password })
+      password = ''
       if (res.newRecoveryCodes?.length) {
         username = res.username
         codes = res.newRecoveryCodes
@@ -105,6 +108,8 @@
         <p class="secret">{grouped}</p>
         <p><a href={uri}>{t('totp.open')}</a></p>
       {/if}
+      <label>{t('totp.password')}<input type="password" bind:value={password} autocomplete="current-password" required /></label>
+      <p class="dim small">{t('totp.passwordHint')}</p>
       <label>{t('login.code')}<input bind:value={code} inputmode="numeric" autocomplete="one-time-code" maxlength="7" required /></label>
       <button class="accent" disabled={busy || !secret}>{t('totp.submit')}</button>
       <p><button type="button" class="link" onclick={logout}>{t('nav.logout')}</button></p>
@@ -121,6 +126,11 @@
     height: 200px;
     border-radius: 8px;
     image-rendering: pixelated;
+  }
+
+  .small {
+    margin-top: -4px;
+    font-size: 0.82rem;
   }
 
   .center {

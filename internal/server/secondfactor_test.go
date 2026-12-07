@@ -20,7 +20,7 @@ func (e *testEnv) setupWithCodes() (string, []string) {
 	_, body := e.call("POST", "/api/me/totp/setup", nil)
 	secret := body["secret"].(string)
 	setupID, _ := body["setupId"].(string)
-	st, body := e.call("POST", "/api/me/totp/enable", map[string]string{"code": e.code(secret), "setupId": setupID})
+	st, body := e.call("POST", "/api/me/totp/enable", map[string]string{"password": "kennwort-1234", "code": e.code(secret), "setupId": setupID})
 	if st != http.StatusOK {
 		e.t.Fatalf("enable: %d %v", st, body)
 	}
@@ -53,7 +53,7 @@ func TestTOTPSetupReturnsQR(t *testing.T) {
 		t.Fatal("svg must only hold the code modules")
 	}
 	// Nach dem Einrichten gibt es keinen QR-Code mehr (kein neues Geheimnis).
-	e.call("POST", "/api/me/totp/enable", map[string]string{"code": e.code(body["secret"].(string)), "setupId": body["setupId"].(string)})
+	e.call("POST", "/api/me/totp/enable", map[string]string{"password": "kennwort-1234", "code": e.code(body["secret"].(string)), "setupId": body["setupId"].(string)})
 	if st, body := e.call("POST", "/api/me/totp/setup", nil); st != 409 || body["qr"] != nil {
 		t.Fatalf("setup after enable: %d %v", st, body)
 	}

@@ -32,17 +32,17 @@ func TestTOTPSetupSupersededByOtherSession(t *testing.T) {
 	}
 
 	// Erste Sitzung mit einem gültigen Code ihres eigenen Geheimnisses: abgewiesen, nichts gilt.
-	st, body := e.call("POST", "/api/me/totp/enable", map[string]string{"code": e.code(firstSecret), "setupId": firstID})
+	st, body := e.call("POST", "/api/me/totp/enable", map[string]string{"password": "kennwort-1234", "code": e.code(firstSecret), "setupId": firstID})
 	if st != http.StatusConflict || body["error"] != "totp_setup_superseded" {
 		t.Fatalf("superseded setup: %d %v", st, body)
 	}
 	// Auch mit einem Code des fremden Geheimnisses und der eigenen Kennung nicht.
-	st, body = e.call("POST", "/api/me/totp/enable", map[string]string{"code": e.code(otherSecret), "setupId": firstID})
+	st, body = e.call("POST", "/api/me/totp/enable", map[string]string{"password": "kennwort-1234", "code": e.code(otherSecret), "setupId": firstID})
 	if st != http.StatusConflict || body["error"] != "totp_setup_superseded" {
 		t.Fatalf("foreign secret: %d %v", st, body)
 	}
 	// Die Kennung der anderen Sitzung gilt hier nicht.
-	st, body = e.call("POST", "/api/me/totp/enable", map[string]string{"code": e.code(otherSecret), "setupId": otherID})
+	st, body = e.call("POST", "/api/me/totp/enable", map[string]string{"password": "kennwort-1234", "code": e.code(otherSecret), "setupId": otherID})
 	if st != http.StatusConflict || body["error"] != "totp_setup_superseded" {
 		t.Fatalf("setupId of other session: %d %v", st, body)
 	}
@@ -53,7 +53,7 @@ func TestTOTPSetupSupersededByOtherSession(t *testing.T) {
 
 	// Die zweite Sitzung richtet ihr eigenes Geheimnis ein; die erste endet dabei.
 	e.withClient(other, func() {
-		if st, body := e.call("POST", "/api/me/totp/enable", map[string]string{"code": e.code(otherSecret), "setupId": otherID}); st != 200 {
+		if st, body := e.call("POST", "/api/me/totp/enable", map[string]string{"password": "kennwort-1234", "code": e.code(otherSecret), "setupId": otherID}); st != 200 {
 			t.Fatalf("enable in second session: %d %v", st, body)
 		}
 	})
@@ -72,17 +72,17 @@ func TestTOTPSetupRestartInSameSession(t *testing.T) {
 	e.call("POST", "/api/login", credentials{Username: "admin", Password: "kennwort-1234"})
 	_, a := e.call("POST", "/api/me/totp/setup", nil)
 	_, b := e.call("POST", "/api/me/totp/setup", nil)
-	st, body := e.call("POST", "/api/me/totp/enable", map[string]string{"code": e.code(a["secret"].(string)), "setupId": a["setupId"].(string)})
+	st, body := e.call("POST", "/api/me/totp/enable", map[string]string{"password": "kennwort-1234", "code": e.code(a["secret"].(string)), "setupId": a["setupId"].(string)})
 	if st != http.StatusConflict || body["error"] != "totp_setup_superseded" {
 		t.Fatalf("old tab: %d %v", st, body)
 	}
-	if st, body := e.call("POST", "/api/me/totp/enable", map[string]string{"code": "000000", "setupId": b["setupId"].(string)}); st != 400 || body["error"] != "invalid_code" {
+	if st, body := e.call("POST", "/api/me/totp/enable", map[string]string{"password": "kennwort-1234", "code": "000000", "setupId": b["setupId"].(string)}); st != 400 || body["error"] != "invalid_code" {
 		t.Fatalf("wrong code: %d %v", st, body)
 	}
-	if st, _ := e.call("POST", "/api/me/totp/enable", map[string]string{"code": e.code(b["secret"].(string)), "setupId": b["setupId"].(string)}); st != 200 {
+	if st, _ := e.call("POST", "/api/me/totp/enable", map[string]string{"password": "kennwort-1234", "code": e.code(b["secret"].(string)), "setupId": b["setupId"].(string)}); st != 200 {
 		t.Fatalf("new tab: %d", st)
 	}
-	if st, body := e.call("POST", "/api/me/totp/enable", map[string]string{"code": e.code(b["secret"].(string)), "setupId": b["setupId"].(string)}); st != 409 || body["error"] != "totp_already_enabled" {
+	if st, body := e.call("POST", "/api/me/totp/enable", map[string]string{"password": "kennwort-1234", "code": e.code(b["secret"].(string)), "setupId": b["setupId"].(string)}); st != 409 || body["error"] != "totp_already_enabled" {
 		t.Fatalf("again: %d %v", st, body)
 	}
 }

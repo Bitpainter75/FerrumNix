@@ -144,7 +144,12 @@ func (m *Module) docShareTarget(ctx context.Context, v *Viewer, id int64) (targe
 	if err != nil {
 		return target{}, errNotFound
 	}
-	lvl := m.docAccess(ctx, v, d)
+	// Rechte an Kategorien gelten nur mit dem Bereich Dokumente; ohne ihn zählt allein das
+	// Ordnerrecht der Ablage.
+	lvl := None
+	if v.User.SectionOn(auth.SectionDocs) {
+		lvl = m.docAccess(ctx, v, d)
+	}
 	folder := v.Level(a, d.Path)
 	if lvl < Write && folder < Manage {
 		if lvl == None && folder == None {
@@ -541,7 +546,8 @@ func (m *Module) openShare(r *http.Request) (share, Area, error) {
 
 // docShareReadable prüft eine Freigabe eines Dokuments: das Dokument liegt noch genau dort (nicht
 // im Papierkorb), ist eine gewöhnliche Datei, und der Besitzer der Freigabe darf es nach der
-// Zugriffsregel der Sicht Dokumente oder über das Ordnerrecht noch lesen.
+// Zugriffsregel der Sicht Dokumente (nur mit eingeschaltetem Bereich Dokumente) oder über das
+// Ordnerrecht noch lesen.
 func (m *Module) docShareReadable(ctx context.Context, v *Viewer, s share, a Area) bool {
 	if s.IsDir {
 		return false
@@ -550,7 +556,12 @@ func (m *Module) docShareReadable(ctx context.Context, v *Viewer, s share, a Are
 	if err != nil || d.AreaID != s.AreaID || d.Path != s.Path {
 		return false
 	}
-	if m.docAccess(ctx, v, d) < Read && v.Level(a, s.Path) < Read {
+	// Ohne den Bereich Dokumente des Besitzers zählt nur noch sein Ordnerrecht.
+	docLvl := None
+	if v.User.SectionOn(auth.SectionDocs) {
+		docLvl = m.docAccess(ctx, v, d)
+	}
+	if docLvl < Read && v.Level(a, s.Path) < Read {
 		return false
 	}
 	return m.docFile(target{area: a, path: s.Path, level: Read}) == nil

@@ -62,12 +62,18 @@ func (s *Server) handleAppPasswords(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// handleAppPasswordCreate legt ein App-Kennwort an. Verlangt das Kennwort des Kontos: ein
+// App-Kennwort überdauert die Sitzung, mit der es angelegt wurde.
 func (s *Server) handleAppPasswordCreate(w http.ResponseWriter, r *http.Request) {
 	u, _ := auth.UserFrom(r.Context())
 	var req struct {
-		Name string `json:"name"`
+		Name     string `json:"name"`
+		Password string `json:"password"`
 	}
 	if !readJSON(w, r, &req) {
+		return
+	}
+	if !s.confirmPassword(w, r, u, req.Password) {
 		return
 	}
 	a, plain, err := s.o.AppPasswords.Create(r.Context(), u.ID, req.Name)

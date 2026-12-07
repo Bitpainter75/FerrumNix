@@ -15,6 +15,8 @@
 
   let list = $state([])
   let name = $state('')
+  // Kennwort des Kontos zur Bestätigung; ein App-Kennwort überdauert die Sitzung.
+  let password = $state('')
   let fresh = $state(null)
   let error = $state('')
   let busy = $state(false)
@@ -35,12 +37,13 @@
 
   async function create(e) {
     e.preventDefault()
-    if (!name.trim()) return
+    if (!name.trim() || !password) return
     busy = true
     error = ''
     try {
-      fresh = await createAppPassword(name.trim())
+      fresh = await createAppPassword(name.trim(), password)
       name = ''
+      password = ''
       await load()
     } catch (err) {
       error = errorText(err)
@@ -88,7 +91,8 @@
 
   <form class="new" onsubmit={create}>
     <input bind:value={name} placeholder={t('apppw.namePlaceholder')} aria-label={t('apppw.name')} maxlength="80" />
-    <button class="accent" disabled={busy || !name.trim()}><Icon name="plus" size={16} /> {t('apppw.create')}</button>
+    <input type="password" bind:value={password} placeholder={t('apppw.confirmPassword')} aria-label={t('apppw.confirmPassword')} title={t('apppw.confirmPasswordHint')} autocomplete="current-password" />
+    <button class="accent" disabled={busy || !name.trim() || !password}><Icon name="plus" size={16} /> {t('apppw.create')}</button>
   </form>
 
   {#if list.length}
@@ -182,12 +186,13 @@
 
   .new {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     margin: 12px 0;
   }
 
   .new input {
-    flex: 1;
+    flex: 1 1 160px;
     min-width: 0;
   }
 

@@ -307,10 +307,16 @@ func sessionToken(r *http.Request) string {
 func (s *Server) handleTOTPEnable(w http.ResponseWriter, r *http.Request) {
 	u, _ := auth.UserFrom(r.Context())
 	var req struct {
-		Code    string `json:"code"`
-		SetupID string `json:"setupId"`
+		Code     string `json:"code"`
+		SetupID  string `json:"setupId"`
+		Password string `json:"password"`
 	}
 	if !readJSON(w, r, &req) {
+		return
+	}
+	// Kennwort zur Bestätigung: sonst könnte, wer nur eine Sitzung erbeutet hat, einen eigenen
+	// zweiten Faktor einrichten und das Konto damit übernehmen.
+	if !s.confirmPassword(w, r, u, req.Password) {
 		return
 	}
 	// Prüfen und Gültigmachen in einem Schritt gegen genau das vorgemerkte Geheimnis dieser

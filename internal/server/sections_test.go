@@ -181,7 +181,7 @@ func TestSectionsGuardModuleRoutes(t *testing.T) {
 func TestSectionsGuardDAVAndLinkwarden(t *testing.T) {
 	e, _ := newSectionsEnv(t)
 	e.setupAdminWithTOTP()
-	st, body := e.call("POST", "/api/me/app-passwords", map[string]string{"name": "Handy"})
+	st, body := e.call("POST", "/api/me/app-passwords", map[string]string{"password": "kennwort-1234", "name": "Handy"})
 	if st != http.StatusCreated {
 		t.Fatalf("app password: %d", st)
 	}

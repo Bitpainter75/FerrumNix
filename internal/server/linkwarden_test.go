@@ -85,7 +85,7 @@ func (e *testEnv) lwDo(method, path, token string, body any) lwResult {
 func TestLinkwardenAuthAndCSRF(t *testing.T) {
 	e, _ := newLinkwardenEnv(t)
 	e.setupAdminWithTOTP()
-	st, body := e.call("POST", "/api/me/app-passwords", map[string]string{"name": "Floccus"})
+	st, body := e.call("POST", "/api/me/app-passwords", map[string]string{"password": "kennwort-1234", "name": "Floccus"})
 	if st != http.StatusCreated {
 		t.Fatalf("create app password: %d", st)
 	}
