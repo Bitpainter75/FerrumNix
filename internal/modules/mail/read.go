@@ -175,7 +175,7 @@ func parseMail(raw []byte, keepData bool) (*parsedMail, error) {
 		case *mail.InlineHeader:
 			ct, params, _ := ph.ContentType()
 			ct = strings.ToLower(ct)
-			cid := strings.ToLower(strings.Trim(ph.Get("Content-Id"), "<> "))
+			cid := cleanContentID(ph.Get("Content-Id"))
 			switch {
 			case ct == "text/plain" && p.Text == "":
 				p.Text = string(body)
@@ -206,7 +206,7 @@ func parseMail(raw []byte, keepData bool) (*parsedMail, error) {
 			ct = strings.ToLower(ct)
 			// Ein Bild mit Content-ID ohne ausdrückliche Disposition "attachment" gehört in die
 			// Mail (multipart/related); go-message liefert es trotzdem als Anhang.
-			cid := strings.ToLower(strings.Trim(ph.Get("Content-Id"), "<> "))
+			cid := cleanContentID(ph.Get("Content-Id"))
 			disp, _, _ := mime.ParseMediaType(ph.Get("Content-Disposition"))
 			if cid != "" && inlineImageTypes[ct] && disp != "attachment" && inlineTotal+len(body) <= maxInlineTotal {
 				inlineTotal += len(body)
@@ -327,6 +327,29 @@ var cssURL = regexp.MustCompile(`(?i)(url|image-set|image)\s*\([^)]*\)`)
 // data-fnx-remote. Links nur http, https und mailto, immer in neuem Fenster ohne Verweis zurück.
 // Liefert das HTML und die Zahl der nicht geladenen Bilder aus dem Netz.
 func renderHTML(raw string, cids map[string]string, images map[string]string) (string, int) {
+	return sanitizeMailHTML(raw, cids, images, false)
+}
+
+// contentIDChars sind die Zeichen, die eine Content-ID haben darf. Alles andere (Anführungszeichen,
+// spitze Klammern, Leerraum) könnte beim Einsetzen in HTML Attribute aufbrechen; solche Teile
+// gelten nicht als eingebettetes Bild.
+var contentIDChars = regexp.MustCompile(`^[A-Za-z0-9._@$+-]+$`)
+
+// cleanContentID liefert die Content-ID klein und ohne spitze Klammern, oder leer, wenn sie
+// Zeichen außerhalb von contentIDChars enthält.
+func cleanContentID(v string) string {
+	cid := strings.ToLower(strings.Trim(v, "<> "))
+	if len(cid) > 250 || !contentIDChars.MatchString(cid) {
+		return ""
+	}
+	return cid
+}
+
+// sanitizeMailHTML ist der gemeinsame Ablauf für Anzeige und Zitat: bereinigen, dann im
+// geparsten Dokument je Bild src ersetzen (nie als Text), Stile ohne url(), Links nur http,
+// https und mailto. keepRemote lässt Bilder aus dem Netz als Verweis stehen (Zitat im
+// Schreibfenster), sonst werden sie geladen bzw. zum Platzhalter.
+func sanitizeMailHTML(raw string, cids map[string]string, images map[string]string, keepRemote bool) (string, int) {
 	clean := mailPolicy().Sanitize(raw)
 	doc, err := html.Parse(strings.NewReader(clean))
 	if err != nil {
@@ -355,11 +378,13 @@ func renderHTML(raw string, cids map[string]string, images map[string]string) (s
 					lower := strings.ToLower(src)
 					switch {
 					case strings.HasPrefix(lower, "cid:"):
-						if d, ok := cids[strings.ToLower(strings.Trim(src[4:], "<> "))]; ok {
+						if d, ok := cids[cleanContentID(src[4:])]; ok && isInlineImageData(d) {
 							attrs = append(attrs, html.Attribute{Key: "src", Val: d})
 						}
 					case strings.HasPrefix(lower, "data:image/") && !strings.HasPrefix(lower, "data:image/svg"):
 						attrs = append(attrs, a)
+					case isRemote(src) && keepRemote:
+						attrs = append(attrs, html.Attribute{Key: "src", Val: src})
 					case isRemote(src):
 						if d, ok := images[src]; ok {
 							attrs = append(attrs, html.Attribute{Key: "src", Val: d})
@@ -401,6 +426,12 @@ func renderHTML(raw string, cids map[string]string, images map[string]string) (s
 		html.Render(&buf, c)
 	}
 	return buf.String(), blocked
+}
+
+// isInlineImageData prüft eine data-Adresse eines eingebetteten Bildes (kein SVG).
+func isInlineImageData(d string) bool {
+	lower := strings.ToLower(d)
+	return strings.HasPrefix(lower, "data:image/") && !strings.HasPrefix(lower, "data:image/svg")
 }
 
 func findBody(n *html.Node) *html.Node {
