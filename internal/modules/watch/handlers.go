@@ -361,7 +361,8 @@ func (m *Module) handlePreview(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, err)
 		return
 	}
-	res, err := m.fetchPage(r.Context(), cfg)
+	u, _ := auth.UserFrom(r.Context())
+	res, err := m.fetchPage(r.Context(), cfg, u.IsAdmin)
 	if err != nil {
 		m.fail(w, fetchFailed(err))
 		return

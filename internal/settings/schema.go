@@ -185,7 +185,8 @@ var Schema = []Def{
 	// Titel und Symbol von Lesezeichen auch von Adressen im Heimnetz holen.
 	{Key: BookmarksPrivate, Section: SectionBookmarks, Type: TypeBool, Default: "true"},
 
-	// Beobachten: Abstand neuer Beobachtungen, größte Release-Datei, Seiten im Heimnetz.
+	// Beobachten: Abstand neuer Beobachtungen, größte Release-Datei, Seiten im Heimnetz (gilt nur
+	// für Beobachtungen von Administratoren, andere Konten nie).
 	{Key: WatchMinutes, Section: SectionWatch, Type: TypeInt, Default: "60", Min: 15, Max: 1440},
 	{Key: WatchMaxMB, Section: SectionWatch, Type: TypeInt, Default: "2048", Min: 0, Max: 100000},
 	{Key: WatchPrivate, Section: SectionWatch, Type: TypeBool, Default: "true"},

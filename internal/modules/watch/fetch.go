@@ -71,9 +71,10 @@ func (m *Module) publicCtx(ctx context.Context) context.Context {
 	return netguard.WithPolicy(ctx, netguard.Policy{Loopback: m.testLoopback})
 }
 
-// pageCtx: Seiten nach Einstellung auch im Heimnetz.
-func (m *Module) pageCtx(ctx context.Context) context.Context {
-	return netguard.WithPolicy(ctx, netguard.Policy{Private: m.allowPrivate(), Loopback: m.testLoopback})
+// pageCtx: Seiten im Heimnetz nur für Administratoren und nur mit der Einstellung. Andere
+// Konten könnten sonst den vollen Text jeder Seite im eigenen Netz (Router, NAS, Drucker) lesen.
+func (m *Module) pageCtx(ctx context.Context, admin bool) context.Context {
+	return netguard.WithPolicy(ctx, netguard.Policy{Private: admin && m.allowPrivate(), Loopback: m.testLoopback})
 }
 
 // shortError macht aus einem Abruffehler eine kurze Meldung.
@@ -108,12 +109,13 @@ type pageResult struct {
 }
 
 // fetchPage holt eine Seite und zieht den sichtbaren Text des Bereichs heraus.
-func (m *Module) fetchPage(ctx context.Context, p PageConfig) (pageResult, error) {
+// admin: das Konto der Beobachtung ist Administrator (siehe pageCtx).
+func (m *Module) fetchPage(ctx context.Context, p PageConfig, admin bool) (pageResult, error) {
 	sel, err := compileSelector(p.Selector)
 	if err != nil {
 		return pageResult{}, err
 	}
-	ctx, cancel := context.WithTimeout(m.pageCtx(ctx), pageTimeout)
+	ctx, cancel := context.WithTimeout(m.pageCtx(ctx, admin), pageTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.URL, nil)
 	if err != nil {

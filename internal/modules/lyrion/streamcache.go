@@ -114,6 +114,10 @@ func (m *Module) fetchTrack(ctx context.Context, u auth.User, s server, track, f
 	if res.StatusCode != http.StatusOK {
 		return "", errNotFound
 	}
+	typ, ok := audioType(res.Header.Get("Content-Type"))
+	if !ok {
+		return "", errNotFound
+	}
 	tmp, err := os.CreateTemp(m.cacheDir, ".part-*")
 	if err != nil {
 		return "", err
@@ -132,7 +136,6 @@ func (m *Module) fetchTrack(ctx context.Context, u auth.User, s server, track, f
 	if res.ContentLength >= 0 && n != res.ContentLength {
 		return "", errors.New("lyrion track incomplete")
 	}
-	typ := audioType(res.Header.Get("Content-Type"))
 	if err := os.WriteFile(file+".type", []byte(typ), 0o640); err != nil {
 		return "", err
 	}

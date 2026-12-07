@@ -25,6 +25,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Bitpainter75/FerrumNix/internal/netguard"
 	"github.com/Bitpainter75/FerrumNix/internal/secrets"
 	"github.com/Bitpainter75/FerrumNix/internal/settings"
 )
@@ -112,8 +113,8 @@ func New(db *sql.DB, log *slog.Logger) *Service {
 	}
 }
 
-// refusePrivate weist Verbindungen zu Adressen im eigenen Netz ab (Loopback, privat, Link-local,
-// ohne Ziel). Geprüft wird beim Verbinden, also nach der Namensauflösung: ein Name, der erst
+// refusePrivate weist Verbindungen zu allen nicht öffentlichen Adressen ab (Regel aus netguard:
+// Loopback, privat, 100.64/10, 0/8, Link-local, NAT64 und 6to4 nach ihrer IPv4-Adresse). Geprüft wird beim Verbinden, also nach der Namensauflösung: ein Name, der erst
 // öffentlich und dann privat auflöst, kommt so nicht durch.
 func refusePrivate(network, address string, _ syscall.RawConn) error {
 	host, _, err := net.SplitHostPort(address)
@@ -121,8 +122,7 @@ func refusePrivate(network, address string, _ syscall.RawConn) error {
 		return err
 	}
 	ip := net.ParseIP(host)
-	if ip == nil || ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
-		ip.IsUnspecified() || ip.IsMulticast() || ip.IsInterfaceLocalMulticast() {
+	if !netguard.Public(ip) {
 		return fmt.Errorf("push: refusing connection to %s", host)
 	}
 	return nil

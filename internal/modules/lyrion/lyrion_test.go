@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path"
 	"strconv"
 	"strings"
@@ -39,6 +40,7 @@ type fakeLyrion struct {
 	albums   []map[string]any
 	rescans  int
 	lastAuth string
+	redirect string // Ziel für den Download von Titel 77
 }
 
 func newFakeLyrion(t *testing.T) *fakeLyrion {
@@ -78,6 +80,22 @@ func (f *fakeLyrion) serve(w http.ResponseWriter, r *http.Request) {
 		f.rpc(w, r)
 	case strings.HasPrefix(r.URL.Path, "/music/") && strings.HasSuffix(r.URL.Path, "/download"):
 		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/music/"), "/download")
+		switch id {
+		case "66":
+			// Kein Ton: etwa eine Seite aus dem Heimnetz hinter einem falschen Eintrag.
+			w.Header().Set("Content-Type", "text/html")
+			w.Write([]byte("<html>secret</html>"))
+			return
+		case "77":
+			f.mu.Lock()
+			to := f.redirect
+			f.mu.Unlock()
+			http.Redirect(w, r, to, http.StatusFound)
+			return
+		case "78":
+			http.Redirect(w, r, "/music/11/download", http.StatusFound)
+			return
+		}
 		f.mu.Lock()
 		body, ok := f.content[id]
 		slow := f.slow
@@ -654,6 +672,47 @@ func TestCoverAndStreamProxy(t *testing.T) {
 	}
 	if r := e.do(e.anna, "GET", "/servers/1/stream/1;rm", nil); r.code != 404 {
 		t.Fatalf("bad track %d", r.code)
+	}
+	// Antworten ohne Tontyp werden weder ausgeliefert noch zwischengespeichert.
+	if r := e.do(e.anna, "GET", "/servers/1/stream/66", nil); r.code == 200 || strings.Contains(string(r.body), "secret") {
+		t.Fatalf("non-audio served %d %q", r.code, r.body)
+	}
+	// Weiterleitung innerhalb des Servers geht, zu einem anderen Rechner nicht.
+	if r := e.do(e.anna, "GET", "/servers/1/stream/78", nil); r.code != 200 || string(r.body) != "eins-flac" {
+		t.Fatalf("same-server redirect %d %q", r.code, r.body)
+	}
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "audio/flac")
+		w.Write([]byte("other-host"))
+	}))
+	defer other.Close()
+	e.lms.mu.Lock()
+	e.lms.redirect = other.URL + "/x"
+	e.lms.mu.Unlock()
+	if r := e.do(e.anna, "GET", "/servers/1/stream/77", nil); r.code == 200 || strings.Contains(string(r.body), "other-host") {
+		t.Fatalf("cross-host redirect followed %d %q", r.code, r.body)
+	}
+}
+
+func TestSameOrigin(t *testing.T) {
+	mk := func(s string) *url.URL { u, _ := url.Parse(s); return u }
+	cases := []struct {
+		a, b string
+		want bool
+	}{
+		{"http://lms:9000/a", "http://lms:9000/b", true},
+		{"http://LMS:9000/a", "http://lms:9000/b", true},
+		{"http://lms/a", "http://lms:80/b", true},
+		{"https://lms/a", "https://lms:443/b", true},
+		{"http://lms:9000/a", "http://lms:9001/b", false},
+		{"https://lms:9000/a", "http://lms:9000/b", false},
+		{"http://router/a", "http://lms/b", false},
+		{"file:///etc/passwd", "file:///x", false},
+	}
+	for _, c := range cases {
+		if got := sameOrigin(mk(c.a), mk(c.b)); got != c.want {
+			t.Errorf("%s vs %s: %v", c.a, c.b, got)
+		}
 	}
 }
 

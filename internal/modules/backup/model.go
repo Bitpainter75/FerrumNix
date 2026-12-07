@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/Bitpainter75/FerrumNix/internal/sshaddr"
 )
 
 // Objekte der API, wie in docs/backup-api.md beschrieben. Zeiten in Unix-Sekunden, Größen in
@@ -375,10 +377,23 @@ func validRepoURL(kind, u string) error {
 		if _, ok := p.User.Password(); ok {
 			return badRequest("invalid_url")
 		}
+		// Benutzer und Rechner gehen über borg an ssh. Ein Benutzer wie "-oProxyCommand=..."
+		// läse ssh als Option; deshalb dieselbe strenge Prüfung wie bei "Auf Server übertragen".
+		// Der Benutzer muss wörtlich in der Adresse stehen (keine %-Kodierung), damit borg und
+		// diese Prüfung dasselbe sehen.
+		user := p.User.Username()
+		if !sshaddr.ValidUser(user) || !strings.HasPrefix(u, "ssh://"+user+"@") {
+			return badRequest("invalid_url")
+		}
+		if _, ok := sshaddr.NormalizeHost(p.Hostname()); !ok {
+			return badRequest("invalid_url")
+		}
 		if port := p.Port(); port != "" {
-			if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+			if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
 				return badRequest("invalid_url")
 			}
+		} else if strings.HasSuffix(p.Host, ":") {
+			return badRequest("invalid_url")
 		}
 	case "local":
 		if !filepath.IsAbs(u) || filepath.Clean(u) != u || u == "/" {
@@ -388,6 +403,23 @@ func validRepoURL(kind, u string) error {
 		return badRequest("invalid_kind")
 	}
 	return nil
+}
+
+// validFolderRepoName prüft einen Ordnernamen, der im Modus perFolder an die Basis angehängt
+// wird. "::" trennt bei borg Repository und Archiv, ein ":" am Ende ergäbe zusammen mit dem
+// Archivnamen dasselbe; Steuerzeichen haben in Adressen nichts zu suchen. Leerzeichen bleiben
+// erlaubt (vorhandene Repositorys aus borg-hetzner).
+func validFolderRepoName(name string) bool {
+	if name == "" || name == "." || name == ".." || strings.Contains(name, "::") || strings.HasSuffix(name, ":") ||
+		strings.ContainsRune(name, '/') {
+		return false
+	}
+	for _, r := range name {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
 }
 
 // hostOf ist Rechner und Port einer SSH-Adresse; ändert er sich, gilt der gemerkte

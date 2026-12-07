@@ -1,11 +1,11 @@
 package deploy
 
 import (
-	"net"
 	"path"
-	"regexp"
 	"strings"
 	"unicode"
+
+	"github.com/Bitpainter75/FerrumNix/internal/sshaddr"
 )
 
 // Target ist ein Ziel: ein Ordner der Ablage, der per SFTP in einen Ordner eines Servers
@@ -157,36 +157,11 @@ func validText(s string, max int) bool {
 	return true
 }
 
-var (
-	hostLabel = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
-	userRe    = regexp.MustCompile(`^[A-Za-z0-9._][A-Za-z0-9._@+-]{0,99}$`)
-)
+// normalizeHost und validUser prüfen Rechner und Benutzer (gemeinsam mit dem Backup in
+// sshaddr): die Werte gehen als Argumente an rclone und ssh-keyscan.
+func normalizeHost(h string) (string, bool) { return sshaddr.NormalizeHost(h) }
 
-// normalizeHost prüft einen Rechnernamen oder eine IP-Adresse (IPv6 auch in eckigen Klammern)
-// und gibt die Form ohne Klammern zurück. Nichts davon darf mit "-" beginnen oder Leerraum,
-// Doppelpunkte (außer in IPv6) oder Kommas enthalten: der Wert geht als Argument an rclone und
-// ssh-keyscan.
-func normalizeHost(h string) (string, bool) {
-	h = strings.TrimSpace(h)
-	if strings.HasPrefix(h, "[") && strings.HasSuffix(h, "]") {
-		h = h[1 : len(h)-1]
-	}
-	if h == "" || len(h) > 253 {
-		return "", false
-	}
-	if ip := net.ParseIP(h); ip != nil {
-		return ip.String(), true
-	}
-	h = strings.TrimSuffix(strings.ToLower(h), ".")
-	for _, l := range strings.Split(h, ".") {
-		if !hostLabel.MatchString(l) {
-			return "", false
-		}
-	}
-	return h, true
-}
-
-func validUser(u string) bool { return userRe.MatchString(u) }
+func validUser(u string) bool { return sshaddr.ValidUser(u) }
 
 // normalizeRemotePath prüft den Zielordner auf dem Server: absolut, ohne ".." und doppelte
 // Schrägstriche, nie die Wurzel "/" (mit Löschen wäre das fatal), keine Steuerzeichen.

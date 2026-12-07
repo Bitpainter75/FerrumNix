@@ -302,7 +302,7 @@ func (m *Module) videoThumb(ctx context.Context, root *os.Root, t target, edge i
 	defer cancel()
 	seek := 0.0
 	if m.ffprobe != "" {
-		cmd := exec.CommandContext(cctx, m.ffprobe, "-v", "error", "-show_entries", "format=duration",
+		cmd := exec.CommandContext(cctx, m.ffprobe, "-v", "error", "-protocol_whitelist", "file,pipe", "-show_entries", "format=duration",
 			"-of", "default=noprint_wrappers=1:nokey=1", toolInputPath)
 		cmd.ExtraFiles = []*os.File{f}
 		if out, err := cmd.Output(); err == nil {
@@ -314,7 +314,7 @@ func (m *Module) videoThumb(ctx context.Context, root *os.Root, t target, edge i
 	frame := func(at float64) []byte {
 		scale := "scale=w='min(" + strconv.Itoa(edge) + ",iw)':h='min(" + strconv.Itoa(edge) + ",ih)':force_original_aspect_ratio=decrease"
 		cmd := exec.CommandContext(cctx, m.ffmpeg, "-v", "error", "-nostdin",
-			"-ss", strconv.FormatFloat(at, 'f', 3, 64), "-i", toolInputPath,
+			"-ss", strconv.FormatFloat(at, 'f', 3, 64), "-protocol_whitelist", "file,pipe", "-i", toolInputPath,
 			"-map", "0:v:0", "-frames:v", "1", "-an", "-sn", "-dn", "-vf", scale,
 			"-c:v", "png", "-f", "image2pipe", "pipe:1")
 		cmd.ExtraFiles = []*os.File{f}

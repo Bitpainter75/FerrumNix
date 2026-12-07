@@ -881,6 +881,9 @@ func (m *Module) preview(r *http.Request, p Plan) (map[string]any, error) {
 			if seen[name] {
 				warnings = append(warnings, "duplicate folder name "+f)
 			}
+			if !validFolderRepoName(name) {
+				warnings = append(warnings, "unusable folder name "+f)
+			}
 			seen[name] = true
 			out = append(out, previewFolder{Path: f, RepositoryURL: p.Base.URL + "/" + name})
 		}
