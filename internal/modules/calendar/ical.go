@@ -532,12 +532,20 @@ type alarmSpec struct {
 	absolute time.Time
 }
 
+// Es zählen höchstens maxAlarms (wie in der Oberfläche) VALARM je Termin-Teil: ein Termin mit
+// Hunderten VALARM (etwa über CalDAV oder Import) erzeugt so höchstens zehn Hinweise je
+// Vorkommen.
 func alarmsOf(c *ical.Component, tm timing, loc *time.Location) []alarmSpec {
 	var out []alarmSpec
+	seen := 0
 	for _, a := range c.Children {
 		if a.Name != ical.CompAlarm {
 			continue
 		}
+		if seen >= maxAlarms {
+			break
+		}
+		seen++
 		tp := a.Props.Get(ical.PropTrigger)
 		if tp == nil {
 			continue

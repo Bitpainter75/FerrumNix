@@ -396,6 +396,13 @@ func (b *CalDAV) PutCalendarObject(ctx context.Context, p string, cal *ical.Cale
 			}
 		}
 	}
+	// Angaben, die nur FerrumNix setzt, kommen nie vom Programm; beim Ändern bleibt der
+	// gespeicherte Wert.
+	var prev *ical.Calendar
+	if exists {
+		prev, _ = parseCalendar([]byte(existing.Data))
+	}
+	stripServerProps(cal, prev)
 	var saved objectRow
 	if exists {
 		saved, err = b.m.saveObject(ctx, d.calID, existing.ID, existing.Name, cal, "")

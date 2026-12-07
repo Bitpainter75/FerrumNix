@@ -229,6 +229,17 @@ func (m *Module) sendInvites(ctx context.Context, u auth.User, accountID int64, 
 	if m.inviter == nil || accountID == 0 {
 		return ""
 	}
+	src := after
+	if src == nil {
+		src = before
+	}
+	if src == nil {
+		return ""
+	}
+	if !m.inviteSenderOK(ctx, u, accountID, src) {
+		m.log.Warn("calendar invites", "error", "organizer_mismatch")
+		return "invite_failed"
+	}
 	now := m.now()
 	var errs []string
 	current := attendeeEmails(after)
@@ -251,10 +262,6 @@ func (m *Module) sendInvites(ctx context.Context, u auth.User, accountID int64, 
 		}
 	}
 	if len(removed) > 0 {
-		src := after
-		if src == nil {
-			src = before
-		}
 		cp, err := copyCalendar(src)
 		if err == nil {
 			if after == nil {
@@ -273,6 +280,93 @@ func (m *Module) sendInvites(ctx context.Context, u auth.User, accountID int64, 
 		return "invite_failed"
 	}
 	return ""
+}
+
+// replaceAlarms entfernt alle VALARM aus den Termin-Teilen von cal und setzt die des passenden
+// Teils (gleiche RECURRENCE-ID) aus prev ein, wenn es ihn gibt.
+func replaceAlarms(cal, prev *ical.Calendar) {
+	keep := map[string][]*ical.Component{}
+	if prev != nil {
+		for _, c := range eventComponents(prev) {
+			k := recurrenceIDText(c)
+			for _, a := range c.Children {
+				if a.Name == ical.CompAlarm {
+					keep[k] = append(keep[k], a)
+				}
+			}
+		}
+	}
+	for _, c := range eventComponents(cal) {
+		kids := c.Children[:0]
+		for _, k := range c.Children {
+			if k.Name != ical.CompAlarm {
+				kids = append(kids, k)
+			}
+		}
+		c.Children = append(kids, keep[recurrenceIDText(c)]...)
+	}
+}
+
+func recurrenceIDText(c *ical.Component) string {
+	if p := c.Props.Get(ical.PropRecurrenceID); p != nil {
+		return strings.TrimSpace(p.Value)
+	}
+	return ""
+}
+
+// serverOnlyProps sind Angaben, die nur FerrumNix selbst setzt. Von außen (CalDAV, Import)
+// kommen sie nie herein: ein Konto mit Schreibrecht auf einen geteilten Kalender könnte sonst
+// das Postfach eines anderen Kontos für Einladungen eintragen. X-FERRUMNIX-DOC und
+// X-FERRUMNIX-MAIL führen Programme absichtlich mit, sie bleiben.
+var serverOnlyProps = []string{propInvite}
+
+// stripServerProps entfernt die Angaben aus serverOnlyProps aus allen Teilen von cal. Ist prev
+// der gespeicherte Stand desselben Objekts, übernimmt cal dessen Postfach für Einladungen
+// (Abgleich mit dem Handy behält eigene Einladungen).
+func stripServerProps(cal, prev *ical.Calendar) {
+	if cal == nil {
+		return
+	}
+	for _, c := range cal.Children {
+		for _, name := range serverOnlyProps {
+			c.Props.Del(name)
+		}
+	}
+	if prev == nil {
+		return
+	}
+	pm := master(prev)
+	if pm == nil {
+		return
+	}
+	p := pm.Props.Get(propInvite)
+	if p == nil {
+		return
+	}
+	for _, c := range eventComponents(cal) {
+		x := ical.NewProp(propInvite)
+		x.Value = p.Value
+		c.Props.Set(x)
+	}
+}
+
+// inviteSenderOK prüft vor dem Versand, dass der Organisator des Termins genau das Postfach
+// ist, über das gesendet wird; das Postfach muss dem handelnden Konto gehören (InviteAccount
+// liefert nur eigene).
+func (m *Module) inviteSenderOK(ctx context.Context, u auth.User, accountID int64, cal *ical.Calendar) bool {
+	mst := master(cal)
+	if mst == nil || mst.Name != ical.CompEvent {
+		return false
+	}
+	org := organizerOf(mst).Email
+	if org == "" {
+		return false
+	}
+	addr, _, err := m.inviter.InviteAccount(ctx, u, accountID)
+	if err != nil || addr == "" {
+		return false
+	}
+	return strings.EqualFold(mailtoAddr(addr), org)
 }
 
 // ownInviteAccount liefert das Postfach für Einladungen, wenn der Termin eigene Einladungen
@@ -498,6 +592,9 @@ func (m *Module) RespondInvite(ctx context.Context, u auth.User, calendarID int6
 		}
 		setPartstat(c, me, partstat, c == master(store))
 	}
+	// Erinnerungen bestimmt der Empfänger, nicht der Organisator: fremde VALARM fallen weg,
+	// die eines schon gespeicherten Termins bleiben.
+	replaceAlarms(store, stored)
 	cid := int64(0)
 	var oid int64
 	switch {

@@ -589,30 +589,10 @@ func originalHTML(p *parsedMail) string {
 	if p.HTML == "" {
 		return textAsHTML(p.Text)
 	}
-	clean := mailPolicy().Sanitize(p.HTML)
-	if body := bodyInner(clean); body != "" {
-		clean = body
-	}
-	for cid, data := range p.cids {
-		clean = strings.ReplaceAll(clean, "cid:"+cid, data)
-		clean = strings.ReplaceAll(clean, "CID:"+cid, data)
-	}
+	// Derselbe Ablauf wie beim Anzeigen: cid je Bild im geparsten Dokument ersetzen, nie
+	// als Text (eine Content-ID mit Anführungszeichen brach sonst Attribute auf).
+	clean, _ := sanitizeMailHTML(p.HTML, p.cids, nil, true)
 	return clean
-}
-
-// bodyInner liefert den Inhalt von <body>, falls vorhanden.
-func bodyInner(h string) string {
-	lower := strings.ToLower(h)
-	i := strings.Index(lower, "<body")
-	if i < 0 {
-		return ""
-	}
-	j := strings.Index(lower[i:], ">")
-	k := strings.LastIndex(lower, "</body>")
-	if j < 0 || k < i+j {
-		return ""
-	}
-	return h[i+j+1 : k]
 }
 
 // composeDraft ist die Vorbelegung des Schreibfensters.
