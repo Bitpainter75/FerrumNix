@@ -1655,4 +1655,12 @@ CREATE TABLE book_category_items (
 CREATE UNIQUE INDEX book_category_items_key ON book_category_items(category_id, area_id, path) WHERE trash_id IS NULL;
 CREATE INDEX book_category_items_path ON book_category_items(area_id, path);
 `,
+	// 46: Passwort-Tresor, gemerkte Schlüssel der Empfänger (share_pins): je Besitzer die
+	// Fingerabdrücke der öffentlichen Schlüssel, für die sein Browser Schlüssel verpacken darf,
+	// als JSON mit dem Tresor-Schlüssel verschlüsselt (der Server sieht nur Geheimtext).
+	// share_pins_revision schützt gegen verlorene Änderungen; 0 heißt: noch nie gespeichert.
+	`
+ALTER TABLE vault_keys ADD COLUMN share_pins TEXT NOT NULL DEFAULT '';
+ALTER TABLE vault_keys ADD COLUMN share_pins_revision INTEGER NOT NULL DEFAULT 0;
+`,
 }

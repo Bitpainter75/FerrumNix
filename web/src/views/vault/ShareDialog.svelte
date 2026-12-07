@@ -8,6 +8,7 @@
   import { onMount } from 'svelte'
   import { t, errorText } from '../../lib/i18n.js'
   import { vault, loadPeople, shareTarget, revokeShare } from '../../lib/vaultstore.svelte.js'
+  import RecipientConfirm from './RecipientConfirm.svelte'
   import { fingerprint } from '../../lib/vaultcrypto.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
 
@@ -43,7 +44,8 @@
     busy = true
     error = ''
     try {
-      const rec = pick.startsWith('u') ? { userId: Number(pick.slice(1)) } : { groupId: Number(pick.slice(1)) }
+      // Bei einem Konto geht der angezeigte Schlüssel mit: genau dieser wird gemerkt.
+      const rec = pick.startsWith('u') ? { userId: Number(pick.slice(1)), publicKey: chosenUser?.publicKey || '' } : { groupId: Number(pick.slice(1)) }
       await shareTarget(kind, targetId, rec)
       pick = ''
     } catch (err) {
@@ -67,9 +69,12 @@
     }
   }
 
+  let waiting = $derived(new Map(vault.confirmations.map((c) => [c.userId, c])))
+
   function stateText(m) {
     if (m.state === 'ok') return t('vault.memberOk')
     if (m.state === 'novault') return t('vault.memberNoVault')
+    if (waiting.has(m.userId)) return t('vault.memberConfirm')
     return t('vault.memberPending')
   }
 </script>
@@ -90,6 +95,9 @@
           <ul class="members">
             {#each s.members as m (m.userId)}
               <li class:pending={m.state !== 'ok'}><span>{m.username}</span><span class="dim">{stateText(m)}</span></li>
+              {#if m.state === 'pending' && waiting.has(m.userId)}
+                <li class="confirm"><RecipientConfirm entry={waiting.get(m.userId)} /></li>
+              {/if}
             {:else}
               <li class="dim">{t('vault.noMembers')}</li>
             {/each}
@@ -127,6 +135,8 @@
   </div>
   {#if chosenUser && !chosenUser.hasVault}
     <p class="dim small">{t('vault.recipientNoVault', { name: chosenUser.username })}</p>
+  {:else if pick.startsWith('g')}
+    <p class="dim small">{t('vault.shareGroupConfirmHint')}</p>
   {:else if fp}
     <p class="dim small">{t('vault.fingerprint')} <span class="mono">{fp}</span><br />{t('vault.fingerprintHint')}</p>
   {/if}
@@ -166,6 +176,10 @@
     gap: 8px;
     padding: 2px 0 2px 26px;
     font-size: 0.9rem;
+  }
+
+  .members li.confirm {
+    display: block;
   }
 
   .members li.pending span:first-child {

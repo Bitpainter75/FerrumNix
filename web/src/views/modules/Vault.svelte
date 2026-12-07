@@ -15,6 +15,7 @@
   import ItemDetail from '../vault/ItemDetail.svelte'
   import ItemDialog from '../vault/ItemDialog.svelte'
   import ShareDialog from '../vault/ShareDialog.svelte'
+  import ConfirmRecipientsDialog from '../vault/ConfirmRecipientsDialog.svelte'
   import TotpCode from '../vault/TotpCode.svelte'
   import ContextMenu from '../files/ContextMenu.svelte'
   import GeneratorPanel from '../vault/GeneratorPanel.svelte'
@@ -56,6 +57,7 @@
   let selectedId = $state('')
   let editing = $state(null) // {item} oder {type}
   let sharing = $state(null) // {kind, targetId, name}
+  let confirming = $state(false) // Empfänger bestätigen
   let recoveryText = $state('')
   let error = $state('')
   let notice = $state('')
@@ -314,6 +316,12 @@
         {/if}
       {/if}
 
+      {#if unlocked && vault.confirmations.length}
+        <button class="item" onclick={() => { drawer = false; confirming = true }}>
+          <Icon name="alert" size={18} /><span class="grow">{t('vault.confirmTitle')}</span><span class="count">{vault.confirmations.length}</span>
+        </button>
+      {/if}
+
       <div class="section">{t('vault.tools')}</div>
       {#each vaultTools as tl (tl.id)}
         {#if unlocked || !tl.unlocked}
@@ -363,6 +371,13 @@
     <SettingsPage {me} />
   {:else}
     {#if vault.busy}<p class="dim small busy">{t('vault.maintenance')}</p>{/if}
+    {#if vault.confirmations.length}
+      <p class="confirm-hint">
+        <Icon name={vault.confirmations.some((c) => c.reason === 'changed') ? 'alert' : 'users'} size={16} />
+        <span>{t('vault.confirmCount', { n: vault.confirmations.length })}</span>
+        <button class="plain" onclick={() => (confirming = true)}>{t('vault.confirmShow')}</button>
+      </p>
+    {/if}
     <div class="layout" class:detail-open={!!selected} style={panelStyle('vault-list')}>
       <section class="list card">
         {#if list.length === 0}
@@ -437,6 +452,10 @@
 
 {#if sharing}
   <ShareDialog kind={sharing.kind} targetId={sharing.targetId} name={sharing.name} onclose={() => (sharing = null)} />
+{/if}
+
+{#if confirming}
+  <ConfirmRecipientsDialog onclose={() => (confirming = false)} />
 {/if}
 
 <style>
@@ -528,6 +547,18 @@
 
   .busy {
     margin: 0 0 6px;
+  }
+
+  .confirm-hint {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 8px;
+    padding: 8px 12px;
+    border-radius: var(--radius);
+    background: var(--accent-soft);
+    font-size: 0.9rem;
   }
 
   .layout {

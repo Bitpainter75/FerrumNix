@@ -17,7 +17,10 @@ import {
 	encryptGroupName,
 	encryptItem,
 	importVaultKey,
+	keyHash,
 	newId,
+	openJSON,
+	sealJSON,
 	newKeyPair,
 	newRawKey,
 	newRecovery,
@@ -33,6 +36,7 @@ import {
 	wrapWithPassword
 } from './vaultcrypto.js'
 import { normalizeEntry, withHistory, copyTitle } from './vault.js'
+import { parsePins, shouldBootstrap, bootstrapPins, withPin, pinState, splitPending, formatFingerprint, MAX_PINS } from './vaultpins.js'
 import { createPasskey, getPasskey, passkeyError, rememberPasskey, forgetPasskey, rememberedPasskeys, localPasskeys } from './passkey.js'
 
 const base = '/m/vault'
@@ -54,7 +58,10 @@ export const vault = $state({
 	// Passkeys des Kontos (Einstellungen) und ob es welche für diesen Rechnernamen gibt.
 	passkeys: [],
 	// Hinweise nach dem Entsperren (Hintergrundarbeit für Freigaben).
-	busy: false
+	busy: false,
+	// Empfänger, deren Schlüssel noch nicht bestätigt ist (neu oder geändert); für sie verpackt
+	// der Browser nichts, bis der Besitzer bestätigt (lib/vaultpins.js).
+	confirmations: []
 })
 
 // session: Schlüssel der Sitzung. material: die verpackten Schlüssel vom Server (für neues
@@ -111,7 +118,7 @@ export async function setupVault(password) {
 }
 
 function newSession(uid, vaultKey, privateKey, material) {
-	return { uid, vaultKey, privateKey, material, groupKeys: new Map(), itemKeys: new Map(), sharedGroupKeys: new Map() }
+	return { uid, vaultKey, privateKey, material, groupKeys: new Map(), itemKeys: new Map(), sharedGroupKeys: new Map(), pins: null }
 }
 
 // Die verpackten Schlüssel bleiben kurz im Speicher, damit ein Tippfehler im Kennwort nicht
@@ -195,6 +202,7 @@ export function lockVault() {
 	vault.shared = { items: [], groups: [], owners: [], pending: [] }
 	vault.people = null
 	vault.attachments = {}
+	vault.confirmations = []
 	if (vault.status === 'unlocked') vault.status = 'locked'
 }
 
@@ -472,10 +480,13 @@ export async function rotateGroup(id) {
 		body.items.push({ id: it.id, keyWrap: await wrapItemKey(key, s.uid, it.id, ik) })
 	}
 	const pubs = new Map(people.users.filter((u) => u.publicKey).map((u) => [u.id, u.publicKey]))
+	const pins = await loadPins(s)
 	for (const sh of shares.shares.filter((x) => x.kind === 'group' && x.targetId === id)) {
 		for (const m of sh.members) {
 			const pk = pubs.get(m.userId)
 			if (!pk) continue
+			// Nur für bestätigte Schlüssel; die übrigen warten auf eine Bestätigung.
+			if (pins.broken || pinState(pins.pins, m.userId, await hashOf(pk)) !== 'ok') continue
 			body.shareKeys.push({ shareId: sh.id, userId: m.userId, wrapped: await shareWrap(pk, key, aad.shareGroup(s.uid, id, version)) })
 		}
 	}
@@ -503,23 +514,39 @@ function labelFor(s, kind, targetId) {
 }
 
 // shareTarget gibt einen Eintrag oder eine Gruppe einem Konto ({userId}) oder einer Gruppe von
-// Konten ({groupId}) frei; Schlüssel für alle, die schon ein Schlüsselpaar haben, gleich mit.
+// Konten ({groupId}) frei. Ein einzelnes Konto hat der Besitzer mit Fingerabdruck vor sich
+// (publicKey: der angezeigte Schlüssel), dessen Schlüssel wird gemerkt. Bei einer Gruppe von
+// Konten gehen Schlüssel nur an Mitglieder mit gemerktem, passendem Schlüssel; die übrigen
+// warten auf eine Bestätigung.
 export async function shareTarget(kind, targetId, recipient) {
 	const s = requireSession()
 	const people = await loadPeople(true)
 	const raw = rawKeyFor(s, kind, targetId)
 	if (!raw) throw new Error('not_found')
 	const ids = recipient.userId ? [recipient.userId] : people.groups.find((g) => g.id === recipient.groupId)?.memberIds || []
+	if (recipient.userId) {
+		const u = people.users.find((x) => x.id === recipient.userId)
+		if (u?.publicKey) {
+			// Hat sich der Schlüssel geändert, während der Dialog offen war: nicht still übernehmen.
+			if (recipient.publicKey !== undefined && recipient.publicKey !== u.publicKey) throw codeError('recipient_key_changed')
+			const h = await hashOf(u.publicKey)
+			if (h) await updatePins(s, (p) => withPin(p, u.id, h))
+		}
+	}
+	const pins = await loadPins(s)
 	const keys = []
 	const version = kind === 'group' ? vault.groups.find((x) => x.id === targetId)?.keyVersion || 1 : 1
 	for (const uid of ids) {
 		if (uid === s.uid) continue
 		const u = people.users.find((x) => x.id === uid)
 		if (!u?.publicKey) continue
+		if (pins.broken || pinState(pins.pins, uid, await hashOf(u.publicKey)) !== 'ok') continue
 		keys.push({ userId: uid, wrapped: await shareWrap(u.publicKey, raw, labelFor(s, kind, targetId)), keyVersion: version })
 	}
 	const share = await post(base + '/shares', { kind, targetId, ...(recipient.userId ? { userId: recipient.userId } : { groupId: recipient.groupId }), keys })
 	vault.shares = [...vault.shares, share]
+	// Wartende Mitglieder gleich als Bestätigung anzeigen.
+	if (recipient.groupId) maintenance().catch(() => {})
 	return share
 }
 
@@ -531,22 +558,123 @@ export async function revokeShare(shareId) {
 	vault.shares = vault.shares.filter((x) => x.id !== shareId)
 	if (res?.rotate && sh) await rotateGroup(sh.targetId)
 	await reloadAll()
+	// Bestätigungen für nicht mehr geteilte Empfänger fallen weg.
+	maintenance().catch(() => {})
+}
+
+// --- Gemerkte Schlüssel der Empfänger ---
+
+const pinsFlag = (uid) => 'fnx-vault-pins-' + uid
+
+// pinsSeen: hat dieser Browser für das Konto schon eine gespeicherte Liste gesehen? Dann ist
+// eine leere Liste auf dem Server verdächtig und wird nicht still neu befüllt.
+function pinsSeen(uid) {
+	try {
+		return globalThis.localStorage?.getItem(pinsFlag(uid)) === '1'
+	} catch {
+		return false
+	}
+}
+
+function markPinsSeen(uid) {
+	try {
+		globalThis.localStorage?.setItem(pinsFlag(uid), '1')
+	} catch {
+		// Ohne Speicher des Browsers gilt nur der Stand des Servers.
+	}
+}
+
+async function hashOf(publicKey) {
+	try {
+		return await keyHash(publicKey)
+	} catch {
+		return ''
+	}
+}
+
+// loadPins holt und entschlüsselt die Liste. broken: ließ sich nicht öffnen; dann wird nichts
+// automatisch verpackt und nichts still übernommen.
+async function loadPins(s, fresh = false) {
+	if (s.pins && !fresh) return s.pins
+	const res = await get(base + '/pins')
+	let out = { pins: {}, revision: Number(res.revision) || 0, broken: false }
+	if (res.pins) {
+		try {
+			out.pins = parsePins(await openJSON(s.vaultKey, res.pins, aad.sharePins(s.uid)))
+		} catch {
+			out = { ...out, broken: true }
+		}
+	}
+	if (out.revision > 0) markPinsSeen(s.uid)
+	s.pins = out
+	return out
+}
+
+// updatePins ändert die Liste (change bekommt die aktuelle und liefert die neue); bei einem
+// Konflikt mit einer anderen Sitzung neu laden und noch einmal versuchen.
+async function updatePins(s, change) {
+	for (let i = 0; i < 3; i++) {
+		const cur = await loadPins(s, i > 0)
+		const next = change(cur.pins)
+		if (Object.keys(next).length > MAX_PINS) throw codeError('too_many_pins')
+		const blob = await sealJSON(s.vaultKey, { v: 1, pins: next }, aad.sharePins(s.uid))
+		try {
+			const res = await api('PUT', base + '/pins', { pins: blob, revision: cur.revision })
+			s.pins = { pins: next, revision: Number(res?.revision) || cur.revision + 1, broken: false }
+			markPinsSeen(s.uid)
+			return s.pins
+		} catch (err) {
+			if (err?.status === 409 && err.code === 'pins_changed') continue
+			throw err
+		}
+	}
+	throw codeError('pins_changed')
+}
+
+// ensurePins: beim ersten Mal die Empfänger übernehmen, die schon einen Schlüssel halten
+// (Übergang aus der Zeit ohne gemerkte Schlüssel).
+async function ensurePins(s, holders) {
+	const cur = await loadPins(s, true)
+	if (!shouldBootstrap({ ...cur, seenBefore: pinsSeen(s.uid) })) return cur
+	const hs = []
+	for (const h of holders || []) hs.push({ userId: h.userId, hash: await hashOf(h.publicKey) })
+	const boot = bootstrapPins(hs)
+	return updatePins(s, (p) => ({ ...boot, ...p }))
+}
+
+// confirmRecipient merkt den angezeigten Schlüssel eines Empfängers (publicKey aus der
+// Bestätigung, nicht neu geholt) und verpackt danach die wartenden Schlüssel.
+export async function confirmRecipient(userId, publicKey) {
+	const s = requireSession()
+	const h = await keyHash(publicKey)
+	await updatePins(s, (p) => withPin(p, userId, h))
+	vault.confirmations = vault.confirmations.filter((x) => x.userId !== userId)
+	await maintenance()
 }
 
 // maintenance läuft nach dem Entsperren im Hintergrund: Gruppen mit zu erneuerndem Schlüssel
 // erneuern, dann fehlende Schlüssel für Empfänger verpacken (neue Mitglieder, später
-// eingerichtete Tresore).
+// eingerichtete Tresore), aber nur für gemerkte, passende Schlüssel. Neue Empfänger und
+// geänderte Schlüssel landen in vault.confirmations und warten auf den Besitzer.
 export async function maintenance() {
 	const s = requireSession()
 	vault.busy = true
 	try {
 		let p = await get(base + '/pending')
+		await ensurePins(s, p.holders)
 		if (p.rotate.length) {
 			for (const gid of p.rotate) await rotateGroup(gid)
 			p = await get(base + '/pending')
 		}
+		const withHash = []
+		for (const k of p.pending) withHash.push({ ...k, hash: await hashOf(k.publicKey) })
+		const pins = await loadPins(s)
+		const { auto, confirm } = splitPending(withHash, pins.broken ? {} : pins.pins)
+		if (session === s) {
+			vault.confirmations = confirm.map((c) => ({ ...c, fingerprint: formatFingerprint(c.hash), previousFingerprint: formatFingerprint(c.previous) }))
+		}
 		const keys = []
-		for (const k of p.pending) {
+		for (const k of pins.broken ? [] : auto) {
 			const raw = rawKeyFor(s, k.kind, k.targetId)
 			if (!raw) continue
 			const label = k.kind === 'item' ? aad.shareItem(s.uid, k.targetId) : aad.shareGroup(s.uid, k.targetId, k.keyVersion)
@@ -558,7 +686,7 @@ export async function maintenance() {
 		}
 		if (keys.length) await post(base + '/sharekeys', { keys })
 		if (p.rotate.length) await reloadAll()
-		else if (keys.length) {
+		else if (keys.length || confirm.length) {
 			const shares = await get(base + '/shares')
 			if (session === s) vault.shares = shares.shares
 		}

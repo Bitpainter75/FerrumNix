@@ -462,7 +462,34 @@ func (m *Module) handlePending(w http.ResponseWriter, r *http.Request) {
 		m.internal(w, "pending", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"pending": pending, "rotate": rotate})
+	prows.Close()
+
+	// holders: Empfänger, die schon einen Schlüssel dieses Besitzers halten, mit ihrem aktuellen
+	// öffentlichen Schlüssel. Der Browser merkt sie sich beim ersten Mal (gemerkte Schlüssel der
+	// Empfänger gab es vorher nicht).
+	hrows, err := m.db.QueryContext(ctx, `SELECT DISTINCT k.user_id, vk.public_key FROM vault_share_keys k
+		JOIN vault_shares s ON s.id = k.share_id JOIN vault_keys vk ON vk.user_id = k.user_id AND vk.public_key <> ''
+		WHERE s.owner_id = ? AND k.user_id <> ? ORDER BY k.user_id`, u.ID, u.ID)
+	if err != nil {
+		m.internal(w, "holders", err)
+		return
+	}
+	defer hrows.Close()
+	holders := []map[string]any{}
+	for hrows.Next() {
+		var uid int64
+		var pub string
+		if err := hrows.Scan(&uid, &pub); err != nil {
+			m.internal(w, "holders", err)
+			return
+		}
+		holders = append(holders, map[string]any{"userId": uid, "publicKey": pub})
+	}
+	if err := hrows.Err(); err != nil {
+		m.internal(w, "holders", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"pending": pending, "rotate": rotate, "holders": holders})
 }
 
 func (m *Module) handleShareKeys(w http.ResponseWriter, r *http.Request) {
