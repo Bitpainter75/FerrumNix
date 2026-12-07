@@ -111,6 +111,24 @@ func (s *Server) handlePasswordChange(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
+// confirmPassword prüft das Kennwort des angemeldeten Kontos als Bestätigung für einen Schritt,
+// der neuen Zugang schafft (App-Kennwort anlegen, zweiten Faktor einrichten): eine gestohlene
+// Sitzung allein genügt dafür nicht. Gezählt über dieselbe Sperre wie die Anmeldung, Versuch vor
+// der Prüfung gebucht und nur nach Erfolg zurückgenommen. Bei false ist die Antwort geschrieben.
+func (s *Server) confirmPassword(w http.ResponseWriter, r *http.Request, u auth.User, password string) bool {
+	keys := auth.LoginKeys("", s.clientIP(r), u.Username)
+	if !s.o.Limiter.AttemptKeys(keys...) {
+		writeError(w, http.StatusTooManyRequests, "too_many_attempts")
+		return false
+	}
+	if password == "" || !auth.VerifyPassword(password, u.PasswordHash) {
+		writeError(w, http.StatusUnauthorized, "invalid_password")
+		return false
+	}
+	s.o.Limiter.Release(keys...)
+	return true
+}
+
 // isBadWrap erkennt den Fehler des Tresors für eine unbrauchbare Verpackung, ohne das Paket zu
 // kennen: er meldet sich über diese Methode.
 func isBadWrap(err error) bool {

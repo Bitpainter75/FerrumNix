@@ -81,11 +81,8 @@ func runRecover(args []string, getenv func(string) string, out io.Writer) error 
 	if err := users.ResetTOTP(ctx, u.ID); err != nil {
 		return err
 	}
-	// App-Kennwörter (CardDAV, CalDAV) ebenfalls widerrufen: wer den Notfallzugang braucht,
-	// weiß nicht, wer sonst noch Zugang hat.
-	if err := auth.NewAppPasswords(db).RevokeAll(ctx, u.ID); err != nil {
-		return err
-	}
+	// App-Kennwörter (CardDAV, CalDAV, Floccus) widerrufen SetPassword und ResetTOTP selbst:
+	// wer den Notfallzugang braucht, weiß nicht, wer sonst noch Zugang hat.
 	fmt.Fprintf(out, "Account %q has a new password:\n\n    %s\n\n", u.Username, password)
 	fmt.Fprintln(out, "The second factor was reset, all sessions were ended and all app passwords were revoked.")
 	if u.IsAdmin {
@@ -111,8 +108,8 @@ func runReset2FA(args []string, getenv func(string) string, out io.Writer) error
 	if err := users.ResetTOTP(context.Background(), u.ID); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "The second factor of account %q was reset and all its sessions were ended.\n", u.Username)
-	fmt.Fprintln(out, "The password, the password vault and app passwords are unchanged.")
+	fmt.Fprintf(out, "The second factor of account %q was reset, all its sessions were ended and all app passwords were revoked.\n", u.Username)
+	fmt.Fprintln(out, "The password and the password vault are unchanged.")
 	if u.IsAdmin {
 		fmt.Fprintln(out, "Sign in with the password and set up the authenticator app again right away.")
 	} else {

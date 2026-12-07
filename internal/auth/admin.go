@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 )
 
 // ErrLastAdmin: die Änderung ließe FerrumNix ohne Administratorkonto zurück.
@@ -45,8 +46,9 @@ func (s *Users) Delete(ctx context.Context, id int64) error {
 	return s.explainNoChange(ctx, res, id)
 }
 
-// SetPassword setzt ein neues Kennwort und beendet alle Sitzungen des Kontos. Wer das
-// Kennwort eines anderen ändert, will meist genau das: ein mitgelesenes Kennwort entwerten.
+// SetPassword setzt ein neues Kennwort, beendet alle Sitzungen des Kontos und widerruft alle
+// App-Kennwörter. Wer das Kennwort eines anderen ändert, will meist genau das: einen fremden
+// Zugang entwerten, auch über ein App-Kennwort, das sich jemand mit der Sitzung angelegt hat.
 func (s *Users) SetPassword(ctx context.Context, id int64, password string) error {
 	if err := ValidatePassword(password); err != nil {
 		return err
@@ -70,7 +72,16 @@ func (s *Users) SetPassword(ctx context.Context, id int64, password string) erro
 	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE user_id = ?", id); err != nil {
 		return err
 	}
+	if err := revokeAppPasswordsTx(ctx, tx, id, s.now()); err != nil {
+		return err
+	}
 	return tx.Commit()
+}
+
+// revokeAppPasswordsTx widerruft alle App-Kennwörter eines Kontos innerhalb einer Transaktion.
+func revokeAppPasswordsTx(ctx context.Context, tx *sql.Tx, userID int64, now time.Time) error {
+	_, err := tx.ExecContext(ctx, "UPDATE app_passwords SET revoked_at = ? WHERE user_id = ? AND revoked_at = 0", now.Unix(), userID)
+	return err
 }
 
 // SetAdmin gibt oder entzieht Administratorrechte. Das letzte Administratorkonto behält sie.
@@ -94,8 +105,8 @@ func (s *Users) SetAdmin(ctx context.Context, id int64, admin bool) error {
 
 // ResetTOTP entfernt den zweiten Faktor eines Kontos samt Wiederherstellungscodes, etwa nach
 // Verlust des Telefons. Ein Administrator muss ihn bei der nächsten Anmeldung neu einrichten.
-// Alle Sitzungen des Kontos enden: wer das Telefon verloren hat, weiß nicht, wo es noch
-// angemeldet ist.
+// Alle Sitzungen des Kontos enden und alle App-Kennwörter werden widerrufen: wer das Telefon
+// verloren hat, weiß nicht, wo es noch angemeldet ist.
 func (s *Users) ResetTOTP(ctx context.Context, id int64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -116,6 +127,9 @@ func (s *Users) ResetTOTP(ctx context.Context, id int64) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE user_id = ?", id); err != nil {
 		return err
 	}
+	if err := revokeAppPasswordsTx(ctx, tx, id, s.now()); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -133,7 +147,8 @@ func (s *Users) explainNoChange(ctx context.Context, res interface{ RowsAffected
 
 // ChangePassword setzt das Kennwort eines Kontos, das sein altes kennt (das prüft der Aufrufer).
 // keepToken ist die Sitzung, die bestehen bleibt; mit endOthers enden alle anderen Sitzungen des
-// Kontos. inTx läuft in derselben Transaktion nach dem neuen Kennwort, etwa um den Tresor neu
+// Kontos und alle App-Kennwörter werden widerrufen (wer andere Sitzungen beendet, will auch
+// Zugänge entwerten, die über sie angelegt wurden). inTx läuft in derselben Transaktion nach dem neuen Kennwort, etwa um den Tresor neu
 // verpackt zu speichern: beides gilt zusammen oder gar nicht. oldHash ist der Kennwort-Hash, gegen
 // den der Aufrufer das alte Kennwort geprüft hat; hat eine andere Sitzung das Kennwort inzwischen
 // geändert, ändert sich nichts (ErrPasswordChanged).
@@ -171,6 +186,9 @@ func (s *Users) ChangePassword(ctx context.Context, id int64, oldHash, password,
 	}
 	if endOthers {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?", id, hashToken(keepToken)); err != nil {
+			return err
+		}
+		if err := revokeAppPasswordsTx(ctx, tx, id, s.now()); err != nil {
 			return err
 		}
 	}

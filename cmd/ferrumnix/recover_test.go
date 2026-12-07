@@ -84,8 +84,8 @@ func TestRandomPassword(t *testing.T) {
 	}
 }
 
-// reset-2fa nimmt nur den zweiten Faktor: Kennwort und App-Kennwörter bleiben, Sitzungen und
-// Wiederherstellungscodes enden.
+// reset-2fa nimmt den zweiten Faktor: das Kennwort bleibt, Sitzungen, Wiederherstellungscodes
+// und App-Kennwörter enden.
 func TestReset2FAKeepsPassword(t *testing.T) {
 	dir := t.TempDir()
 	db, err := store.Open(filepath.Join(dir, "ferrumnix.db"))
@@ -136,8 +136,8 @@ func TestReset2FAKeepsPassword(t *testing.T) {
 	if _, err := auth.NewSessions(db, auth.DefaultSessionTTL).Lookup(ctx, token); err == nil {
 		t.Fatal("old session still valid")
 	}
-	if err := auth.NewAppPasswords(db).Verify(ctx, u.ID, appPW); err != nil {
-		t.Fatalf("app password revoked: %v", err)
+	if err := auth.NewAppPasswords(db).Verify(ctx, u.ID, appPW); err == nil {
+		t.Fatal("app password still valid")
 	}
 
 	if err := runReset2FA(nil, noEnv, &out); err == nil || !strings.Contains(err.Error(), "reset-2fa") {

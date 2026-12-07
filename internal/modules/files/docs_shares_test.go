@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+
+	"github.com/Bitpainter75/FerrumNix/internal/auth"
 )
 
 // TestDocShareRights prüft Freigabelinks aus der Sicht Dokumente: Anlegen mit Stufe Bearbeiten
@@ -103,6 +105,43 @@ func TestDocShareRights(t *testing.T) {
 	}
 	if r := c.do("GET", "/s/"+s.Token+"/file", nil); r.code != 200 {
 		t.Fatalf("after restore: %d %s", r.code, r.body)
+	}
+}
+
+// TestDocShareNeedsDocsSection: ohne den Bereich Dokumente zählen Rechte an Kategorien weder
+// beim Anlegen noch auf dem öffentlichen Weg; das Ordnerrecht der Ablage gilt weiter.
+func TestDocShareNeedsDocsSection(t *testing.T) {
+	e, _ := docsEnv(t)
+	ctx := context.Background()
+	arch, _ := e.m.areas.CreateShared(ctx, "Archiv")
+	tag := e.createTag(e.admin, "Rechnung", false)
+	d := e.adminDoc(arch, "Belege", "rechnung.pdf", "%PDF rechnung", map[string]any{"tagIds": []int64{tag.ID}})
+	e.grant("tag", tag.ID, DocGrant{UserID: e.anna.ID, Level: Write})
+	s := e.createShare(t, shareCreateReq{DocID: d.ID, AllowDownload: true})
+	c := &pubClient{e: e, ip: "1.2.3.4"}
+	if r := c.do("GET", "/s/"+s.Token+"/file", nil); r.code != 200 {
+		t.Fatalf("public before: %d %s", r.code, r.body)
+	}
+
+	users := auth.NewUsers(e.m.db)
+	if _, err := users.SetDisabledSections(ctx, e.anna.ID, []string{auth.SectionDocs}); err != nil {
+		t.Fatal(err)
+	}
+	anna, _ := users.ByID(ctx, e.anna.ID)
+	if r := e.do(anna, "POST", "/shares", shareCreateReq{DocID: d.ID}); r.code != http.StatusNotFound {
+		t.Fatalf("create without docs section: %d %s", r.code, r.body)
+	}
+	if r := c.do("GET", "/s/"+s.Token+"/file", nil); r.code != 404 {
+		t.Fatalf("public without owner docs section: %d", r.code)
+	}
+
+	// Mit dem Ordnerrecht "Rechte vergeben" geht es auch ohne den Bereich Dokumente.
+	e.do(e.admin, "POST", "/acl", aclReq{Area: arch.ID, Path: "Belege", PrincipalType: PrincipalUser, PrincipalID: e.anna.ID, Level: Manage})
+	if r := e.do(anna, "POST", "/shares", shareCreateReq{DocID: d.ID}); r.code != http.StatusCreated && r.code != http.StatusOK {
+		t.Fatalf("create by folder right: %d %s", r.code, r.body)
+	}
+	if r := c.do("GET", "/s/"+s.Token+"/file", nil); r.code != 200 {
+		t.Fatalf("public by folder right: %d %s", r.code, r.body)
 	}
 }
 

@@ -52,7 +52,7 @@ export const importVCards = (book, file, fetchImpl) => sendRaw('POST', `${base}/
 
 // App-Kennwörter für DAV-Programme (Kontomenü "Geräte und App-Kennwörter").
 export const listAppPasswords = () => get('/me/app-passwords')
-export const createAppPassword = (name) => api('POST', '/me/app-passwords', { name })
+export const createAppPassword = (name, password) => api('POST', '/me/app-passwords', { name, password })
 export const revokeAppPassword = (id) => api('DELETE', `/me/app-passwords/${id}`)
 
 // Arten für Telefon, Mail, Adresse und Website, wie die vCard sie kennt.

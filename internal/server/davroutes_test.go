@@ -49,13 +49,13 @@ func TestAppPasswordRoutesAndDAV(t *testing.T) {
 	e.setupAdminWithTOTP()
 
 	// Anlegen braucht die CSRF-Kopfzeile wie jeder ändernde Weg der API.
-	if st, _ := e.raw("POST", "/api/me/app-passwords", map[string]string{"name": "Handy"}, false); st != http.StatusForbidden {
+	if st, _ := e.raw("POST", "/api/me/app-passwords", map[string]string{"password": "kennwort-1234", "name": "Handy"}, false); st != http.StatusForbidden {
 		t.Fatalf("csrf: %d", st)
 	}
-	if st, _ := e.call("POST", "/api/me/app-passwords", map[string]string{"name": " "}); st != http.StatusBadRequest {
+	if st, _ := e.call("POST", "/api/me/app-passwords", map[string]string{"password": "kennwort-1234", "name": " "}); st != http.StatusBadRequest {
 		t.Fatalf("empty name: %d", st)
 	}
-	st, body := e.call("POST", "/api/me/app-passwords", map[string]string{"name": "Handy DAVx5"})
+	st, body := e.call("POST", "/api/me/app-passwords", map[string]string{"password": "kennwort-1234", "name": "Handy DAVx5"})
 	if st != http.StatusCreated {
 		t.Fatalf("create: %d %v", st, body)
 	}

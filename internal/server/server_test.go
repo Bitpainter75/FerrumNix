@@ -169,7 +169,7 @@ func (e *testEnv) setupAdminWithTOTP() string {
 	}
 	secret := body["secret"].(string)
 	setupID, _ := body["setupId"].(string)
-	if st, _ := e.call("POST", "/api/me/totp/enable", map[string]string{"code": e.code(secret), "setupId": setupID}); st != http.StatusOK {
+	if st, _ := e.call("POST", "/api/me/totp/enable", map[string]string{"password": "kennwort-1234", "code": e.code(secret), "setupId": setupID}); st != http.StatusOK {
 		e.t.Fatalf("totp enable: %d", st)
 	}
 	return secret
@@ -246,7 +246,7 @@ func TestAdminMustSetUpTOTP(t *testing.T) {
 		t.Fatalf("modules before totp: %d %v", st, body)
 	}
 
-	if st, body := e.call("POST", "/api/me/totp/enable", map[string]string{"code": "123456"}); st != 409 || body["error"] != "totp_not_started" {
+	if st, body := e.call("POST", "/api/me/totp/enable", map[string]string{"password": "kennwort-1234", "code": "123456"}); st != 409 || body["error"] != "totp_not_started" {
 		t.Fatalf("enable before setup: %d %v", st, body)
 	}
 	_, body := e.call("POST", "/api/me/totp/setup", nil)
@@ -255,10 +255,10 @@ func TestAdminMustSetUpTOTP(t *testing.T) {
 	if secret == "" || !strings.HasPrefix(body["uri"].(string), "otpauth://totp/FerrumNix:admin?") {
 		t.Fatalf("totp setup: %v", body)
 	}
-	if st, _ := e.call("POST", "/api/me/totp/enable", map[string]string{"code": "000000", "setupId": setupID}); st != 400 {
+	if st, _ := e.call("POST", "/api/me/totp/enable", map[string]string{"password": "kennwort-1234", "code": "000000", "setupId": setupID}); st != 400 {
 		t.Fatalf("wrong code accepted: %d", st)
 	}
-	if st, body := e.call("POST", "/api/me/totp/enable", map[string]string{"code": e.code(secret), "setupId": setupID}); st != 200 || body["totpEnabled"] != true {
+	if st, body := e.call("POST", "/api/me/totp/enable", map[string]string{"password": "kennwort-1234", "code": e.code(secret), "setupId": setupID}); st != 200 || body["totpEnabled"] != true {
 		t.Fatalf("enable: %d %v", st, body)
 	}
 	if st, _ := e.call("GET", "/api/modules", nil); st != 200 {
@@ -595,7 +595,7 @@ func (e *testEnv) setupAdminWithTOTPAgain() string {
 	_, body := e.call("POST", "/api/me/totp/setup", nil)
 	secret := body["secret"].(string)
 	setupID, _ := body["setupId"].(string)
-	if st, _ := e.call("POST", "/api/me/totp/enable", map[string]string{"code": e.code(secret), "setupId": setupID}); st != 200 {
+	if st, _ := e.call("POST", "/api/me/totp/enable", map[string]string{"password": "kennwort-1234", "code": e.code(secret), "setupId": setupID}); st != 200 {
 		e.t.Fatalf("totp enable failed: %d", st)
 	}
 	return secret
