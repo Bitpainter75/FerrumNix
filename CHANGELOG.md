@@ -4,6 +4,20 @@
 
 - Music bar always visible: under Account > Appearance the new switch "Always show the music bar" keeps the music bar (or the mini player) at the bottom of every page, as on the music page, on the computer and on the phone. Off by default: outside the music page the bar then shows only while music plays and for 15 minutes afterwards, as before. The setting belongs to the account and applies to all its devices; without the Music section it is not offered.
 
+Security (audit of 0.9.0):
+- Passwords: your browser now remembers the key fingerprint of everyone you share with (stored encrypted in your vault). Keys are only handed out automatically to recipients whose key still matches. New recipients, for example new members of a shared account group, and recipients whose key changed now wait for your confirmation with name and fingerprint ("Confirm recipients" in the sidebar, a note above the list and in the share dialog); a changed key comes with a clear warning. Existing recipients are taken over once, silently. When an administrator resets a vault, shares that went directly to that account now end as well.
+- App passwords are now revoked when an administrator sets the password of an account, when the second factor is reset (also with `reset-2fa` and `reset-access`) and when you change your own password with "Sign out on all other devices". Creating an app password and turning on the second factor now ask for your password.
+- Calendar: an account with write access to a shared calendar can no longer make FerrumCloud send invitations or cancellations through someone else's mailbox. Invitations only go out when the mailbox belongs to the acting account and the organizer is its address. At most 10 reminders per event count; accepting an invitation drops the reminders of the foreign organizer.
+- Mail: when replying, forwarding or opening a draft, embedded images are inserted per image and only with safe Content-IDs; quoted HTML gets the same cleaning as the reading view.
+- Watch: pages in the home network can only be watched by administrators (with the setting on).
+- Lyrion: redirects only go to the configured server, and only audio is played, cached or mirrored.
+- Backup: user and host of ssh repositories are checked strictly, also before every run; in "one repository per folder" folders with "::" in the name fail with a clear message.
+- Outgoing connections recognise NAT64 and 6to4 addresses; Web Push uses the same check. FFmpeg only opens files and pipes.
+- Markdown (wiki, viewer, published pages): raw form elements are removed (task list checkboxes stay), style attributes keep colours, fonts, borders, spacing and sizes but no positioning or images.
+- Links in notifications only lead to pages inside FerrumCloud. The e-book reader never shows a broken page uncleaned.
+- Fix (offline reading): a response arriving right after signing out or switching accounts could store data of the previous account on the device again.
+- Sharing a document requires the Documents section.
+
 ## 0.9.0
 
 - Fix: sort orders are now remembered per account and apply on every device, also after reloading or switching sections. This covers Music (albums and the track table), Lyrion, Books, Bookmarks (also list or grid), Watch, the Documents table and inboxes (sort as well as table or tiles), the pages for correspondents, tags, document types, storage paths and rules, the server half of the two-pane view and the comparison of two backup archives. Bookmarks and Watch take over the order this browser remembered so far. Categories with a fixed order, such as "Recently added" or "Most played", keep it. Tile sizes stay remembered per browser as before.
