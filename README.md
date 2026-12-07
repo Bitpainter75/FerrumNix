@@ -8,6 +8,8 @@ It is a small cloud for your own server: your files, your paperwork, your notes,
 
 FerrumNix is a sibling of [FerrumPix](https://github.com/Bitpainter75/FerrumPix) and [FerrumKix](https://github.com/Bitpainter75/FerrumKix). Like them it started as a private project, built exactly the way I wanted such a tool to work, for me, my family and a few friends. It is free and open source for anyone who finds it useful. It is also young, so expect rough edges.
 
+To be transparent: yes, I use AI to support my development workflow. AI also helps me with translation. However, it still requires a massive amount of manual work, architecture planning, and debugging. I am currently investing a lot of time. A ton of passion, unique ideas, and genuine hard work went into this project.
+
 ## What it feels like
 
 **You open it and see your day.** The overview shows what is waiting: letters that arrived in your inbox, a new release of a project you follow, the next appointments and birthdays, whether last night's backup worked. If you like, a clock, the weather, a sticky note and a calculator sit next to it. You choose the tiles and how many columns they get.

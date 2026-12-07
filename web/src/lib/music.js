@@ -604,9 +604,11 @@ export const playerIdleMs = 15 * 60 * 1000
 // showPlayerBar: ob der Player (Leiste bzw. Miniplayer) erscheint. Auf der Musik-Seite immer, sonst
 // nur, solange Musik läuft oder zuletzt vor weniger als playerIdleMs lief (lastHeard, ms; 0 heißt
 // in dieser Sitzung noch nichts gehört, etwa ein nur gemerkter Stand). Gilt am Rechner wie auf dem
-// Handy und auch für ein Lyrion-Gerät (playing spiegelt dann das Gerät).
-export function showPlayerBar({ hasQueue, view, playing, lastHeard = 0, now = Date.now(), onMusic, mini = false }) {
+// Handy und auch für ein Lyrion-Gerät (playing spiegelt dann das Gerät). always: Einstellung des
+// Kontos "Musikleiste immer anzeigen" (GET /api/me playerBarAlways), dann überall wie auf der
+// Musik-Seite.
+export function showPlayerBar({ hasQueue, view, playing, lastHeard = 0, now = Date.now(), onMusic, mini = false, always = false }) {
   if (!hasQueue || view !== (mini ? 'mini' : 'bar')) return false
-  if (onMusic || playing) return true
+  if (onMusic || always || playing) return true
   return lastHeard > 0 && now - lastHeard < playerIdleMs
 }

@@ -37,6 +37,8 @@ type meResponse struct {
 	NavLayout *auth.NavLayout `json:"navLayout,omitempty"`
 	// AppBadge: Zahl der ungelesenen Mails am Symbol der installierten App (Vorgabe an).
 	AppBadge bool `json:"appBadge"`
+	// PlayerBarAlways: Musikleiste auf allen Seiten statt nur während und kurz nach der Wiedergabe.
+	PlayerBarAlways bool `json:"playerBarAlways"`
 }
 
 func toMe(u auth.User) meResponse {
@@ -61,6 +63,8 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		DashboardColumns *int `json:"dashboardColumns"`
 		// AppBadge: Zahl am Symbol der installierten App ein oder aus.
 		AppBadge *bool `json:"appBadge"`
+		// PlayerBarAlways: Musikleiste immer anzeigen ein oder aus.
+		PlayerBarAlways *bool `json:"playerBarAlways"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -126,6 +130,12 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	if req.AppBadge != nil {
 		if err := s.o.Users.SetAppBadge(r.Context(), u, *req.AppBadge); err != nil {
 			s.internal(w, "set app badge", err)
+			return
+		}
+	}
+	if req.PlayerBarAlways != nil {
+		if err := s.o.Users.SetPlayerBarAlways(r.Context(), u, *req.PlayerBarAlways); err != nil {
+			s.internal(w, "set player bar", err)
 			return
 		}
 	}

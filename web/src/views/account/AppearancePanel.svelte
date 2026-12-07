@@ -6,8 +6,26 @@
   import { t, errorText } from '../../lib/i18n.js'
   import { themes, accentColors, accentStrengths, defaultAccent, applyAppearance, appearanceOf, withStrength, normalizeAccent } from '../../lib/theme.js'
   import { instance } from '../../lib/instance.svelte.js'
+  import { hasSection, nav, setPlayerBarAlways } from '../../lib/navstate.svelte.js'
 
   let { me } = $props()
+
+  // Musikleiste immer anzeigen: nur mit Bereich Musik, gespeichert am Konto.
+  let barBusy = $state(false)
+  async function toggleBar() {
+    const next = !nav.playerBarAlways
+    barBusy = true
+    try {
+      const res = await post('/me/settings', { playerBarAlways: next })
+      setPlayerBarAlways(res.playerBarAlways)
+      if (me) me.playerBarAlways = res.playerBarAlways === true
+      error = ''
+    } catch (err) {
+      error = errorText(err)
+    } finally {
+      barBusy = false
+    }
+  }
 
   // Vorgaben der Installation (Einstellungen): gelten, solange das Konto selbst nichts gewählt hat.
   let baseAccent = $derived(normalizeAccent(instance.defaultAccent) || defaultAccent)
@@ -86,9 +104,29 @@
       </button>
     {/each}
   </div>
+
+  {#if hasSection('music')}
+    <h3>{t('appearance.playerBar')}</h3>
+    <label class="check">
+      <input type="checkbox" checked={nav.playerBarAlways} disabled={barBusy} onchange={toggleBar} data-write />
+      {t('appearance.playerBarAlways')}
+    </label>
+    <p class="dim hint-after">{t('appearance.playerBarHint')}</p>
+  {/if}
 </div>
 
 <style>
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .hint-after {
+    margin: 6px 0 0;
+    font-size: 0.85rem;
+  }
+
   h3 {
     margin: 14px 0 8px;
     font-size: 0.95rem;

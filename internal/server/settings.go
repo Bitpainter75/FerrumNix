@@ -49,6 +49,11 @@ func (s *Server) me(ctx context.Context, u auth.User) meResponse {
 		s.o.Log.Error("app badge", "error", err)
 	}
 	m.AppBadge = on
+	always, err := s.o.Users.PlayerBarAlways(ctx, u)
+	if err != nil {
+		s.o.Log.Error("player bar", "error", err)
+	}
+	m.PlayerBarAlways = always
 	return m
 }
 
