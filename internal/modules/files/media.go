@@ -83,8 +83,15 @@ func (m *Module) mediaFiles(ctx context.Context, v *Viewer, exts []string, limit
 		}
 		where += " AND (" + strings.Join(places, " OR ") + ")"
 	}
-	rows, err := m.db.QueryContext(ctx, `SELECT area_id, path, name, size, mtime FROM files
-		WHERE `+where+` ORDER BY mtime DESC LIMIT ?`, append(args, limit*2)...)
+	// Für die Arbeiten des Servers (v nil) sortiert erst das Programm: ohne Grenze liest die
+	// Abfrage alle passenden Dateien, und SQLite muss dafür nichts sortieren. Mit Konto bleibt es
+	// bei der Sortierung in der Abfrage, weil die Rechteprüfung dort früh abbrechen kann.
+	query := `SELECT area_id, path, name, size, mtime FROM files WHERE ` + where
+	if v != nil {
+		query += ` ORDER BY mtime DESC LIMIT ?`
+		args = append(args, limit*2)
+	}
+	rows, err := m.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -110,11 +117,21 @@ func (m *Module) mediaFiles(ctx context.Context, v *Viewer, exts []string, limit
 			f.AreaName = a.Name
 		}
 		out = append(out, f)
-		if len(out) >= limit {
+		if v != nil && len(out) >= limit {
 			break
 		}
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if v == nil {
+		// Neueste zuerst wie bisher: der Musik-Job liest neue Titel so als Erstes.
+		sort.SliceStable(out, func(i, j int) bool { return out[i].Mtime > out[j].Mtime })
+		if len(out) > limit {
+			out = out[:limit]
+		}
+	}
+	return out, nil
 }
 
 // OpenMedia öffnet eine gewöhnliche Datei mit Leserecht des Kontos u (kein Symlink auf dem Weg).

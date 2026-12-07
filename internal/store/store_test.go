@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"os"
 	"path/filepath"
@@ -314,5 +315,26 @@ INSERT INTO correspondents(id, name, created_at) VALUES(31, 'Stadtwerke', 1);
 	db.QueryRow("SELECT doc_type_id, sug_doc_type_id FROM documents WHERE id = 103").Scan(&typ, &sug)
 	if typ.Valid || sug.Valid {
 		t.Fatalf("type refs after delete: %v %v", typ, sug)
+	}
+}
+
+// Zwischenergebnisse großer Sortierungen bleiben im Arbeitsspeicher (2 = MEMORY), auf jeder
+// Verbindung der Datei.
+func TestTempStoreInMemory(t *testing.T) {
+	db, err := Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for i := 0; i < 3; i++ {
+		conn, err := db.Conn(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		var v int
+		if err := conn.QueryRowContext(context.Background(), "PRAGMA temp_store").Scan(&v); err != nil || v != 2 {
+			t.Fatalf("temp_store = %d, err = %v", v, err)
+		}
 	}
 }

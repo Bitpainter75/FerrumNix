@@ -16,6 +16,7 @@ Security (audit of 0.9.0):
 - Markdown (wiki, viewer, published pages): raw form elements are removed (task list checkboxes stay), style attributes keep colours, fonts, borders, spacing and sizes but no positioning or images.
 - Links in notifications only lead to pages inside FerrumCloud. The e-book reader never shows a broken page uncleaned.
 - Fix (offline reading): a response arriving right after signing out or switching accounts could store data of the previous account on the device again.
+- Fix: while the music library was being read, the database could stall for several minutes on a busy disk; saving the player state then took up to a minute. Large sorts now stay in memory instead of a temporary file on disk, and reading the music library no longer asks the database to sort at all.
 - Sharing a document requires the Documents section.
 
 ## 0.9.0

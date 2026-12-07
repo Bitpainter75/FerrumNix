@@ -391,3 +391,58 @@ func TestThumbnailPDF(t *testing.T) {
 		t.Fatalf("%d files in cache", len(entries))
 	}
 }
+
+// AllMediaFiles sortiert ohne SQLite (keine Zwischendatei), liefert aber wie MediaFiles die
+// neuesten zuerst und hält die Grenze ein.
+func TestAllMediaFilesNewestFirst(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	a := e.personal(e.anna)
+	e.upload(e.anna, a.ID, "Musik", "a.mp3", "x")
+	e.upload(e.anna, a.ID, "Musik", "b.mp3", "x")
+	e.upload(e.anna, a.ID, "Musik", "c.flac", "x")
+	e.upload(e.anna, a.ID, "", "d.mp3", "x")
+	e.upload(e.anna, a.ID, "Musik", "e.txt", "x")
+	if _, err := e.m.index.ScanAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.db.Exec("UPDATE files SET mtime = 100 WHERE name = 'a.mp3'")
+	e.db.Exec("UPDATE files SET mtime = 300 WHERE name = 'b.mp3'")
+	e.db.Exec("UPDATE files SET mtime = 200 WHERE name = 'c.flac'")
+	e.db.Exec("UPDATE files SET mtime = 400 WHERE name = 'd.mp3'")
+
+	names := func(list []MediaFile) string {
+		var s string
+		for _, f := range list {
+			s += f.Name + ","
+		}
+		return s
+	}
+	exts := []string{".mp3", ".flac"}
+	under := []MediaPlace{{AreaID: a.ID, Path: "Musik"}}
+	all, err := e.m.AllMediaFiles(ctx, exts, 10, under)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := names(all); got != "b.mp3,c.flac,a.mp3," {
+		t.Fatalf("all: %s", got)
+	}
+	if all[0].AreaName == "" {
+		t.Fatalf("area name missing: %+v", all[0])
+	}
+	two, err := e.m.AllMediaFiles(ctx, exts, 2, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := names(two); got != "d.mp3,b.mp3," {
+		t.Fatalf("limit: %s", got)
+	}
+	// Mit Konto weiter über die Abfrage sortiert, gleiches Ergebnis.
+	mine, err := e.m.MediaFiles(ctx, e.anna, exts, 10, under)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := names(mine); got != "b.mp3,c.flac,a.mp3," {
+		t.Fatalf("viewer: %s", got)
+	}
+}

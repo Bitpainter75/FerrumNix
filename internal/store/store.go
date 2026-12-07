@@ -20,7 +20,10 @@ import (
 // Open öffnet die Datenbank unter path und führt alle ausstehenden Migrationen aus.
 // ":memory:" ergibt eine Datenbank im Speicher, gedacht für Tests.
 func Open(path string) (*sql.DB, error) {
-	dsn := "file:" + path + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(60000)"
+	// temp_store(MEMORY): Sortierungen und Zwischenergebnisse großer Abfragen (etwa alle
+	// Musikdateien) bleiben im Arbeitsspeicher. Als Datei auf der Platte machten sie die Platte
+	// des NAS zusätzlich voll und hielten so andere Schreibvorgänge auf (Hänger 2026-12-07).
+	dsn := "file:" + path + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(60000)&_pragma=temp_store(MEMORY)"
 	if path != ":memory:" {
 		// _txlock=immediate: jede Transaktion nimmt die Schreibsperre gleich beim Beginn und
 		// wartet dort (busy_timeout); so gibt es kein SQLITE_BUSY mitten in einer Transaktion,
