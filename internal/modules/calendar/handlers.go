@@ -1151,6 +1151,7 @@ func (m *Module) handleImport(w http.ResponseWriter, r *http.Request) {
 		cal.Props.SetText(ical.PropProductID, "-//FerrumNix//Calendar//DE")
 		cal.Props.SetText(ical.PropVersion, "2.0")
 		cal.Children = append(append([]*ical.Component{}, tzs...), groups[uid]...)
+		stripServerProps(cal, nil)
 		d, err := derive(cal, m.zone.loc)
 		if err != nil || !kindAllowed(c.Kind, d.kind) {
 			failed++
