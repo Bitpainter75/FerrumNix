@@ -54,6 +54,13 @@ export function normalizeUrl(input, origin = 'http://localhost') {
   return u.origin + u.pathname + (q ? '?' + q : '')
 }
 
+// isLocalLink: führt ein Link aus einer Mitteilung sicher innerhalb von FerrumNix? Nur Pfade mit
+// "/" am Anfang, ohne "//" oder "/\" (Browser lesen beides als Adresse eines anderen Rechners),
+// ohne Rückstrich und ohne Steuerzeichen. Gleiche Regel im Server (internal/push, localLink).
+export function isLocalLink(link) {
+  return typeof link === 'string' && link.length <= 2048 && link.startsWith('/') && link[1] !== '/' && !/[\\\x00-\x1f\x7f]/.test(link)
+}
+
 // isPublicPath: Wege ohne Anmeldung (Freigabelinks, veröffentlichte Seiten, Hilfe). Sie werden nie
 // gespeichert und nie aus dem Speicher beantwortet; die Hilfe bekommt also nie das Gerüst der App.
 export function isPublicPath(pathname) {

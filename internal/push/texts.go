@@ -160,11 +160,26 @@ func MessageFor(lang, kind, title, body, link string) Message {
 		m.Title = "FerrumNix"
 		m.Body = pick("Push notifications work on this device.", "Benachrichtigungen funktionieren auf diesem Gerät.")
 	}
-	if m.Link == "" || !strings.HasPrefix(m.Link, "/") || strings.HasPrefix(m.Link, "//") {
+	if !localLink(m.Link) {
 		// Nur Adressen innerhalb von FerrumNix; ein Klick soll nie woandershin führen.
 		m.Link = "/"
 	}
 	return m
+}
+
+// localLink: Pfad innerhalb von FerrumNix? Nur mit "/" am Anfang, ohne "//" oder "/\" (Browser
+// lesen beides als Adresse eines anderen Rechners), ohne Rückstrich und ohne Steuerzeichen.
+// Gleiche Regel in der Oberfläche (isLocalLink in web/src/lib/offlinecore.js).
+func localLink(link string) bool {
+	if len(link) == 0 || len(link) > 2048 || link[0] != '/' || (len(link) > 1 && link[1] == '/') {
+		return false
+	}
+	for _, r := range link {
+		if r == '\\' || r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	return true
 }
 
 // ocrReasons übersetzt die Gründe einer gescheiterten Texterkennung (englisch, deutsch); gleicher

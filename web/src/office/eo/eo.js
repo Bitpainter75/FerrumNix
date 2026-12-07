@@ -8,7 +8,9 @@
 import { api } from '../../lib/api.js'
 
 // Rechte des Rahmens: Skripte, Downloads, Rückfragen und neue Fenster; nie allow-same-origin,
-// allow-top-navigation oder allow-forms.
+// allow-top-navigation oder allow-forms. allow-popups braucht das Öffnen von Links aus einem
+// Dokument (openURL in docker/eurooffice/frame.js, nur http und https, noopener); bewusst ohne
+// allow-popups-to-escape-sandbox, das neue Fenster bleibt also ebenfalls abgeschottet.
 export const SANDBOX = 'allow-scripts allow-downloads allow-modals allow-popups'
 
 // Größte Datei, die durch den Rahmen geht (Server: 50 MB, beim Speichern etwas Luft).

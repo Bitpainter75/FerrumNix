@@ -34,5 +34,10 @@
     "jsqr": "^1.4.0",
     "kdbxweb": "2.1.1",
     "marked": "^18.3.0"
+  },
+  "overrides": {
+    "kdbxweb": {
+      "@xmldom/xmldom": "0.8.15"
+    }
   }
 }
