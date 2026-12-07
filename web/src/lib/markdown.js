@@ -53,18 +53,78 @@ export function parseMarkdown(source) {
   return marked.parse(stripFrontMatter(source), { async: false })
 }
 
+// Formulare gehören nicht in Markdown: mit ihnen ließe sich eine falsche Anmeldemaske in eine
+// Wiki-Seite, eine geteilte Datei oder eine veröffentlichte Seite setzen. Erlaubt bleibt nur das
+// Kästchen der Aufgabenlisten (immer gesperrt, siehe cleanDocument).
+export const forbiddenTags = ['form', 'button', 'textarea', 'select', 'option', 'optgroup', 'datalist', 'meter', 'progress']
+export const forbiddenAttrs = ['form', 'formaction', 'formmethod', 'formtarget', 'formenctype', 'formnovalidate', 'action', 'autofocus']
+
+// Eigenschaften, die ein style-Attribut in Markdown setzen darf: Farben, Schrift, Text, Rahmen,
+// Abstände, Größen. Nie Lage (position, top, z-index, transform und Ähnliches), damit sich nichts
+// über die Oberfläche legen kann. Kurzformen und ihre Einzelteile über das Präfix.
+const styleExact = new Set([
+  'color', 'background-color', 'background', 'text-align', 'text-transform', 'text-indent', 'vertical-align',
+  'white-space', 'letter-spacing', 'word-spacing', 'line-height', 'width', 'max-width', 'min-width', 'height',
+  'max-height', 'min-height', 'display', 'float', 'clear', 'list-style-type', 'border-collapse', 'border-spacing',
+  'word-break', 'overflow-wrap',
+])
+const stylePrefixes = ['font', 'text-decoration', 'border', 'padding', 'margin', 'outline']
+
+// cleanStyle behält aus einem style-Attribut nur erlaubte Angaben; alles andere fällt weg.
+// Abgewiesen werden auch Werte mit Adressen, Ausdrücken, Escapes, Kommentaren, offenen
+// Anführungszeichen und negative Außenabstände (damit schöbe sich Text über die Oberfläche).
+export function cleanStyle(value) {
+  if (typeof value !== 'string') return ''
+  const out = []
+  for (const part of value.split(';')) {
+    const i = part.indexOf(':')
+    if (i < 0) continue
+    const name = part.slice(0, i).trim().toLowerCase()
+    const val = part.slice(i + 1).trim()
+    if (!/^[a-z-]+$/.test(name) || !val) continue
+    if (!styleExact.has(name) && !stylePrefixes.some((p) => name === p || name.startsWith(p + '-'))) continue
+    if (/url\s*\(|image-set|expression|javascript:|[\\<>{}@]|\/\*|\*\//i.test(val)) continue
+    if ((val.match(/"/g) || []).length % 2 || (val.match(/'/g) || []).length % 2) continue
+    if (name.startsWith('margin') && val.includes('-')) continue
+    out.push(name + ': ' + val)
+  }
+  return out.join('; ')
+}
+
+// cleanDocument reinigt nach DOMPurify weiter: style-Attribute über cleanStyle, Eingabefelder nur
+// als gesperrte Kästchen ohne Namen (Aufgabenlisten).
+export function cleanDocument(doc) {
+  for (const el of doc.querySelectorAll('[style]')) {
+    const s = cleanStyle(el.getAttribute('style'))
+    if (s) el.setAttribute('style', s)
+    else el.removeAttribute('style')
+  }
+  for (const el of doc.querySelectorAll('input')) {
+    if ((el.getAttribute('type') || '').toLowerCase() !== 'checkbox') {
+      el.remove()
+      continue
+    }
+    for (const a of [...el.attributes]) {
+      if (!['type', 'checked', 'disabled'].includes(a.name)) el.removeAttribute(a.name)
+    }
+    el.setAttribute('disabled', '')
+  }
+}
+
 // renderMarkdown gibt gereinigtes HTML zurück. resolveUrl darf relative Adressen von Bildern
 // und Links umschreiben, etwa auf die Dateiadresse der Ablage.
 export function renderMarkdown(source, resolveUrl) {
   const html = parseMarkdown(source)
-  const clean = DOMPurify.sanitize(html, { USE_PROFILES: { html: true } })
-  if (!resolveUrl) return clean
+  const clean = DOMPurify.sanitize(html, { USE_PROFILES: { html: true }, FORBID_TAGS: forbiddenTags, FORBID_ATTR: forbiddenAttrs })
   const doc = new DOMParser().parseFromString(clean, 'text/html')
-  for (const el of doc.querySelectorAll('img[src]')) {
-    el.setAttribute('src', resolveUrl(el.getAttribute('src'), 'img'))
-  }
-  for (const el of doc.querySelectorAll('a[href]')) {
-    el.setAttribute('href', resolveUrl(el.getAttribute('href'), 'link'))
+  cleanDocument(doc)
+  if (resolveUrl) {
+    for (const el of doc.querySelectorAll('img[src]')) {
+      el.setAttribute('src', resolveUrl(el.getAttribute('src'), 'img'))
+    }
+    for (const el of doc.querySelectorAll('a[href]')) {
+      el.setAttribute('href', resolveUrl(el.getAttribute('href'), 'link'))
+    }
   }
   return doc.body.innerHTML
 }

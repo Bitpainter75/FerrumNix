@@ -26,6 +26,12 @@ try {
 
 const origin = self.location.origin
 
+// localLink: Ziel einer Mitteilung nur innerhalb von FerrumNix (isLocalLink aus sw-core.js), sonst
+// die Startseite. Ohne Kern (beim Entwickeln) immer die Startseite.
+function localLink(link) {
+  return core && typeof isLocalLink === 'function' && isLocalLink(link) ? link : '/'
+}
+
 async function currentUser() {
   if (!core) return ''
   const meta = await caches.open(META_CACHE)
@@ -175,6 +181,14 @@ async function handleShell(request) {
   return res
 }
 
+// stillCurrent: gilt das Konto vom Beginn der Anfrage noch, und gibt es seinen Speicher noch?
+// Während eines Abrufs kann sich ein anderes Konto anmelden oder jemand abmelden (lib/offline.js
+// löscht dann alle Speicher). Eine späte Antwort darf den gelöschten Speicher des alten Kontos
+// nicht wieder anlegen.
+async function stillCurrent(user) {
+  return (await currentUser()) === user && (await caches.has(dataCacheName(user)))
+}
+
 async function handleApi(request) {
   const user = await currentUser()
   const path = new URL(request.url).pathname
@@ -204,7 +218,7 @@ async function handleApi(request) {
     // Server vorübergehend nicht bereit (etwa 503, wenn die Datenbank die Sitzung nicht
     // nachschlagen konnte): wie ohne Netz der gespeicherte Stand, nie Abmelden oder Löschen.
     if (res.status === 502 || res.status === 503 || res.status === 504) return fromStore(stored)
-    if (res.ok && !request.headers.has('Range')) await cache.put(key, res.clone())
+    if (res.ok && !request.headers.has('Range') && (await stillCurrent(user))) await cache.put(key, res.clone())
     return res
   } catch {
     return fromStore(stored)
@@ -233,7 +247,7 @@ self.addEventListener('push', (event) => {
     data = { title: 'FerrumNix', body: event.data ? event.data.text() : '' }
   }
   const title = data.title || 'FerrumNix'
-  const link = typeof data.link === 'string' && data.link.startsWith('/') && !data.link.startsWith('//') ? data.link : '/'
+  const link = localLink(data.link)
   // Die Mitteilung erscheint immer, auch bei offener App (der Browser verlangt das bei
   // userVisibleOnly). Offene Fenster frischen zusätzlich sofort ihre Glocke auf.
   event.waitUntil(
@@ -282,7 +296,7 @@ function appWindow(w) {
 // nur andere Fenster derselben Herkunft werden neu geladen.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  const link = (event.notification.data && event.notification.data.link) || '/'
+  const link = localLink(event.notification.data && event.notification.data.link)
   const target = new URL(link, self.location.origin).href
   event.waitUntil(
     (async () => {

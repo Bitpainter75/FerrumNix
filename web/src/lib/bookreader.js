@@ -18,13 +18,17 @@ export function loadReader() {
 const htmlTypes = ['application/xhtml+xml', 'text/html', 'image/svg+xml']
 
 // sanitizeBookDocument entfernt aus einer Buchseite alles, was Code ausführen oder fremde
-// Inhalte einbetten könnte. Bei Fehlern bleibt der Text unverändert; die Inhaltsrichtlinie der
-// App (script-src 'self') verhindert Skripte trotzdem.
+// Inhalte einbetten könnte. Ungereinigt geht nie etwas zurück: eine fehlerhafte XHTML-Seite wird
+// nachsichtig als HTML gelesen, gereinigt und als XHTML geschrieben; ein fehlerhaftes SVG oder
+// ein anderer Fehler ergibt eine leere Seite.
 export function sanitizeBookDocument(str, type) {
   if (typeof str !== 'string' || !htmlTypes.includes(type) || typeof DOMParser === 'undefined') return str
   try {
-    const doc = new DOMParser().parseFromString(str, type)
-    if (doc.querySelector('parsererror')) return str
+    let doc = new DOMParser().parseFromString(str, type)
+    if (doc.querySelector('parsererror')) {
+      if (type !== 'application/xhtml+xml') return ''
+      doc = new DOMParser().parseFromString(str, 'text/html')
+    }
     for (const el of doc.querySelectorAll(dangerousElements.join(','))) el.remove()
     for (const el of doc.querySelectorAll('*')) {
       for (const attr of [...el.attributes]) {
@@ -34,7 +38,7 @@ export function sanitizeBookDocument(str, type) {
     if (type === 'text/html') return '<!DOCTYPE html>' + doc.documentElement.outerHTML
     return new XMLSerializer().serializeToString(doc)
   } catch {
-    return str
+    return ''
   }
 }
 
