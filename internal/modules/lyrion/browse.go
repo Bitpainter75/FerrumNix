@@ -555,13 +555,15 @@ func imageType(ct string) bool {
 	return false
 }
 
-// audioType lässt nur Tonformate durch; alles andere wird zum Download-Typ.
-func audioType(ct string) string {
+// audioType lässt nur Tonformate durch. Antworten mit anderem Typ werden weder ausgeliefert noch
+// zwischengespeichert noch in die Ablage gespiegelt: so taugt ein als Lyrion eingetragener
+// Rechner nicht dazu, beliebige Seiten aus dem Heimnetz zu lesen.
+func audioType(ct string) (string, bool) {
 	base := strings.ToLower(strings.TrimSpace(strings.SplitN(ct, ";", 2)[0]))
-	if strings.HasPrefix(base, "audio/") && !strings.ContainsAny(base, " \t\"") {
-		return base
+	if strings.HasPrefix(base, "audio/") && len(base) > len("audio/") && !strings.ContainsAny(base, " \t\"") {
+		return base, true
 	}
-	return "application/octet-stream"
+	return "", false
 }
 
 // serveCached liefert den ganz geholten Titel mit Range wie eine Datei der Ablage aus.
@@ -625,8 +627,13 @@ func (m *Module) handleStream(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, r, errNotFound)
 		return
 	}
+	typ, ok := audioType(res.Header.Get("Content-Type"))
+	if !ok {
+		m.fail(w, r, errNotFound)
+		return
+	}
 	h := w.Header()
-	h.Set("Content-Type", audioType(res.Header.Get("Content-Type")))
+	h.Set("Content-Type", typ)
 	for _, k := range []string{"Content-Length", "Content-Range", "Accept-Ranges", "Last-Modified", "ETag"} {
 		if v := res.Header.Get(k); v != "" {
 			h.Set(k, v)

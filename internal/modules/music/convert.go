@@ -616,7 +616,7 @@ func (m *Module) convertOne(ctx context.Context, j *convJob, i int) (string, err
 	name := convOutputName(j.pattern, it, total, j.padName, f.ext)
 	meta := metadataArgs(v, it, total, j.padTag)
 	return m.writeOutput(ctx, j, name, func(out *os.File) error {
-		args := []string{"-nostats", "-v", "error", "-i", toolInput, "-map_metadata", "0", "-map", "0:a:0"}
+		args := []string{"-nostats", "-v", "error", "-protocol_whitelist", protoWL, "-i", toolInput, "-map_metadata", "0", "-map", "0:a:0"}
 		args = append(args, meta...)
 		return m.runFfmpeg(ctx, args, j, []*os.File{in, out}, toolOutput)
 	})
@@ -671,7 +671,7 @@ func (m *Module) convertMerged(ctx context.Context, j *convJob, group []int) (st
 		args := []string{"-nostats", "-v", "error"}
 		var filter strings.Builder
 		for i := range inputs {
-			args = append(args, "-i", "/proc/self/fd/"+strconv.Itoa(3+i))
+			args = append(args, "-protocol_whitelist", protoWL, "-i", "/proc/self/fd/"+strconv.Itoa(3+i))
 			fmt.Fprintf(&filter, "[%d:a:0]", i)
 		}
 		fmt.Fprintf(&filter, "concat=n=%d:v=0:a=1[a]", n)

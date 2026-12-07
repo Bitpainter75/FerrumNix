@@ -9,8 +9,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Bitpainter75/FerrumNix/internal/sshaddr"
 )
 
 // Borg wird als Programm aufgerufen, nie über eine Shell. Jeder Aufruf bekommt eine eigene,
@@ -103,6 +106,11 @@ func (m *Module) borg(ctx context.Context, acc access, opt borgOpts, args ...str
 	// er ausgeht (auch bei Fehler oder Abbruch kann Borg schon etwas geändert haben).
 	if len(args) > 0 && mutatingBorgCmds[args[0]] && acc.url != "" {
 		defer m.invalidateArchives(acc.url)
+	}
+	// Zweite Linie: auch eine gespeicherte Adresse aus älteren Fassungen erreicht ssh nur mit
+	// geprüftem Benutzer und Rechner.
+	if acc.kind == "ssh" && !sshAuthoritySafe(acc.url) {
+		return res, errors.New("invalid repository address")
 	}
 	env, cleanup, err := m.borgEnv(acc)
 	if err != nil {
@@ -426,4 +434,38 @@ func parseBorgTime(s string) int64 {
 		}
 	}
 	return 0
+}
+
+// sshAuthoritySafe prüft den Teil user@host[:port] einer ssh://-Adresse, wie er an ssh geht.
+// Der Pfad dahinter bleibt außen vor (Ordnernamen im Modus perFolder dürfen Leerzeichen haben).
+func sshAuthoritySafe(u string) bool {
+	rest, ok := strings.CutPrefix(u, "ssh://")
+	if !ok {
+		return false
+	}
+	auth, _, _ := strings.Cut(rest, "/")
+	user, hostport, ok := strings.Cut(auth, "@")
+	if !ok || !sshaddr.ValidUser(user) {
+		return false
+	}
+	host := hostport
+	if strings.HasPrefix(hostport, "[") {
+		end := strings.IndexByte(hostport, ']')
+		if end < 0 {
+			return false
+		}
+		host, hostport = hostport[:end+1], hostport[end+1:]
+	} else if i := strings.LastIndexByte(hostport, ':'); i >= 0 {
+		host, hostport = hostport[:i], hostport[i:]
+	} else {
+		hostport = ""
+	}
+	if hostport != "" {
+		n, err := strconv.Atoi(strings.TrimPrefix(hostport, ":"))
+		if err != nil || n < 1 || n > 65535 || ":"+strconv.Itoa(n) != hostport {
+			return false
+		}
+	}
+	_, ok = sshaddr.NormalizeHost(host)
+	return ok
 }

@@ -42,6 +42,10 @@ func TestBuildMeta(t *testing.T) {
 	if !strings.Contains(buildMeta(ts, tagFormats[".opus"], "PIC"), "METADATA_BLOCK_PICTURE=PIC\n") {
 		t.Error("opus picture missing")
 	}
+	// Ein Wagenrücklauf am Zeilenende ginge sonst beim Lesen verloren.
+	if got := escapeMeta("a\rb\r"); got != "a\\\rb\\\r" {
+		t.Errorf("carriage return not escaped: %q", got)
+	}
 	if _, ok := tagFormatOf("x.M4B"); !ok {
 		t.Error("m4b should be taggable")
 	}

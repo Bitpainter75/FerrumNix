@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
+	"github.com/Bitpainter75/FerrumNix/internal/netguard"
 	"github.com/Bitpainter75/FerrumNix/internal/settings"
 	"github.com/Bitpainter75/FerrumNix/internal/store"
 )
@@ -1091,5 +1092,22 @@ func TestSummaryFreshErrors(t *testing.T) {
 	e.do(e.anna, "GET", fmt.Sprintf("/summary?counts=1&since=%d", before), nil).decode(t, &s)
 	if s.Errors != 0 || s.FreshErrors != 0 {
 		t.Fatalf("paused %+v", s)
+	}
+}
+
+// Seiten im Heimnetz nur für Administratoren, auch wenn die Einstellung an ist.
+func TestPagePrivateOnlyForAdmins(t *testing.T) {
+	e := newEnv(t)
+	if !e.m.allowPrivate() {
+		t.Fatal("setting should default to on")
+	}
+	if netguard.PolicyFrom(e.m.pageCtx(context.Background(), false)).Private {
+		t.Fatal("non-admin may reach private addresses")
+	}
+	if !netguard.PolicyFrom(e.m.pageCtx(context.Background(), true)).Private {
+		t.Fatal("admin may not reach private addresses")
+	}
+	if netguard.PolicyFrom(e.m.publicCtx(context.Background())).Private {
+		t.Fatal("downloads reach private addresses")
 	}
 }

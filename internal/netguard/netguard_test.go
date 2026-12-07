@@ -31,6 +31,19 @@ func TestTargetAllowed(t *testing.T) {
 		{"224.0.0.1", false, false, false},
 		{"ff02::1", false, false, false},
 		{"255.255.255.255", false, false, false},
+		{"64:ff9b::8.8.8.8", true, true, false},
+		{"64:ff9b::192.168.1.1", false, true, false},
+		{"64:ff9b::127.0.0.1", false, false, true},
+		{"64:ff9b::169.254.169.254", false, false, false},
+		{"64:ff9b:1::8.8.8.8", false, false, false},
+		{"2002:0808:0808::1", true, true, false},
+		{"2002:c0a8:0101::1", false, true, false},
+		{"2002:7f00:0001::1", false, false, true},
+		{"2002:a9fe:a9fe::1", false, false, false},
+		{"::8.8.8.8", true, true, false},
+		{"::10.0.0.1", false, true, false},
+		{"::127.0.0.1", false, false, true},
+		{"::ffff:169.254.169.254", false, false, false},
 	}
 	for _, c := range cases {
 		ip := net.ParseIP(c.ip)

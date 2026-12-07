@@ -197,7 +197,7 @@ func escapeMeta(s string) string {
 	var b strings.Builder
 	for _, r := range s {
 		switch r {
-		case '\\', '=', ';', '#', '\n':
+		case '\\', '=', ';', '#', '\n', '\r':
 			b.WriteByte('\\')
 		}
 		b.WriteRune(r)
@@ -294,7 +294,7 @@ func (m *Module) rawTags(ctx context.Context, f *os.File) (map[string]string, bo
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, m.ffprobe, "-v", "error", "-print_format", "json",
+	cmd := exec.CommandContext(ctx, m.ffprobe, "-v", "error", "-protocol_whitelist", protoWL, "-print_format", "json",
 		"-show_format", "-show_streams", toolInput)
 	cmd.ExtraFiles = []*os.File{f}
 	var out bytes.Buffer
@@ -341,6 +341,9 @@ func (m *Module) rawTags(ctx context.Context, f *os.File) (map[string]string, bo
 // toolInput ist die Datei für Hilfsprogramme (Dateideskriptor 3), toolOutput das Ergebnis (4),
 // toolCover ein zusätzliches Bild (5).
 const (
+	// protoWL steht vor jedem -i bzw. jeder Eingabe von ffprobe: ffmpeg öffnet nur Dateien und
+	// Pipes, nie Adressen im Netz, auch nicht, wenn eine Datei auf solche verweist.
+	protoWL    = "file,pipe"
 	toolInput  = "/proc/self/fd/3"
 	toolOutput = "/proc/self/fd/4"
 	toolCover  = "/proc/self/fd/5"
@@ -887,7 +890,8 @@ func (m *Module) writeTags(ctx context.Context, in, out *os.File, f tagFormat, t
 			picture = pictureBlock(data, mime, w, h)
 		}
 	}
-	args := []string{"-nostats", "-v", "error", "-i", toolInput, "-f", "ffmetadata", "-i", "pipe:0"}
+	args := []string{"-nostats", "-v", "error", "-protocol_whitelist", protoWL, "-i", toolInput,
+		"-protocol_whitelist", protoWL, "-f", "ffmetadata", "-i", "pipe:0"}
 	extra := []*os.File{in, out}
 	if cover != nil && !f.pictureTag {
 		cf, err := os.Open(cover.file)
@@ -899,7 +903,7 @@ func (m *Module) writeTags(ctx context.Context, in, out *os.File, f tagFormat, t
 		if cover.mime == "image/png" {
 			demux = "png_pipe"
 		}
-		args = append(args, "-f", demux, "-i", toolCover)
+		args = append(args, "-protocol_whitelist", protoWL, "-f", demux, "-i", toolCover)
 		extra = append(extra, cf)
 		args = append(args, "-map", "0:a", "-map", "2:0", "-disposition:v:0", "attached_pic",
 			"-metadata:s:v:0", "comment=Cover (front)")

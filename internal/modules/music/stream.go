@@ -170,7 +170,7 @@ func (m *Module) serveTranscoded(w http.ResponseWriter, r *http.Request, f *os.F
 	}()
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	args := append([]string{"-nostdin", "-v", "error", "-i", "/proc/self/fd/3", "-vn", "-map", "0:a:0"}, spec.args...)
+	args := append([]string{"-nostdin", "-v", "error", "-protocol_whitelist", protoWL, "-i", "/proc/self/fd/3", "-vn", "-map", "0:a:0"}, spec.args...)
 	args = append(args, "pipe:1")
 	cmd := exec.CommandContext(ctx, m.ffmpeg, args...)
 	cmd.ExtraFiles = []*os.File{f}

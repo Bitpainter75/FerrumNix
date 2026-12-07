@@ -71,7 +71,7 @@ func (m *Module) runProbe(ctx context.Context, f *os.File) (probeResult, error) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, m.ffprobe, "-v", "error", "-print_format", "json",
+	cmd := exec.CommandContext(ctx, m.ffprobe, "-v", "error", "-protocol_whitelist", protoWL, "-print_format", "json",
 		"-show_format", "-show_streams", "/proc/self/fd/3")
 	cmd.ExtraFiles = []*os.File{f}
 	var out bytes.Buffer

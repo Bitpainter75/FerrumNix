@@ -463,6 +463,9 @@ func (m *Module) copyTrack(ctx context.Context, u auth.User, s server, area int6
 	if res.StatusCode != http.StatusOK {
 		return connError{"lyrion_download_failed", "HTTP " + strconv.Itoa(res.StatusCode)}
 	}
+	if _, ok := audioType(res.Header.Get("Content-Type")); !ok {
+		return connError{"lyrion_download_failed", "not audio"}
+	}
 	cr := &countingReader{r: res.Body, j: j}
 	if _, err := m.files.WriteFileResolved(ctx, u, area, dir, w.rel, cr, "replace", ""); err != nil {
 		return err

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -46,16 +47,32 @@ func newClient(total time.Duration) *http.Client {
 			if len(via) >= 3 {
 				return errors.New("too many redirects")
 			}
-			if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
+			// Weiterleitungen nur innerhalb des eingetragenen Servers (Schema, Rechner, Port):
+			// sonst ließe sich über einen Lyrion-Server jeder andere Rechner im Heimnetz abrufen.
+			if !sameOrigin(req.URL, via[0].URL) {
 				return errors.New("bad redirect")
-			}
-			// Zugangsdaten nur an denselben Rechner weitergeben.
-			if req.URL.Host != via[0].URL.Host {
-				req.Header.Del("Authorization")
 			}
 			return nil
 		},
 	}
+}
+
+// sameOrigin vergleicht Schema, Rechner und Port (ohne Port der des Schemas).
+func sameOrigin(a, b *url.URL) bool {
+	if !strings.EqualFold(a.Scheme, b.Scheme) || (a.Scheme != "http" && a.Scheme != "https") {
+		return false
+	}
+	return strings.EqualFold(a.Hostname(), b.Hostname()) && portOf(a) == portOf(b)
+}
+
+func portOf(u *url.URL) string {
+	if p := u.Port(); p != "" {
+		return p
+	}
+	if strings.EqualFold(u.Scheme, "https") {
+		return "443"
+	}
+	return "80"
 }
 
 // policyFor: die Regel für ein Konto.

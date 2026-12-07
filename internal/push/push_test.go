@@ -423,7 +423,8 @@ func TestOnNotificationBadge(t *testing.T) {
 }
 
 func TestRefusePrivate(t *testing.T) {
-	for _, addr := range []string{"127.0.0.1:443", "10.0.0.5:443", "192.168.1.1:443", "[::1]:443", "169.254.1.1:443", "0.0.0.0:443"} {
+	for _, addr := range []string{"127.0.0.1:443", "10.0.0.5:443", "192.168.1.1:443", "[::1]:443", "169.254.1.1:443", "0.0.0.0:443",
+		"100.64.0.1:443", "0.1.2.3:443", "[64:ff9b::7f00:1]:443", "[2002:c0a8:101::1]:443"} {
 		if refusePrivate("tcp", addr, nil) == nil {
 			t.Errorf("%s allowed", addr)
 		}

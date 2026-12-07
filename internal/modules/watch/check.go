@@ -410,7 +410,11 @@ func lineDelta(oldText, newText string) (added, removed int) {
 // checkPage holt die Seite und vergleicht den Text mit dem letzten Stand. Jede Änderung wird
 // als Stand gespeichert; gemeldet (Verlauf, Hinweis, ungesehen) nur, wenn das Stichwort es will.
 func (m *Module) checkPage(ctx context.Context, w *Watch) error {
-	res, err := m.fetchPage(ctx, *w.Page)
+	admin := false
+	if u, err := m.users.ByID(ctx, w.userID); err == nil {
+		admin = u.IsAdmin
+	}
+	res, err := m.fetchPage(ctx, *w.Page, admin)
 	if err != nil {
 		return err
 	}

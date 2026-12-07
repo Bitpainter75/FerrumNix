@@ -161,7 +161,7 @@ func (m *Module) runCover(ctx context.Context, f *os.File) ([]byte, string, erro
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, m.ffmpeg, "-nostdin", "-v", "error", "-i", "/proc/self/fd/3",
+	cmd := exec.CommandContext(ctx, m.ffmpeg, "-nostdin", "-v", "error", "-protocol_whitelist", protoWL, "-i", "/proc/self/fd/3",
 		"-an", "-map", "0:v:0", "-c:v", "copy", "-frames:v", "1", "-f", "image2pipe", "pipe:1")
 	cmd.ExtraFiles = []*os.File{f}
 	var out bytes.Buffer

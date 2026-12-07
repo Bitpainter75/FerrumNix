@@ -400,6 +400,12 @@ func (m *Module) planTargets(ctx context.Context, p Plan) ([]target, []string, e
 		name := filepath.Base(f)
 		url := p.Base.URL + "/" + name
 		t := target{name: name, url: url, folder: name, paths: []string{f}}
+		if !validFolderRepoName(name) {
+			// "::" trennt bei borg Repository und Archiv; ein solcher Ordnername verbiegt das Ziel.
+			t.err = "unusable folder name " + f
+			out = append(out, t)
+			continue
+		}
 		if seen[name] {
 			// Zwei Ordner gleichen Namens (in Tiefe 2 unter verschiedenen Eltern) gingen in
 			// dasselbe Repository; das wäre nicht mehr auseinanderzuhalten.
