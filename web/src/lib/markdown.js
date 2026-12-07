@@ -94,6 +94,8 @@ export function cleanStyle(value) {
 // cleanDocument reinigt nach DOMPurify weiter: style-Attribute über cleanStyle, Eingabefelder nur
 // als gesperrte Kästchen ohne Namen (Aufgabenlisten).
 export function cleanDocument(doc) {
+  // Zweite Linie zu FORBID_TAGS: verbotene Elemente samt Inhalt entfernen.
+  for (const el of doc.querySelectorAll(forbiddenTags.join(','))) el.remove()
   for (const el of doc.querySelectorAll('[style]')) {
     const s = cleanStyle(el.getAttribute('style'))
     if (s) el.setAttribute('style', s)

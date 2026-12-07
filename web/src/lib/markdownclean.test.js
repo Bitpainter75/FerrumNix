@@ -25,6 +25,7 @@ function fakeDoc(els) {
     querySelectorAll(sel) {
       if (sel === '[style]') return els.filter((e) => e.hasAttribute('style'))
       if (sel === 'input') return els.filter((e) => e.tag === 'input')
+      if (sel === forbiddenTags.join(',')) return els.filter((e) => forbiddenTags.includes(e.tag))
       return []
     },
   }
@@ -73,6 +74,16 @@ describe('cleanDocument', () => {
     expect(plain.removed).toBe(true)
     expect(span.getAttribute('style')).toBe('color: blue')
     expect(div.hasAttribute('style')).toBe(false)
+  })
+
+  it('removes forbidden elements even if DOMPurify let them through', () => {
+    const form = fakeEl('form', { action: 'https://evil.example' })
+    const button = fakeEl('button', {})
+    const p = fakeEl('p', {})
+    cleanDocument(fakeDoc([form, button, p]))
+    expect(form.removed).toBe(true)
+    expect(button.removed).toBe(true)
+    expect(p.removed).toBe(false)
   })
 
   it('forbids form elements and form attributes', () => {
