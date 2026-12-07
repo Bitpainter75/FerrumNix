@@ -17,7 +17,13 @@ import { appBadgeCount, applyAppBadge } from './appbadge.js'
 // sections: die für das Konto eingeschalteten Bereiche aus GET /api/me (lib/sections.js); null,
 // solange unbekannt (dann gilt alles als an).
 // layout: eigene Anordnung der Symbolleiste (Reihenfolge, ausgeblendet; lib/appnav.js).
-export const nav = $state({ modules: null, mail: null, watch: null, seen: null, fresh: { docs: 0, mail: 0, watch: 0, watchErrors: 0 }, sections: null, layout: emptyNavLayout(), appBadge: true })
+export const nav = $state({ modules: null, mail: null, watch: null, seen: null, fresh: { docs: 0, mail: 0, watch: 0, watchErrors: 0 }, sections: null, layout: emptyNavLayout(), appBadge: true, playerBarAlways: false })
+
+// setPlayerBarAlways übernimmt die Einstellung "Musikleiste immer anzeigen" des Kontos
+// (GET /api/me playerBarAlways, Seite Erscheinungsbild); PlayerHost liest nav.playerBarAlways.
+export function setPlayerBarAlways(on) {
+  nav.playerBarAlways = on === true
+}
 
 // syncAppBadge setzt die Zahl am Symbol der installierten App nach dem aktuellen Stand
 // (lib/appbadge.js). Ein gescheitertes Laden der Mail-Zahlen (failed) ändert sie nicht.

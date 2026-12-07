@@ -10,7 +10,7 @@
   import { instance, loadInstance } from './lib/instance.svelte.js'
   import { offline, startOffline } from './lib/offlinestore.svelte.js'
   import { lockVault, sessionUserId } from './lib/vaultstore.svelte.js'
-  import { setAppBadgeEnabled, setNavLayout, setSections } from './lib/navstate.svelte.js'
+  import { setAppBadgeEnabled, setNavLayout, setPlayerBarAlways, setSections } from './lib/navstate.svelte.js'
   import { clearAppBadge } from './lib/appbadge.js'
   import Setup from './views/Setup.svelte'
   import Login from './views/Login.svelte'
@@ -56,6 +56,8 @@
       setNavLayout(me.navLayout)
       // Zahl am App-Symbol (ungelesene Mails), je Konto abschaltbar.
       setAppBadgeEnabled(me.appBadge)
+      // Musikleiste auf allen Seiten statt nur während und kurz nach der Wiedergabe.
+      setPlayerBarAlways(me.playerBarAlways)
       // Passwort-Tresor: ein anderes Konto sieht nie den entsperrten Tresor des vorigen.
       if (sessionUserId() && sessionUserId() !== me.id) lockVault()
       // Offline lesen: Konto merken, gespeicherte Einträge laden, Warteschlange senden. Kam die

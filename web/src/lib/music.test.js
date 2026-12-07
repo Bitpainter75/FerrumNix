@@ -278,6 +278,14 @@ describe('showPlayerBar', () => {
     expect(showPlayerBar({ ...base, playing: true, view: 'mini', mini: true })).toBe(true)
     expect(showPlayerBar({ ...base, view: 'mini', mini: true, lastHeard: now - 20 * 60000 })).toBe(false)
   })
+  it('zeigt den Player mit "immer anzeigen" auf jeder Seite wie auf der Musik-Seite', () => {
+    expect(showPlayerBar({ ...base, always: true })).toBe(true)
+    expect(showPlayerBar({ ...base, always: true, lastHeard: now - 60 * 60000 })).toBe(true)
+    expect(showPlayerBar({ ...base, always: true, view: 'mini', mini: true })).toBe(true)
+    expect(showPlayerBar({ ...base, always: true, hasQueue: false })).toBe(false)
+    expect(showPlayerBar({ ...base, always: true, view: 'full' })).toBe(false)
+    expect(showPlayerBar({ ...base, always: false })).toBe(false)
+  })
 })
 
 import { albumSortFor } from './music.js'

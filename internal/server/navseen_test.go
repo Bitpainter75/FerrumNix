@@ -51,6 +51,27 @@ func TestAppBadgeSetting(t *testing.T) {
 	}
 }
 
+func TestPlayerBarSetting(t *testing.T) {
+	e := newEnv(t)
+	e.setupAdminWithTOTP()
+	st, me := e.call("GET", "/api/me", nil)
+	if st != 200 || me["playerBarAlways"] != false {
+		t.Fatalf("default: %d %v", st, me["playerBarAlways"])
+	}
+	st, me = e.call("POST", "/api/me/settings", map[string]any{"playerBarAlways": true})
+	if st != 200 || me["playerBarAlways"] != true {
+		t.Fatalf("on: %d %v", st, me["playerBarAlways"])
+	}
+	// Andere Felder lassen den Schalter unberührt.
+	e.call("POST", "/api/me/settings", map[string]any{"appBadge": false})
+	if _, me = e.call("GET", "/api/me", nil); me["playerBarAlways"] != true {
+		t.Fatalf("kept: %v", me["playerBarAlways"])
+	}
+	if _, me = e.call("POST", "/api/me/settings", map[string]any{"playerBarAlways": false}); me["playerBarAlways"] != false {
+		t.Fatalf("off: %v", me["playerBarAlways"])
+	}
+}
+
 func TestNavLayoutRoutes(t *testing.T) {
 	e := newEnv(t)
 	if st, _ := e.call("GET", "/api/me/nav-layout", nil); st != 401 {

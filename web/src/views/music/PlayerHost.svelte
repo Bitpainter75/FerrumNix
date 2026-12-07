@@ -10,6 +10,7 @@
   import MiniPlayer from './MiniPlayer.svelte'
   import { pipSupported, clampPosition, putState, showPlayerBar } from '../../lib/music.js'
   import { route } from '../../lib/router.svelte.js'
+  import { nav } from '../../lib/navstate.svelte.js'
   import { restoreDevice } from '../../lib/lyrionremote.svelte.js'
   import { player, loadState, setSaver, saveNow, initMediaSession, setMiniOpener, openFull, goBar } from '../../lib/player.svelte.js'
 
@@ -52,7 +53,7 @@
     }
   })
   let visible = (mini) =>
-    showPlayerBar({ hasQueue, view: player.view, playing: player.playing, lastHeard, now, onMusic: route.current.view === 'music', mini })
+    showPlayerBar({ hasQueue, view: player.view, playing: player.playing, lastHeard, now, onMusic: route.current.view === 'music', mini, always: nav.playerBarAlways })
   let showBar = $derived(visible(false))
   let showFloat = $derived(visible(true) && !pipWin && !pipPending)
 

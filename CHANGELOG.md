@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Music bar always visible: under Account > Appearance the new switch "Always show the music bar" keeps the music bar (or the mini player) at the bottom of every page, as on the music page, on the computer and on the phone. Off by default: outside the music page the bar then shows only while music plays and for 15 minutes afterwards, as before. The setting belongs to the account and applies to all its devices; without the Music section it is not offered.
+
 ## 0.9.0
 
 - Fix: sort orders are now remembered per account and apply on every device, also after reloading or switching sections. This covers Music (albums and the track table), Lyrion, Books, Bookmarks (also list or grid), Watch, the Documents table and inboxes (sort as well as table or tiles), the pages for correspondents, tags, document types, storage paths and rules, the server half of the two-pane view and the comparison of two backup archives. Bookmarks and Watch take over the order this browser remembered so far. Categories with a fixed order, such as "Recently added" or "Most played", keep it. Tile sizes stay remembered per browser as before.
