@@ -303,11 +303,11 @@ var ErrNoThumb = errors.New("no thumbnail")
 
 // makeThumb erzeugt ein Vorschaubild. Höchstens zwei laufen gleichzeitig: Dekodieren großer
 // Fotos kostet viel Speicher und Rechenzeit, und eine Ordneransicht fragt Dutzende auf einmal an.
-// Videos und HEIF laufen über Hilfsprogramme mit eigener Grenze (toolSem), damit ein langsames
-// Video die Fotos nicht aufhält.
+// Videos, HEIF und die Bildformate über ffmpeg laufen über Hilfsprogramme mit eigener Grenze
+// (toolSem), damit ein langsames Video die Fotos nicht aufhält.
 func (m *Module) makeThumb(ctx context.Context, root *os.Root, t target, src thumbSource, edge int) ([]byte, error) {
 	sem := m.thumbSem
-	if src == srcVideo || src == srcHEIF {
+	if src == srcVideo || src == srcHEIF || src == srcFFImage {
 		sem = m.toolSem
 	}
 	select {
@@ -348,7 +348,7 @@ func decodeOriented(f io.ReadSeeker, ext string) (image.Image, error) {
 		return nil, errTooLarge
 	}
 	orientation := 1
-	if ext == ".jpg" || ext == ".jpeg" {
+	if ext == ".jpg" || ext == ".jpeg" || ext == ".jpe" || ext == ".jfif" || ext == ".jps" {
 		if _, err := f.Seek(0, io.SeekStart); err != nil {
 			return nil, err
 		}

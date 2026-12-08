@@ -202,6 +202,7 @@ func (m *Module) handleList(w http.ResponseWriter, r *http.Request) {
 // hochgeladene HTML-Datei nie als Seite von FerrumNix ausgeführt wird.
 var inlineTypes = map[string]string{
 	".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".gif": "image/gif",
+	".jpe": "image/jpeg", ".jfif": "image/jpeg", ".jps": "image/jpeg", ".apng": "image/apng",
 	".webp": "image/webp", ".avif": "image/avif", ".bmp": "image/bmp", ".ico": "image/x-icon",
 	".svg": "image/svg+xml", ".pdf": "application/pdf",
 	".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime",

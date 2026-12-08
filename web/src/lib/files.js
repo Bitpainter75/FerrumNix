@@ -2,10 +2,24 @@
 import { srcsetOf } from './srcset.js'
 
 // Kamera-RAW: der Server liefert das eingebettete JPEG als Vorschau (internal/modules/files/raw.go).
-const rawExts = ['cr2', 'cr3', 'nef', 'nrw', 'arw', 'sr2', 'dng', 'raf', 'orf', 'rw2', 'pef', 'srw', 'kdc', '3fr', 'iiq', 'rwl', 'erf', 'mrw']
+const rawExts = [
+  'cr2', 'cr3', 'nef', 'nrw', 'arw', 'sr2', 'dng', 'raf', 'orf', 'rw2', 'pef', 'srw', 'kdc', '3fr', 'iiq', 'rwl', 'erf', 'mrw',
+  'srf', 'arq', 'fff', 'mef', 'mos', 'dcr', 'cap', 'raw', 'crw', 'x3f',
+]
+
+// Bildformate, die der Server über ffmpeg bzw. aus dem ZIP von Malprogrammen liest
+// (internal/modules/files/thumbextra.go); Browser zeigen sie nicht selbst.
+const extraImageExts = [
+  'jxl', 'jp2', 'j2k', 'jph', 'j2c', 'jpc', 'jpf', 'jhc', 'psd', 'exr', 'hdr', 'rgbe', 'pfm',
+  'wbmp', 'qoi', 'tga', 'dds', 'pcx', 'sgi', 'xbm', 'xpm', 'ras', 'ppm', 'pgm', 'pbm', 'pnm', 'pam',
+  'ora', 'kra',
+]
 
 const kinds = {
-  image: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'bmp', 'ico', 'svg', 'tif', 'tiff', 'heic', 'heif', 'hif', ...rawExts],
+  image: [
+    'jpg', 'jpeg', 'jpe', 'jfif', 'jps', 'png', 'apng', 'gif', 'webp', 'avif', 'bmp', 'ico', 'svg', 'tif', 'tiff',
+    'heic', 'heif', 'hif', ...rawExts, ...extraImageExts,
+  ],
   video: ['mp4', 'm4v', 'webm', 'mov'],
   audio: ['mp3', 'm4a', 'ogg', 'oga', 'opus', 'flac', 'wav'],
   pdf: ['pdf'],
@@ -236,18 +250,18 @@ export function snippetParts(snippet) {
 // internal/modules/files/thumbformats.go. SVG rastert der Server nicht: dafür zeigt die Kachel die
 // Datei selbst (als <img> laufen nie Skripte).
 const thumbExts = new Set([
-  'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'pdf',
+  'jpg', 'jpeg', 'jpe', 'jfif', 'jps', 'png', 'apng', 'gif', 'webp', 'bmp', 'pdf',
   'epub', 'cbz', 'mobi', 'azw3', 'azw',
   'mp4', 'm4v', 'mov', 'mkv', 'webm', 'avi', '3gp', 'mts', 'm2ts', 'wmv', 'flv', 'mpg', 'mpeg',
   'heic', 'heif', 'hif', 'avif', 'tif', 'tiff', 'ico', 'cur',
   'mp3', 'm4a', 'm4b', 'flac', 'ogg', 'oga', 'opus',
   'odt', 'ods', 'odp', 'odg', 'docx', 'xlsx', 'pptx',
-  'svg', ...rawExts,
+  'svg', ...rawExts, ...extraImageExts,
 ])
 
 // Bildformate, die Browser nicht selbst zeigen: der Betrachter holt ein großes JPEG über /preview
 // (hasPreview im Server).
-const previewExts = new Set(['tif', 'tiff', 'heic', 'heif', 'hif', ...rawExts])
+const previewExts = new Set(['tif', 'tiff', 'heic', 'heif', 'hif', ...rawExts, ...extraImageExts])
 
 const extOf = (name) => {
   const i = (name || '').lastIndexOf('.')

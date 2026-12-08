@@ -10,8 +10,10 @@ import (
 // Kamera für ihr eigenes Display berechnet hat. Das wird gesucht und als Vorschau genommen; die
 // Sensordaten selbst werden nie entwickelt. Gesucht wird über die Struktur (TIFF-Verzeichnisse,
 // Kopf von Fujifilm, Kästen von CR3) und, wenn das kein ausreichend großes Bild ergibt, durch
-// Absuchen der ersten 16 MB nach JPEG-Strömen. Verlustfrei gepackte Sensordaten sind ebenfalls
-// JPEG (SOF3, SOF5 bis 7, SOF11, SOF13 bis 15) und werden an der Rahmenart aussortiert.
+// Absuchen der ersten und der letzten 16 MB nach JPEG-Strömen (Sigma X3F legt die Vorschau ans
+// Ende der Datei, Canon CRW in seinen eigenen Speicher ohne TIFF-Verzeichnisse). Verlustfrei
+// gepackte Sensordaten sind ebenfalls JPEG (SOF3, SOF5 bis 7, SOF11, SOF13 bis 15) und werden an
+// der Rahmenart aussortiert.
 
 const (
 	rawScanWindow      = 16 << 20 // so viel wird höchstens am Stück gelesen und abgesucht
@@ -25,6 +27,8 @@ var rawExts = map[string]bool{
 	".cr2": true, ".cr3": true, ".nef": true, ".nrw": true, ".arw": true, ".sr2": true,
 	".dng": true, ".raf": true, ".orf": true, ".rw2": true, ".pef": true, ".srw": true,
 	".kdc": true, ".3fr": true, ".iiq": true, ".rwl": true, ".erf": true, ".mrw": true,
+	".srf": true, ".arq": true, ".fff": true, ".mef": true, ".mos": true, ".dcr": true,
+	".cap": true, ".raw": true, ".crw": true, ".x3f": true,
 }
 
 // rawSpan ist ein möglicher Ort eines JPEG in der Datei.
@@ -73,6 +77,16 @@ func rawPreview(r io.ReaderAt, size int64) ([]byte, int, error) {
 			best.consider(data)
 			return true
 		})
+	}
+	if best.edge() < rawGoodEdge && size > int64(len(win)) {
+		start := max(int64(len(win)), size-rawScanWindow)
+		tail := make([]byte, size-start)
+		if k, _ := r.ReadAt(tail, start); k > 0 {
+			scanJPEGs(tail[:k], func(data []byte) bool {
+				best.consider(data)
+				return true
+			})
+		}
 	}
 	if best.data == nil {
 		return nil, 0, errNoThumb

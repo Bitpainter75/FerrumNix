@@ -39,6 +39,8 @@ const (
 	srcIcon               // ICO und CUR (ico.go)
 	srcAudio              // eingebettetes Cover einer Musikdatei
 	srcOffice             // gespeicherte Miniatur in OpenDocument und Office Open XML
+	srcFFImage            // Bildformate über ffmpeg (thumbextra.go), auch lineares Licht
+	srcLayered            // Gesamtbild aus .ora und .kra (thumbextra.go)
 )
 
 var thumbSourceByExt = map[string]thumbSource{
@@ -55,11 +57,19 @@ var thumbSourceByExt = map[string]thumbSource{
 	".oga": srcAudio, ".opus": srcAudio,
 	".odt": srcOffice, ".ods": srcOffice, ".odp": srcOffice, ".odg": srcOffice,
 	".docx": srcOffice, ".xlsx": srcOffice, ".pptx": srcOffice,
+	".jpe": srcImage, ".jfif": srcImage, ".jps": srcImage, ".apng": srcImage,
+	".ora": srcLayered, ".kra": srcLayered,
 }
 
 func init() {
 	for ext := range rawExts {
 		thumbSourceByExt[ext] = srcRaw
+	}
+	for ext := range ffImageCodec {
+		thumbSourceByExt[ext] = srcFFImage
+	}
+	for ext := range ffHDRCodec {
+		thumbSourceByExt[ext] = srcFFImage
 	}
 }
 
@@ -71,7 +81,7 @@ func thumbSourceOf(name string) thumbSource {
 // großes JPEG über /preview. Die Oberfläche hat dieselbe Liste (previewExts in lib/files.js).
 func hasPreview(name string) bool {
 	switch thumbSourceOf(name) {
-	case srcRaw, srcTIFF:
+	case srcRaw, srcTIFF, srcFFImage, srcLayered:
 		return true
 	case srcHEIF:
 		return strings.ToLower(path.Ext(name)) != ".avif" // AVIF zeigen die Browser selbst
@@ -97,7 +107,7 @@ func (m *Module) thumbAvailable(src thumbSource) bool {
 		return false
 	case srcPDF:
 		return m.pdfToPPM != ""
-	case srcVideo:
+	case srcVideo, srcFFImage:
 		return m.ffmpeg != "" && toolsSupported()
 	case srcHEIF:
 		return (m.heifThumb != "" || m.heifDec != "") && toolsSupported()
@@ -146,6 +156,8 @@ func (m *Module) makeThumbFrom(ctx context.Context, root *os.Root, t target, src
 		return m.videoThumb(ctx, root, t, edge)
 	case srcHEIF:
 		return m.heifThumbnail(ctx, root, t, edge)
+	case srcFFImage:
+		return m.ffImageThumb(ctx, root, t, edge)
 	}
 	f, err := root.Open(t.path)
 	if err != nil {
@@ -182,6 +194,8 @@ func (m *Module) makeThumbFrom(ctx context.Context, root *os.Root, t target, src
 		return audioThumb(f, edge)
 	case srcOffice:
 		return officeThumb(f, st.Size(), edge)
+	case srcLayered:
+		return layeredThumb(f, st.Size(), strings.ToLower(path.Ext(t.path)), edge)
 	}
 	return nil, errNoThumb
 }

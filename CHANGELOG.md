@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- More thumbnails: tiles and the viewer now also show JPEG XL, JPEG 2000, Photoshop (PSD, the stored composite image), OpenRaster and Krita (ORA, KRA), OpenEXR, Radiance HDR and PFM (bright areas are toned down softly instead of cut off), TGA, QOI, DDS, PCX, SGI, Sun Raster, XBM, XPM, Netpbm (PPM, PGM, PBM, PNM, PAM) and WBMP, as well as the JPEG variants JFIF, JPE and JPS and animated PNG (APNG, first frame). The viewer shows the formats browsers cannot display through the large preview.
+- More camera RAW formats: SRF, ARQ, FFF, MEF, MOS, DCR, CAP, RAW, Canon CRW and Sigma X3F, with the picture the camera stores in the file. The search for that picture now also looks at the end of large files.
+
 ## 0.9.1
 
 - Music bar always visible: under Account > Appearance the new switch "Always show the music bar" keeps the music bar (or the mini player) at the bottom of every page, as on the music page, on the computer and on the phone. Off by default: outside the music page the bar then shows only while music plays and for 15 minutes afterwards, as before. The setting belongs to the account and applies to all its devices; without the Music section it is not offered.

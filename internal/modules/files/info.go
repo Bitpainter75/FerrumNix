@@ -95,7 +95,11 @@ func (m *Module) handleInfo(w http.ResponseWriter, r *http.Request) {
 // Dateiendungen je Art für die Filter der Seitenleiste.
 var kindExts = map[string][]string{
 	"image": {"jpg", "jpeg", "png", "gif", "webp", "avif", "bmp", "heic", "heif", "hif", "tif", "tiff", "svg", "ico",
-		"cr2", "cr3", "nef", "nrw", "arw", "sr2", "dng", "raf", "orf", "rw2", "pef", "srw", "kdc", "3fr", "iiq", "rwl", "erf", "mrw"},
+		"cr2", "cr3", "nef", "nrw", "arw", "sr2", "dng", "raf", "orf", "rw2", "pef", "srw", "kdc", "3fr", "iiq", "rwl", "erf", "mrw",
+		"srf", "arq", "fff", "mef", "mos", "dcr", "cap", "raw", "crw", "x3f",
+		"jpe", "jfif", "jps", "apng", "jxl", "jp2", "j2k", "jph", "j2c", "jpc", "jpf", "jhc", "psd", "exr", "hdr", "rgbe",
+		"pfm", "wbmp", "qoi", "tga", "dds", "pcx", "sgi", "xbm", "xpm", "ras", "ppm", "pgm", "pbm", "pnm", "pam",
+		"ora", "kra"},
 	"video":    {"mp4", "m4v", "webm", "mov", "mkv", "avi", "3gp", "mts", "m2ts", "wmv", "flv", "mpg", "mpeg"},
 	"audio":    {"mp3", "m4a", "ogg", "oga", "opus", "flac", "wav"},
 	"document": {"pdf", "md", "markdown", "txt", "doc", "docx", "odt", "xls", "xlsx", "ods", "ppt", "pptx", "odp", "csv"},
