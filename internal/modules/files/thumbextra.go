@@ -25,13 +25,13 @@ import (
 // ffmpeg die Datei nie nach ihrem Inhalt einem anderen Dekoder gibt. Netpbm wählt ihn nach dem
 // Kopf (ffmpegCodecFor).
 var ffImageCodec = map[string]string{
-	".jxl":  "libjxl",
-	".jp2":  "jpeg2000", ".j2k": "jpeg2000", ".jph": "jpeg2000", ".j2c": "jpeg2000",
-	".jpc":  "jpeg2000", ".jpf": "jpeg2000", ".jhc": "jpeg2000",
+	".jxl": "libjxl",
+	".jp2": "jpeg2000", ".j2k": "jpeg2000", ".jph": "jpeg2000", ".j2c": "jpeg2000",
+	".jpc": "jpeg2000", ".jpf": "jpeg2000", ".jhc": "jpeg2000",
 	".psd":  "psd",
 	".wbmp": "wbmp", ".qoi": "qoi", ".tga": "targa", ".dds": "dds", ".pcx": "pcx",
-	".sgi":  "sgi", ".xbm": "xbm", ".xpm": "xpm", ".ras": "sunrast",
-	".ppm":  "", ".pgm": "", ".pbm": "", ".pnm": "", ".pam": "",
+	".sgi": "sgi", ".xbm": "xbm", ".xpm": "xpm", ".ras": "sunrast",
+	".ppm": "", ".pgm": "", ".pbm": "", ".pnm": "", ".pam": "",
 }
 
 // ffHDRCodec: Formate mit linearem Licht (Werte über 1). Sie kommen als Gleitkomma aus ffmpeg und

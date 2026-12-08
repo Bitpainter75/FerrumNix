@@ -28,19 +28,19 @@ import (
 type thumbSource int
 
 const (
-	srcNone   thumbSource = iota
-	srcImage              // JPEG, PNG, GIF, WebP, BMP über die Bildpakete von Go
-	srcPDF                // erste Seite über pdftoppm
-	srcBook               // Cover aus EPUB, CBZ, MOBI, AZW3
-	srcRaw                // eingebettetes JPEG einer Kamera-RAW (raw.go)
-	srcVideo              // Standbild bei 10 Prozent der Dauer über ffmpeg
-	srcHEIF               // HEIC, HEIF, AVIF über heif-thumbnailer (libheif)
-	srcTIFF               // erste Seite über x/image/tiff
-	srcIcon               // ICO und CUR (ico.go)
-	srcAudio              // eingebettetes Cover einer Musikdatei
-	srcOffice             // gespeicherte Miniatur in OpenDocument und Office Open XML
-	srcFFImage            // Bildformate über ffmpeg (thumbextra.go), auch lineares Licht
-	srcLayered            // Gesamtbild aus .ora und .kra (thumbextra.go)
+	srcNone    thumbSource = iota
+	srcImage               // JPEG, PNG, GIF, WebP, BMP über die Bildpakete von Go
+	srcPDF                 // erste Seite über pdftoppm
+	srcBook                // Cover aus EPUB, CBZ, MOBI, AZW3
+	srcRaw                 // eingebettetes JPEG einer Kamera-RAW (raw.go)
+	srcVideo               // Standbild bei 10 Prozent der Dauer über ffmpeg
+	srcHEIF                // HEIC, HEIF, AVIF über heif-thumbnailer (libheif)
+	srcTIFF                // erste Seite über x/image/tiff
+	srcIcon                // ICO und CUR (ico.go)
+	srcAudio               // eingebettetes Cover einer Musikdatei
+	srcOffice              // gespeicherte Miniatur in OpenDocument und Office Open XML
+	srcFFImage             // Bildformate über ffmpeg (thumbextra.go), auch lineares Licht
+	srcLayered             // Gesamtbild aus .ora und .kra (thumbextra.go)
 )
 
 var thumbSourceByExt = map[string]thumbSource{
