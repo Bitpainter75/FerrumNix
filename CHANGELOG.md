@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.2
 
 - More thumbnails: tiles and the viewer now also show JPEG XL, JPEG 2000, Photoshop (PSD, the stored composite image), OpenRaster and Krita (ORA, KRA), OpenEXR, Radiance HDR and PFM (bright areas are toned down softly instead of cut off), TGA, QOI, DDS, PCX, SGI, Sun Raster, XBM, XPM, Netpbm (PPM, PGM, PBM, PNM, PAM) and WBMP, as well as the JPEG variants JFIF, JPE and JPS and animated PNG (APNG, first frame). The viewer shows the formats browsers cannot display through the large preview.
 - More camera RAW formats: SRF, ARQ, FFF, MEF, MOS, DCR, CAP, RAW, Canon CRW and Sigma X3F, with the picture the camera stores in the file. The search for that picture now also looks at the end of large files.
