@@ -22,7 +22,7 @@
   import CategoriesDialog from '../books/CategoriesDialog.svelte'
   import { t, errorText, currentLanguage } from '../../lib/i18n.js'
   import { navigate } from '../../lib/router.svelte.js'
-  import { thumbUrl, thumbSrcset } from '../../lib/files.js'
+  import { thumbUrl, thumbSrcset, fileUrl, parentPath, routeFor } from '../../lib/files.js'
   import { sizesOf, edgeMax } from '../../lib/srcset.js'
   import { relativeTime } from '../../lib/backup.js'
   import {
@@ -397,6 +397,36 @@
     }
   }
 
+  // Kontextmenü eines Buchs (Rechtsklick, auf dem Handy langes Drücken) mit den Aktionen von
+  // Auswahlleiste und Detailleiste. Ein nicht gewähltes Buch wird zuvor allein gewählt, langes
+  // Drücken ergänzt die Auswahl.
+  function bookMenu(e, b) {
+    const k = bookKey(b)
+    if (e) {
+      e.preventDefault()
+      if (!selected.has(k)) selected = new Set([k])
+    } else if (!selected.has(k)) selected = new Set([...selected, k])
+    const list = selectedBooks.length ? selectedBooks : [b]
+    const one = list.length === 1
+    const items = []
+    if (one) {
+      items.push({ icon: 'book-open', label: t('books.read'), action: () => openBook(b) })
+      items.push({ icon: 'download', label: t('files.download'), href: fileUrl(b.areaId, b.path, true) })
+      items.push({ icon: 'folder', label: t('files.showInFolder'), action: () => navigate(routeFor(b.areaId, parentPath(b.path))) })
+      items.push({ divider: true })
+    }
+    items.push({ icon: 'tag', label: t('books.cat.title'), action: () => (bulkCats = true) })
+    if (one && offline.supported) {
+      const item = libraryOfflineItem(b)
+      if (item) items.push({ icon: 'download', label: isMarked(item) ? t('offline.unmark') : t('offline.mark'), disabled: isLoading(item), action: () => toggleMark(item) })
+    }
+    if (list.every((x) => x.canDelete)) {
+      items.push({ divider: true })
+      items.push({ icon: 'trash', label: t('files.delete'), danger: true, action: () => removeBooks(list) })
+    }
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : one ? b.title : t('files.selected', { n: list.length }), items }
+  }
+
   function categoryMenu(e, c) {
     e?.preventDefault()
     ctx = {
@@ -561,6 +591,8 @@
             data-key={bookKey(b)}
             onclick={(e) => clickBook(e, b, reading)}
             ondblclick={() => openBook(b)}
+            oncontextmenu={(e) => bookMenu(e, b)}
+            use:longpress={() => bookMenu(null, b)}
           >
             <span class="cover small">
               {#if b.hasCover && hasCoverThumb(b.name)}<img use:imgready src={thumbUrl(b.areaId, b.path, 256, b.mtime)} srcset={thumbSrcset(b.areaId, b.path, b.mtime, { min: 128, max: Math.min(512, coverMax), aspect: 0.67 })} sizes={sizesOf('64px')} alt="" loading="lazy" />{:else}<span class="ph">{b.title.slice(0, 1)}</span>{/if}
@@ -595,7 +627,7 @@
   {:else}
     <div class="grid" style="--tile: {tileW}px">
       {#each items as b (bookKey(b))}
-        <div class="book sel-host" class:picked={selected.has(bookKey(b))} role="group">
+        <div class="book sel-host" class:picked={selected.has(bookKey(b))} role="group" oncontextmenu={(e) => bookMenu(e, b)} use:longpress={() => bookMenu(null, b)}>
           <button class="cover-btn" data-nav data-key={bookKey(b)} onclick={(e) => clickBook(e, b, items)} ondblclick={() => openBook(b)} title={b.path}>
             <span class="cover">
               {#if b.hasCover && hasCoverThumb(b.name)}<img use:imgready src={thumbUrl(b.areaId, b.path, 256, b.mtime)} srcset={thumbSrcset(b.areaId, b.path, b.mtime, { max: coverMax, aspect: 0.67 })} sizes={gridSizes} alt="" loading="lazy" />{:else}<span class="ph">{b.title}</span>{/if}

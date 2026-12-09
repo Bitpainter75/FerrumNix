@@ -26,7 +26,7 @@
   import { navigate } from '../../lib/router.svelte.js'
   import { createView, updateView, deleteView, viewBody, stateOf, sameState } from '../../lib/docviews.js'
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
-  import { listDocs, docTitle, formatDocDate, bulkDocs, docThumbUrl, docThumbSrcset, ocrReasonText } from '../../lib/docs.js'
+  import { listDocs, docTitle, formatDocDate, bulkDocs, docThumbUrl, docThumbSrcset, ocrReasonText, docFileUrl } from '../../lib/docs.js'
   import { docData, ensureDocData, reloadInboxes, reloadViews, reloadFacets } from '../../lib/docstore.svelte.js'
   import { parentPath, thumbUrl, thumbSrcset, hasThumb, manageRoute } from '../../lib/files.js'
   import { sizesOf, edgeMax } from '../../lib/srcset.js'
@@ -34,7 +34,10 @@
   import { t, errorText } from '../../lib/i18n.js'
   import SelectionBar from '../SelectionBar.svelte'
   import { setHeaderActions } from '../../lib/headerbar.svelte.js'
-  import { coarsePointer } from '../files/press.js'
+  import { coarsePointer, longpress } from '../files/press.js'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { hasSection } from '../../lib/navstate.svelte.js'
+  import { calendarLink } from '../../lib/calendar.js'
   import { jumpKeys, navIndex, navKeys, rangeKeys, revealItem } from '../../lib/gridnav.js'
 
   // view: Nummer einer gespeicherten Ansicht; onview(id) öffnet eine (null: alle Dokumente).
@@ -537,6 +540,51 @@
     runBulk('delete')
   }
 
+  // Kontextmenü (Rechtsklick, auf dem Handy langes Drücken) mit denselben Aktionen wie
+  // Auswahlleiste und Detailleiste. Ein nicht gewähltes Dokument wird zuvor allein gewählt
+  // (langes Drücken ergänzt die Auswahl wie in der Ablage).
+  let ctx = $state(null)
+  function contextDoc(e, d) {
+    if (!d.id) return
+    e.preventDefault()
+    if (!selected.has(d.id)) {
+      selected = new Set([d.id])
+      anchor = d.id
+    }
+    ctx = { x: e.clientX, y: e.clientY, doc: d }
+  }
+  function longpressDoc(d) {
+    if (!d.id) return
+    if (!selected.has(d.id)) selected = new Set([...selected, d.id])
+    ctx = { x: null, y: null, doc: d }
+  }
+  function ctxItems(d) {
+    const one = selectedDocs.length <= 1
+    const out = []
+    if (one) {
+      out.push({ icon: 'eye', label: t('files.open'), action: () => onopen?.(d, items) })
+      out.push({ icon: 'download', label: t('files.download'), href: docFileUrl(d.id, true) })
+      out.push({ icon: 'folder', label: t('files.showInFolder'), action: () => ongoto?.(d.areaId, parentPath(d.path)) })
+      if (hasSection('calendar')) out.push({ icon: 'calendar', label: t('calendar.fromDocument'), action: () => navigate(calendarLink({ doc: { area: d.areaId, path: d.path } })) })
+      out.push({ divider: true })
+    }
+    if (anyInbox) out.push({ icon: 'check', label: t('docbulk.file'), action: () => (bulkMode = 'file') })
+    out.push({ icon: 'tag', label: t('docbulk.addTags'), action: () => (bulkMode = 'addTags') })
+    out.push({ icon: 'broom', label: t('docbulk.removeTags'), action: () => (bulkMode = 'removeTags') })
+    out.push({ icon: 'users', label: t('docbulk.correspondent'), action: () => (bulkMode = 'setCorrespondent') })
+    if (docData.types.length) out.push({ icon: 'file', label: t('docbulk.docType'), action: () => (bulkMode = 'setDocType') })
+    out.push({ icon: 'calendar', label: t('docbulk.date'), action: () => (bulkMode = 'setDate') })
+    if (docData.storagePaths.length) out.push({ icon: 'folder', label: t('docbulk.storagePath'), action: () => (bulkMode = 'setStoragePath') })
+    if (anyReprocess) out.push({ icon: 'refresh', label: t('docbulk.reprocess'), action: () => runBulk('reprocess') })
+    out.push({ divider: true })
+    if (one && (d.level || 0) >= 2) out.push({ icon: 'share', label: t('share.action'), action: () => (sharing = d) })
+    if (canMail) out.push({ icon: 'mail', label: t('docmail.send'), action: () => navigate(mailDocsPath(selectedDocs.map((x) => x.id))) })
+    if (offline.supported) out.push({ icon: 'download', label: t('offline.mark'), action: bulkOffline })
+    out.push({ divider: true })
+    out.push({ icon: 'trash', label: t('docbulk.delete'), danger: true, action: bulkDelete })
+    return out.filter((it, i, a) => !(it.divider && (i === 0 || a[i - 1].divider)))
+  }
+
   let anyInbox = $derived(items.some((d) => selected.has(d.id) && d.status === 'inbox'))
   // Erneut verarbeiten: Dokumente im Eingang und abgelegte mit gescheiterter Texterkennung.
   let anyReprocess = $derived(items.some((d) => selected.has(d.id) && (d.status === 'inbox' || d.ocr === 'failed')))
@@ -688,7 +736,7 @@
         </thead>
         <tbody>
           {#each items as d (d.areaId + ':' + d.path)}
-            <tr tabindex="-1" data-doc-key={d.id || undefined} onclick={(e) => clickDoc(e, d, items)} ondblclick={() => onopen?.(d, items)} class:picked={selected.has(d.id)}>
+            <tr tabindex="-1" data-doc-key={d.id || undefined} onclick={(e) => clickDoc(e, d, items)} ondblclick={() => onopen?.(d, items)} oncontextmenu={(e) => contextDoc(e, d)} use:longpress={() => longpressDoc(d)} class:picked={selected.has(d.id)}>
               <td class="sel">
                 {#if d.id}<input type="checkbox" checked={selected.has(d.id)} onclick={(e) => e.stopPropagation()} onchange={() => toggle(d)} aria-label={t('docbulk.select', { name: docTitle(d) })} />{/if}
               </td>
@@ -746,7 +794,7 @@
 {#snippet tiles(list)}
   <div class="tiles" style="--tile: {tileWidth(tileSize)}px">
     {#each list as d (d.areaId + ':' + d.path)}
-      <div class="tile card sel-host" class:picked={selected.has(d.id)}>
+      <div class="tile card sel-host" class:picked={selected.has(d.id)} role="group" oncontextmenu={(e) => contextDoc(e, d)} use:longpress={() => longpressDoc(d)}>
         <button class="thumb" data-doc-key={d.id || undefined} onclick={(e) => clickDoc(e, d, list)} ondblclick={() => onopen?.(d, list)} title={docTitle(d)}>
           {#if hasThumb(d.path) && !failedThumbs.has(d.areaId + ':' + d.path)}
             {#if d.id}
@@ -775,6 +823,10 @@
     {/each}
   </div>
 {/snippet}
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.x === null ? docTitle(ctx.doc) : ''} items={ctxItems(ctx.doc)} onclose={() => (ctx = null)} />
+{/if}
 
 {#if sharing}
   <ShareDialog docId={sharing.id} name={docTitle(sharing)} onclose={() => (sharing = null)} />

@@ -5,6 +5,9 @@
   // der Adresse öffnet gleich den Dialog für einen neuen Plan, "?plan=&run=" wählt Plan und Lauf.
   import { onMount, onDestroy, untrack } from 'svelte'
   import Icon from '../Icon.svelte'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
+  import { planMenuItems } from './planmenu.js'
   import PlanDialog from './PlanDialog.svelte'
   import PlanPanel from './PlanPanel.svelte'
   import BackupBar from './BackupBar.svelte'
@@ -93,6 +96,38 @@
     }
   }
 
+  // Kontextmenü eines Plans (Rechtsklick, auf dem Handy langes Drücken): wählt ihn und bietet
+  // die Aktionen der Detailleiste (planmenu.js).
+  let ctx = $state(null)
+  function planMenu(e, plan) {
+    e?.preventDefault()
+    selectedId = plan.id
+    ctx = {
+      x: e ? e.clientX : null,
+      y: e ? e.clientY : null,
+      title: e ? '' : plan.name,
+      items: planMenuItems(plan, {
+        data,
+        start: startWith,
+        edit: (p) => (editing = p),
+        deleted: () => {
+          selectedId = 0
+          load()
+        },
+        error: (msg) => (error = msg),
+      }),
+    }
+  }
+  async function startWith(plan, fn) {
+    try {
+      const res = await fn(plan.id)
+      select(plan.id, res.runId)
+      load()
+    } catch (err) {
+      error = err?.code === 'running' ? t('backup.alreadyRunning') : errorText(err)
+    }
+  }
+
   let lang = $derived(currentLanguage())
   let selected = $derived(data?.plans.find((p) => p.id === selectedId) || null)
   const repoName = (id) => data?.repositories.find((r) => r.id === id)?.name || '?'
@@ -123,6 +158,8 @@
             tabindex="0"
             aria-pressed={selectedId === plan.id}
             onclick={() => select(plan.id)}
+            oncontextmenu={(e) => planMenu(e, plan)}
+            use:longpress={() => planMenu(null, plan)}
             onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), select(plan.id))}
           >
             <span class="bk-dot {dotClass(st)}" title={t('backup.state.' + st)}></span>
@@ -176,4 +213,8 @@
       load()
     }}
   />
+{/if}
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
 {/if}

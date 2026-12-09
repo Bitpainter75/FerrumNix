@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Context menus (right click, long press on phones) for documents, books and backup plans, with the same actions as the selection bar and the detail panel.
 - .drawio files show a diagram symbol in tiles and lists instead of the plain file symbol.
 - F2 renames the selected file or folder in the normal file view too, not only with two panes.
 - New > New diagram now creates a .drawio file that opens straight in the diagram editor with a double click. Type .drawio.svg or .drawio.png into the name to get a picture with the diagram inside instead.
