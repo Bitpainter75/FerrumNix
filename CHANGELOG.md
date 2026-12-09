@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.9.4
 
 - Diagrams: draw a flowchart, org chart, network plan or UML diagram right in the browser with the diagram editor draw.io. New > New diagram creates one and opens it. Diagrams are saved as .drawio.svg, a picture the files show with a thumbnail and wiki pages can embed, which still holds the whole diagram; .drawio.png and .drawio files open as well. Saving keeps versions and asks before overwriting someone else's changes, like office files. The editor runs sealed off and loads nothing from the internet, and it also works on phones and tablets.
+- Document date: the date right after a label such as Invoice date, Rechnungsdatum or Date now wins over other dates in the text, in all interface languages. Your own labels can be added under Settings > Documents. More formats are recognized (31-12-2026, 31/12/2026 and month names in all interface languages); for dates like 03/04/2026 an unambiguous date in the same document decides, otherwise the account language.
 - New > New presentation opens its name dialog again.
 
 ## 0.9.3
