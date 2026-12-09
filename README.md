@@ -44,7 +44,7 @@ To be transparent: yes, I use AI to support my development workflow. AI also hel
 
 **From your files to your web server.** Administrators can transfer a folder, for example the files of a website, to a web server over SFTP with one click, see a preview of what changes first, or let it happen at a fixed interval.
 
-It comes in English and German, in five themes with your choice of accent color.
+It comes in English, German, Dutch, French, Spanish, Italian, Portuguese, Polish, Danish and Swedish, in five themes with your choice of accent color.
 
 ## Manual
 
