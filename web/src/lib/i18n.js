@@ -6,12 +6,14 @@
 // Erkennung der Browsersprache nehmen sie von selbst auf.
 import en from './locales/en.js'
 import de from './locales/de.js'
+import nl from './locales/nl.js'
 import { langState } from './lang.svelte.js'
 
 // Verfügbare Sprachen mit ihrem Namen in der eigenen Sprache, in der Reihenfolge der Auswahl.
 export const languages = [
   { code: 'en', name: 'English', messages: en },
   { code: 'de', name: 'Deutsch', messages: de },
+  { code: 'nl', name: 'Nederlands', messages: nl },
 ]
 
 const byCode = Object.fromEntries(languages.map((l) => [l.code, l.messages]))
