@@ -147,7 +147,7 @@ func validateRelPath(v string) error {
 var Schema = []Def{
 	{Key: InstanceName, Section: SectionGeneral, Type: TypeString, Default: "FerrumNix", Env: "FERRUMNIX_NAME", validate: validateName},
 	{Key: PublicURL, Section: SectionGeneral, Type: TypeString, Default: "", Env: "FERRUMNIX_PUBLIC_URL", validate: validatePublicURL},
-	{Key: DefaultLanguage, Section: SectionGeneral, Type: TypeEnum, Default: "", Options: []string{"", "en", "de"}},
+	{Key: DefaultLanguage, Section: SectionGeneral, Type: TypeEnum, Default: "", Options: []string{"", "en", "de", "nl"}},
 	{Key: DefaultTheme, Section: SectionGeneral, Type: TypeEnum, Default: "dark", Options: []string{"dark", "light", "gray-dark", "gray-light", "blue-gray"}},
 	// Die neun Akzentfarben aus FerrumPix, wie in auth.AccentColors.
 	{Key: DefaultAccent, Section: SectionGeneral, Type: TypeEnum, Default: "#F08A1A", Options: []string{"#F08A1A", "#E74C3C", "#F03B88", "#8B5CF6", "#3B82F6", "#0891B2", "#0F766E", "#22C55E", "#FACC15"}},
