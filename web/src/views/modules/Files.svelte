@@ -1636,6 +1636,11 @@
     } else if (arrowNav(e)) e.preventDefault()
     else if (e.key === 'Delete' && canWrite && selectedItems.length) remove(selectedItems)
     else if (e.key === 'Enter' && selectedItems.length === 1) open(selectedItems[0])
+    else if (e.key === 'F2' && !e.ctrlKey && !e.metaKey && !e.altKey && canWrite && selectedItems.length === 1 && !hits && !pageOnly && !loc.docs && !loc.kind) {
+      // F2 benennt wie in der Zwei-Fenster-Ansicht um, nur im offenen Ordner (nicht in Suchtreffern).
+      e.preventDefault()
+      askName('rename', selectedItems[0].name, simplePlace())
+    }
   }
 
   let newItems = $derived([
