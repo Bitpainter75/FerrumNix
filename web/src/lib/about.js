@@ -62,6 +62,8 @@ export const webProjects = [
   { id: 'eff-wordlist', name: 'EFF Short Wordlist 1', version: '2016', license: 'CC-BY-3.0', licenseName: 'CC BY 3.0 US', url: 'https://www.eff.org/dice', licenseUrl: 'https://creativecommons.org/licenses/by/3.0/us/' },
   // Tabelleneditor (nur auf der Seite des Office-Editors geladen).
   // Office-Editor: Dateien neben dem Programm (docker/eurooffice/prepare.sh), Schriften wie in FerrumPix.
+  // Diagramm-Editor: Dateien neben dem Programm (docker/drawio/prepare.sh), im abgeschotteten Rahmen.
+  { id: 'drawio', name: 'draw.io', version: '32.8.3', license: 'Apache-2.0', url: 'https://github.com/jgraph/drawio', licenseUrl: 'https://github.com/jgraph/drawio/blob/dev/LICENSE' },
   { id: 'eurooffice', name: 'Euro-Office (sdkjs, web-apps)', version: '9.3.2', license: 'AGPL-3.0', url: 'https://github.com/Euro-Office/web-apps', licenseUrl: 'https://github.com/Euro-Office/web-apps/blob/main/LICENSE.txt' },
   { id: 'eo-cryptpad', name: 'CryptPad onlyoffice-editor', version: '9.3.2+3', license: 'AGPL-3.0', url: 'https://github.com/cryptpad/onlyoffice-editor' },
   { id: 'eo-x2t', name: 'x2t (WebAssembly)', version: '9.3.2+4', license: 'AGPL-3.0', url: 'https://github.com/cryptpad/onlyoffice-x2t-wasm' },

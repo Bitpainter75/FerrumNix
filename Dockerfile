@@ -1,4 +1,5 @@
-# Vier Stufen: Frontend, Dateien des Office-Editors, Go-Programm mit eingebautem Frontend, schlankes Abbild.
+# Fünf Stufen: Frontend, Dateien des Office-Editors, Dateien des Diagramm-Editors, Go-Programm mit
+# eingebautem Frontend, schlankes Abbild.
 
 # Das fertige Handbuch liegt im Repository FerrumDocs (Homepage/cloud) und kommt als benannter
 # Kontext "help" dazu: --build-context help=../FerrumDocs/Homepage/cloud, seine Schriften
@@ -36,6 +37,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY docker/eurooffice/ /src/eurooffice/
 RUN /src/eurooffice/prepare.sh /tmp/eo-cache /eurooffice /eo-fonttool && rm -rf /tmp/eo-cache
 
+# Diagramm-Editor (draw.io): die fertige Web-Anwendung, gekürzt um Server, Entwicklung, Dienste im
+# Netz und Übersetzungen außer den Sprachen der Oberfläche, zusammengestellt von
+# docker/drawio/prepare.sh (Fassung und Prüfsumme stehen dort).
+FROM docker.io/library/alpine:3.22 AS drawio
+RUN apk add --no-cache curl unzip brotli
+COPY docker/drawio/prepare.sh /src/drawio/prepare.sh
+RUN /src/drawio/prepare.sh /tmp/drawio-cache /drawio && rm -rf /tmp/drawio-cache
+
 FROM docker.io/library/golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -70,6 +79,7 @@ RUN apk add --no-cache ca-certificates tzdata poppler-utils su-exec \
 COPY --from=build /out/ferrumnix /usr/local/bin/ferrumnix
 COPY --from=eurooffice /eurooffice /usr/local/share/ferrumnix/eurooffice
 COPY --from=eurooffice /eo-fonttool /usr/local/lib/ferrumnix/eo-fonttool
+COPY --from=drawio /drawio /usr/local/share/ferrumnix/drawio
 COPY docker/entrypoint.sh /entrypoint.sh
 COPY docker/mail2pdf.py /usr/local/lib/ferrumnix/mail2pdf.py
 COPY docker/pdfkit.py /usr/local/lib/ferrumnix/pdfkit.py

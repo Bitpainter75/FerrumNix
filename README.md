@@ -16,7 +16,7 @@ To be transparent: yes, I use AI to support my development workflow. AI also hel
 
 <p align="center"><img src="https://ferrumpix.app/cloud/en/images/overview.png" alt="The overview with search, inboxes, appointments, mail and weather" width="900"></p>
 
-**Your files stay files.** Everything lives in ordinary folders on your disk. Everyone has a space of their own, there are shared folders for the household, and folders that already exist on your NAS can simply be added and stay where they are. Upload by dropping things into the window, look at photos, videos, PDF and text right in the browser, edit text documents and spreadsheets there too, share a folder with your partner or send a link to someone without an account, with a password and an expiry date if you want. If you grew up with a two-pane file manager, switch to two panes and copy with F5.
+**Your files stay files.** Everything lives in ordinary folders on your disk. Everyone has a space of their own, there are shared folders for the household, and folders that already exist on your NAS can simply be added and stay where they are. Upload by dropping things into the window, look at photos, videos, PDF and text right in the browser, edit text documents and spreadsheets there too, draw diagrams, share a folder with your partner or send a link to someone without an account, with a password and an expiry date if you want. If you grew up with a two-pane file manager, switch to two panes and copy with F5.
 
 <p align="center"><img src="https://ferrumpix.app/cloud/en/images/files.png" alt="Files with selection and details" width="900"></p>
 

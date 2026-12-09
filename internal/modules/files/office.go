@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Bitpainter75/FerrumNix/internal/drawio"
 	"github.com/Bitpainter75/FerrumNix/internal/eurooffice"
 )
 
@@ -22,6 +23,10 @@ import (
 // liefert Angaben, schreibt mit Versionen und Konfliktschutz über etag (Schreibrecht wie beim
 // Texteditor, writePathFor; atomar über .ferrumnix/tmp) und legt leere Dateien an. Ohne die
 // Dateien des Editors gibt es den Editor nicht (available false).
+//
+// Diagramme (.drawio, .drawio.svg, .drawio.png) öffnet derselbe Rahmen mit dem Diagramm-Editor
+// draw.io (internal/drawio, web/src/office/DrawioEngine.svelte); Lesen, Speichern, Versionen und
+// Konflikte laufen über dieselben Wege.
 
 const maxOfficeEdit = 50 << 20 // größte Datei, die der Editor öffnet und speichert
 
@@ -38,44 +43,77 @@ type officeKind struct {
 	name string // Art für die Oberfläche: "sheet", "doc", "slide", ...
 	// saveAs: altes Format; gespeichert wird als neue Datei mit dieser Endung.
 	saveAs string
+	// diagram: Diagramm für draw.io statt Office-Datei für Euro-Office.
+	diagram bool
+}
+
+// available: gibt es den passenden Editor auf diesem Server?
+func (k officeKind) available() bool {
+	if k.diagram {
+		return drawio.Version() != ""
+	}
+	return eurooffice.Version() != ""
 }
 
 // officeKinds: Endung zu Art. Nur was hier steht, öffnet der Office-Editor. Alte Formate (saveAs)
 // schreibt er nie zurück, sondern als neue Datei im modernen Format daneben; CSV darf auf
 // ausdrücklichen Wunsch als CSV überschrieben werden (nur das erste Blatt).
 var officeKinds = map[string]officeKind{
-	".xlsx": {name: "sheet"},
-	".docx": {name: "doc"},
-	".pptx": {name: "slide"},
-	".odt":  {name: "odt"},
-	".ods":  {name: "ods"},
-	".odp":  {name: "odp"},
-	".doc":  {name: "doc97", saveAs: ".docx"},
-	".rtf":  {name: "rtf", saveAs: ".docx"},
-	".xls":  {name: "xls97", saveAs: ".xlsx"},
-	".csv":  {name: "csv", saveAs: ".xlsx"},
-	".ppt":  {name: "ppt97", saveAs: ".pptx"},
+	".xlsx":   {name: "sheet"},
+	".docx":   {name: "doc"},
+	".pptx":   {name: "slide"},
+	".odt":    {name: "odt"},
+	".ods":    {name: "ods"},
+	".odp":    {name: "odp"},
+	".doc":    {name: "doc97", saveAs: ".docx"},
+	".rtf":    {name: "rtf", saveAs: ".docx"},
+	".xls":    {name: "xls97", saveAs: ".xlsx"},
+	".csv":    {name: "csv", saveAs: ".xlsx"},
+	".ppt":    {name: "ppt97", saveAs: ".pptx"},
+	".drawio": {name: "drawio", diagram: true},
+}
+
+// diagramKinds: Diagramme in einem Bild (draw.io legt das Diagramm darin ab); sie haben eine
+// doppelte Endung und werden vor officeKinds geprüft. Andere SVG und PNG sind keine Diagramme.
+var diagramKinds = map[string]officeKind{
+	".drawio.svg": {name: "drawio-svg", diagram: true},
+	".drawio.png": {name: "drawio-png", diagram: true},
 }
 
 // maxCSV begrenzt eine CSV-Datei, die der Editor überschreibt.
 const maxCSV = 20 << 20
 
 func officeKindOf(p string) (officeKind, bool) {
-	k, ok := officeKinds[strings.ToLower(path.Ext(p))]
+	lower := strings.ToLower(p)
+	for ext, k := range diagramKinds {
+		if strings.HasSuffix(lower, ext) && len(lower) > len(ext) {
+			return k, true
+		}
+	}
+	k, ok := officeKinds[path.Ext(lower)]
 	return k, ok
+}
+
+// officeExtOf nennt die Endung einer Datei samt doppelter Endung der Diagramme (".drawio.svg").
+func officeExtOf(p string) string {
+	lower := strings.ToLower(p)
+	for ext := range diagramKinds {
+		if strings.HasSuffix(lower, ext) {
+			return ext
+		}
+	}
+	return path.Ext(lower)
 }
 
 func (m *Module) routesOffice(mux *http.ServeMux) {
 	mux.HandleFunc("GET /office/tools", m.handleOfficeTools)
 	mux.HandleFunc("GET /office/info", m.handleOfficeInfo)
 	mux.HandleFunc("GET /office/eo", m.handleOfficeEO)
+	mux.HandleFunc("GET /office/drawio", m.handleOfficeDrawio)
 	mux.HandleFunc("GET /office/file", m.handleOfficeFile)
 	mux.HandleFunc("PUT /office/save", m.handleOfficeSave)
 	mux.HandleFunc("POST /office/new", m.handleOfficeNew)
 }
-
-// officeAvailable: gibt es den Editor auf diesem Server (Dateien des Euro-Office-Editors)?
-func officeAvailable() bool { return eurooffice.Version() != "" }
 
 // isZip: Office-Dateien sind ZIP-Pakete.
 func isZip(data []byte) bool { return bytes.HasPrefix(data, []byte("PK\x03\x04")) }
@@ -155,10 +193,12 @@ type officeInfo struct {
 
 // handleOfficeTools sagt je Art, ob der Editor auf diesem Server geht.
 func (m *Module) handleOfficeTools(w http.ResponseWriter, r *http.Request) {
-	ok := officeAvailable()
 	tools := map[string]bool{}
 	for _, k := range officeKinds {
-		tools[k.name] = ok
+		tools[k.name] = k.available()
+	}
+	for _, k := range diagramKinds {
+		tools[k.name] = k.available()
 	}
 	writeJSON(w, http.StatusOK, tools)
 }
@@ -189,9 +229,14 @@ func (m *Module) handleOfficeInfo(w http.ResponseWriter, r *http.Request) {
 		Mtime:     st.ModTime().Unix(),
 		CanWrite:  v.Level(t.area, t.path) >= Write,
 		CanCopy:   v.Level(t.area, parentOf(t.path)) >= Write,
-		Available: officeAvailable(),
+		Available: kind.available(),
 		SaveAs:    kind.saveAs,
 	})
+}
+
+// handleOfficeDrawio nennt Fassung und Adresse der Dateien des Diagramm-Editors, leer ohne sie.
+func (m *Module) handleOfficeDrawio(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"version": drawio.Version(), "base": drawio.Base()})
 }
 
 // handleOfficeFile liefert eine Office-Datei, die der Editor selbst liest, samt etag in der
@@ -224,6 +269,9 @@ type officeSaveResult struct {
 func officeBytes(kind officeKind, format string, body []byte) ([]byte, error) {
 	if format != "raw" {
 		return nil, errBadFormat
+	}
+	if kind.diagram {
+		return diagramBytes(kind, body)
 	}
 	if kind.name == "csv" {
 		// CSV ist Text, kein ZIP-Paket: nur UTF-8 ohne NUL, begrenzt.
@@ -293,7 +341,7 @@ func (m *Module) handleOfficeSave(w http.ResponseWriter, r *http.Request) {
 		}
 		k, ok := officeKindOf(copyName)
 		// Alte Formate werden als Kopie im modernen Format gespeichert.
-		if !ok || (k != kind && !(kind.saveAs != "" && strings.EqualFold(path.Ext(copyName), kind.saveAs))) {
+		if !ok || (k != kind && !(kind.saveAs != "" && officeExtOf(copyName) == kind.saveAs)) {
 			m.fail(w, errNotOffice)
 			return
 		}
@@ -445,8 +493,10 @@ func (m *Module) handleOfficeNew(w http.ResponseWriter, r *http.Request) {
 	// Oberfläche), Tabellen und Präsentationen kommen aus den leeren Vorlagen des Editors.
 	var data []byte
 	switch {
-	case !officeAvailable():
+	case !kind.available():
 		err = errOfficeMissing
+	case kind.diagram:
+		data, err = newDiagram(kind)
 	case kind.name == "doc":
 		data, err = newDOCX(req.Lang)
 	case kind.name == "sheet" || kind.name == "slide":

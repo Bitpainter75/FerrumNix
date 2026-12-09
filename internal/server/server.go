@@ -19,6 +19,7 @@ import (
 
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
 	"github.com/Bitpainter75/FerrumNix/internal/diag"
+	"github.com/Bitpainter75/FerrumNix/internal/drawio"
 	"github.com/Bitpainter75/FerrumNix/internal/eurooffice"
 	"github.com/Bitpainter75/FerrumNix/internal/modules"
 	"github.com/Bitpainter75/FerrumNix/internal/notify"
@@ -163,6 +164,9 @@ func (s *Server) Handler() http.Handler {
 	// opaker Herkunft (ohne Cookies); statt der Anmeldung gilt der Schlüssel im Pfad, den nur
 	// angemeldete Konten über /api/m/files/office/eo bekommen.
 	mux.Handle(eurooffice.Prefix, eurooffice.Handler())
+	// Diagramm-Editor (draw.io): öffentliche, unveränderte Dateien mit eigener Inhaltsrichtlinie
+	// für den Rahmen mit opaker Herkunft; Diagramme gehen nie über diesen Weg.
+	mux.Handle(drawio.Prefix, drawio.Handler())
 	mux.Handle("/", spaHandler(s.o.Static))
 
 	h := securityHeaders(csrf(mux))

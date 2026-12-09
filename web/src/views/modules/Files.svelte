@@ -72,7 +72,7 @@
   import { nav, ensureNav } from '../../lib/navstate.svelte.js'
   import { deployPath } from '../../lib/deploy.js'
   import { pdfTools, isPdf } from '../../lib/pdf.js'
-  import { officeTools, officeKindOf, officeExt, officeIcon, withExt, newOffice, openOffice } from '../../lib/office.js'
+  import { officeTools, officeKindOf, officeExt, officeIcon, withExt, newOffice, openOffice, opensInOffice } from '../../lib/office.js'
   import { archiveSupported, archiveBaseName, extractArchive, createArchive } from '../../lib/archive.js'
   import { findConflicts, resolveConflicts, uploadItem, uploadParams, moveErrors } from '../../lib/conflicts.js'
   import { askConflict } from '../../lib/conflicts.svelte.js'
@@ -245,6 +245,9 @@
   let officeOk = $state({ sheet: false, doc: false })
   onMount(() => officeTools().then((r) => (officeOk = r)))
   const canOffice = (name) => !!officeOk[officeKindOf(name)]
+  // opensOffice: Doppelklick öffnet gleich den Editor; Diagramme als Bild zeigt erst der
+  // Betrachter (mit Knopf zum Bearbeiten).
+  const opensOffice = (name) => canOffice(name) && opensInOffice(officeKindOf(name))
 
   // --- Zwei Fenster (Norton Commander) ---
 
@@ -598,7 +601,7 @@
   function dualOpenFile(it, files) {
     // Tabellen (und weitere Office-Arten) öffnen gleich im Editor statt im Betrachter, der für
     // sie keine Vorschau hat; ohne Schreibrecht zeigt der Editor die Datei nur zum Lesen.
-    if (canOffice(it.name)) {
+    if (opensOffice(it.name)) {
       openOffice(it.area, it.path)
       return
     }
@@ -796,7 +799,7 @@
         pendingEdit = false
         const i = fileItems.findIndex((f) => f.name === name)
         if (i >= 0 && edit) editor = { area: fileItems[i].area, path: fileItems[i].path }
-        else if (i >= 0 && canOffice(name)) openOffice(fileItems[i].area, fileItems[i].path)
+        else if (i >= 0 && opensOffice(name)) openOffice(fileItems[i].area, fileItems[i].path)
         else if (i >= 0) viewer = { items: fileItems, index: i }
       }
     } catch (err) {
@@ -968,7 +971,7 @@
       go(it.area, it.path)
       return
     }
-    if (canOffice(it.name)) {
+    if (opensOffice(it.name)) {
       openOffice(it.area, it.path)
       return
     }
@@ -1377,7 +1380,7 @@
   let nameValue = $state('')
 
   function askName(kind, current = '', place = currentPlace()) {
-    nameValue = current || (kind === 'newfile' ? t('files.newNoteName') : kind === 'newsheet' ? t('office.newSheetName') : kind === 'newdoc' ? t('office.newDocName') : kind === 'newslide' ? t('office.newSlideName') : '')
+    nameValue = current || (kind === 'newfile' ? t('files.newNoteName') : kind === 'newsheet' ? t('office.newSheetName') : kind === 'newdoc' ? t('office.newDocName') : kind === 'newslide' ? t('office.newSlideName') : kind === 'newdiagram' ? t('office.newDiagramName') : '')
     dialog = { kind, current, place }
   }
 
@@ -1398,6 +1401,11 @@
         // anlegen und gleich im Editor öffnen.
         const ext = d.kind === 'newsheet' ? officeExt.sheet : officeExt.slide
         const res = await newOffice(p.area, p.dir, withExt(nameValue, ext), currentLanguage() === 'de' ? 'de' : 'en')
+        openOffice(p.area, res.path)
+        return
+      } else if (d.kind === 'newdiagram') {
+        // Leeres Diagramm (als .drawio.svg) anlegen und gleich im Diagramm-Editor öffnen.
+        const res = await newOffice(p.area, p.dir, withExt(nameValue, officeExt.diagram))
         openOffice(p.area, res.path)
         return
       } else if (d.kind === 'newdoc') {
@@ -1639,6 +1647,7 @@
     ...(officeOk.doc ? [{ icon: 'file-text', label: t('office.newDoc'), action: () => askName('newdoc') }] : []),
     ...(officeOk.sheet ? [{ icon: 'table', label: t('office.newSheet'), action: () => askName('newsheet') }] : []),
     ...(officeOk.slide ? [{ icon: 'presentation', label: t('office.newSlide'), action: () => askName('newslide') }] : []),
+    ...(officeOk['drawio-svg'] ? [{ icon: 'diagram', label: t('office.newDiagram'), action: () => askName('newdiagram') }] : []),
     // Den offenen Ordner (auch die Wurzel eines Bereichs) als Wiki markieren oder öffnen.
     ...(inFolder && loc.area && !dualShown
       ? (() => {
@@ -1993,8 +2002,8 @@
   <ContextMenu x={ctx.x} y={ctx.y} title={ctx.x === null ? ctx.item.name : ''} items={ctx.remote ? remoteMenu(ctx.item) : ctx.dual !== undefined ? dualMenu(ctx.item, ctx.dual) : menuFor(ctx.item)} onclose={() => (ctx = null)} />
 {/if}
 
-{#if dialog?.kind === 'mkdir' || dialog?.kind === 'rename' || dialog?.kind === 'newfile' || dialog?.kind === 'newsheet' || dialog?.kind === 'newdoc'}
-  <Dialog title={dialog.kind === 'mkdir' ? t('files.newFolder') : dialog.kind === 'newfile' ? t('files.newNote') : dialog.kind === 'newsheet' ? t('office.newSheet') : dialog.kind === 'newdoc' ? t('office.newDoc') : dialog.kind === 'newslide' ? t('office.newSlide') : t('files.rename')} onclose={() => (dialog = null)}>
+{#if ['mkdir', 'rename', 'newfile', 'newsheet', 'newdoc', 'newslide', 'newdiagram'].includes(dialog?.kind)}
+  <Dialog title={dialog.kind === 'mkdir' ? t('files.newFolder') : dialog.kind === 'newfile' ? t('files.newNote') : dialog.kind === 'newsheet' ? t('office.newSheet') : dialog.kind === 'newdoc' ? t('office.newDoc') : dialog.kind === 'newslide' ? t('office.newSlide') : dialog.kind === 'newdiagram' ? t('office.newDiagram') : t('files.rename')} onclose={() => (dialog = null)}>
     <form id="name-form" onsubmit={submitName}>
       <!-- svelte-ignore a11y_autofocus -->
       <input bind:value={nameValue} autofocus required maxlength="255" />

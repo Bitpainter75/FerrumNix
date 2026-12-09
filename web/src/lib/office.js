@@ -12,24 +12,49 @@ const kinds = {
   doc: 'doc97', rtf: 'rtf', xls: 'xls97', csv: 'csv', ppt: 'ppt97',
 }
 
-// officeKindOf nennt die Art einer Datei ('sheet', 'doc') oder ''.
-export function officeKindOf(name) {
-  const i = (name || '').lastIndexOf('.')
-  if (i <= 0) return ''
-  return kinds[name.slice(i + 1).toLowerCase()] || ''
+// Diagramme für den Diagramm-Editor (draw.io). Die Bildformen haben eine doppelte Endung und
+// werden vor kinds geprüft; andere SVG und PNG sind keine Diagramme. Muss zu officeKinds und
+// diagramKinds im Server passen.
+const diagramKinds = { '.drawio.svg': 'drawio-svg', '.drawio.png': 'drawio-png', '.drawio': 'drawio' }
+
+// officeExtOf nennt die Endung samt doppelter Endung der Diagramme ('.drawio.svg'), sonst die
+// einfache ('.xlsx') oder ''.
+export function officeExtOf(name) {
+  const n = (name || '').toLowerCase()
+  for (const ext of Object.keys(diagramKinds)) if (n.endsWith(ext) && n.length > ext.length) return ext
+  const i = n.lastIndexOf('.')
+  return i > 0 ? n.slice(i) : ''
 }
 
-// Endung neuer Dateien je Art.
-export const officeExt = { sheet: '.xlsx', doc: '.docx', slide: '.pptx' }
+// officeKindOf nennt die Art einer Datei ('sheet', 'doc', 'drawio-svg') oder ''.
+export function officeKindOf(name) {
+  const ext = officeExtOf(name)
+  return diagramKinds[ext] || kinds[ext.slice(1)] || ''
+}
+
+// isDiagramKind: Art für den Diagramm-Editor statt für den Office-Editor.
+export function isDiagramKind(kind) {
+  return typeof kind === 'string' && kind.startsWith('drawio')
+}
+
+// opensInOffice: öffnet ein Doppelklick die Datei gleich im Editor? Diagramme als Bild
+// (.drawio.svg, .drawio.png) zeigt zuerst der Betrachter; bearbeitet wird von dort.
+export function opensInOffice(kind) {
+  return !!kind && kind !== 'drawio-svg' && kind !== 'drawio-png'
+}
+
+// Endung neuer Dateien je Art. Neue Diagramme als SVG: die Ablage zeigt sie als Bild samt
+// Vorschaubild, und Wiki-Seiten können sie einbinden.
+export const officeExt = { sheet: '.xlsx', doc: '.docx', slide: '.pptx', diagram: '.drawio.svg' }
 
 // Symbol je Art (Leiste des Editors, Betrachter, Kontextmenü).
-export const officeIcon = { sheet: 'table', doc: 'file-text', slide: 'presentation', odp: 'presentation', ppt97: 'presentation', ods: 'table', xls97: 'table', csv: 'table', odt: 'file-text', doc97: 'file-text', rtf: 'file-text' }
+export const officeIcon = { sheet: 'table', doc: 'file-text', slide: 'presentation', odp: 'presentation', ppt97: 'presentation', ods: 'table', xls97: 'table', csv: 'table', odt: 'file-text', doc97: 'file-text', rtf: 'file-text', drawio: 'diagram', 'drawio-svg': 'diagram', 'drawio-png': 'diagram' }
 
 // officeSaveAs: Name der neuen Datei für ein altes Format ("Brief.doc" wird "Brief.docx"), sonst ''.
 export function officeSaveAs(name, ext) {
   if (!ext) return ''
-  const i = name.lastIndexOf('.')
-  return (i > 0 ? name.slice(0, i) : name) + ext
+  const e = officeExtOf(name)
+  return (e ? name.slice(0, name.length - e.length) : name) + ext
 }
 
 // officePath ist die Adresse der Editor-Seite für eine Datei.
@@ -53,11 +78,12 @@ export function withExt(name, ext) {
   return n.toLowerCase().endsWith(ext) ? n : n + ext
 }
 
-// copyName: "Bericht.xlsx" mit Zusatz "Kopie" wird "Bericht (Kopie).xlsx".
+// copyName: "Bericht.xlsx" mit Zusatz "Kopie" wird "Bericht (Kopie).xlsx", "Ablauf.drawio.svg"
+// wird "Ablauf (Kopie).drawio.svg".
 export function copyName(name, suffix) {
-  const i = name.lastIndexOf('.')
-  const base = i > 0 ? name.slice(0, i) : name
-  const ext = i > 0 ? name.slice(i) : ''
+  const e = officeExtOf(name)
+  const ext = e ? name.slice(name.length - e.length) : ''
+  const base = name.slice(0, name.length - ext.length)
   return `${base} (${suffix})${ext}`
 }
 
@@ -77,7 +103,8 @@ export function officeInfo(area, path) {
   return api('GET', `/m/files/office/info?${new URLSearchParams({ area: String(area), path })}`)
 }
 
-// officeTools fragt einmal je Seitenaufruf, welche Editoren der Server anbietet ({sheet, doc}).
+// officeTools fragt einmal je Seitenaufruf, welche Editoren der Server anbietet ({sheet, doc,
+// drawio, ...}).
 let toolsPromise = null
 export function officeTools() {
   if (!toolsPromise) toolsPromise = api('GET', '/m/files/office/tools').catch(() => ({ sheet: false, doc: false }))

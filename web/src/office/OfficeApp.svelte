@@ -3,7 +3,8 @@
   // App, Leiste mit Namen, Zustand, Speichern (auch STRG+S), Versionen, Herunterladen und
   // Schließen, Hinweise (nur lesen, altes Format), Konflikt (neu laden oder trotzdem speichern),
   // Rückfrage beim Verlassen mit ungespeicherten Änderungen. Der Editor selbst ist der
-  // Euro-Office-Editor in einem abgeschotteten Rahmen (EoEngine.svelte), erst bei Bedarf geladen.
+  // Euro-Office-Editor in einem abgeschotteten Rahmen (EoEngine.svelte), bei Diagrammen draw.io
+  // (DrawioEngine.svelte), erst bei Bedarf geladen.
   import { onMount } from 'svelte'
   import { get, ApiError } from '../lib/api.js'
   import { t, errorText, setLanguage, currentLanguage } from '../lib/i18n.js'
@@ -14,12 +15,12 @@
   import { formatDateTime, formatBytes } from '../lib/format.js'
   import { listVersions, restoreVersion } from '../lib/wiki.js'
   import { officeMsg, embeddedOffice } from '../lib/officemsg.js'
-  import { parseOfficeQuery, officeInfo, officePath, editState, saveOffice, copyName, officeIcon, officeSaveAs } from '../lib/office.js'
+  import { parseOfficeQuery, officeInfo, officePath, editState, saveOffice, copyName, officeIcon, officeSaveAs, isDiagramKind } from '../lib/office.js'
   import Icon from '../views/Icon.svelte'
   import AskHost from '../views/AskHost.svelte'
   import Dialog from '../views/files/Dialog.svelte'
 
-  // Handy: der Editor zeigt dort nur an (schlanke Ansicht).
+  // Handy: der Office-Editor zeigt dort nur an (schlanke Ansicht); Diagramme gehen auch dort.
   const phone = matchMedia('(max-width: 900px), (pointer: coarse)').matches
 
   // forOffice: alte Formate (saveAs) werden als neue Datei daneben gespeichert: bearbeiten darf,
@@ -56,7 +57,7 @@
   let me = $state(null)
 
   let mode = $derived(info ? editState(info) : 'unavailable')
-  let editable = $derived((mode === 'edit' || copyMode) && !phone)
+  let editable = $derived((mode === 'edit' || copyMode) && (!phone || isDiagramKind(info?.kind)))
   let lang = $derived(currentLanguage())
 
   async function start() {
@@ -87,7 +88,7 @@
       info = await officeInfo(area, path)
       info = forOffice(info)
       document.title = `${info.name} - ${instance.name || 'FerrumNix'}`
-      if (info.available) Engine = (await import('./EoEngine.svelte')).default
+      if (info.available) Engine = isDiagramKind(info.kind) ? (await import('./DrawioEngine.svelte')).default : (await import('./EoEngine.svelte')).default
       phase = 'ready'
     } catch (e) {
       phase = 'error'
@@ -333,7 +334,7 @@
       </div>
     {:else if Engine}
       {#key engineKey}
-        <Engine bind:this={engine} {info} {editable} {lang} user={me} {phone} {onready} {onerror} {ondirty} />
+        <Engine bind:this={engine} {info} {editable} {lang} user={me} {phone} {onready} {onerror} {ondirty} onsave={save} />
       {/key}
     {:else}
       <div class="center grow"><a class="btn" href={fileUrl(info.area, info.path, true)}><Icon name="download" /><span>{t('files.download')}</span></a></div>

@@ -47,6 +47,17 @@ Frontend (bundled into the web interface):
   hash-wasm                       4.12.0    MIT (Argon2 for KeePass files, WebAssembly in a worker)
   EFF Short Wordlist 1            2016      CC BY 3.0 US (word list for passphrases, web/src/lib/wordlist.js)
 
+Diagram editor (draw.io; files in the container image under /usr/local/share/ferrumnix/drawio,
+assembled by docker/drawio/prepare.sh, served only under /office/drawio/ inside a sandboxed frame):
+  draw.io                         32.8.3    Apache-2.0 (diagram editor, https://github.com/jgraph/drawio,
+    the built web application draw.war, unchanged except for js/PreConfig.js and omitted parts).
+    Bundled libraries as listed in its repository, among them mxGraph (Apache-2.0), MathJax
+    (Apache-2.0), JSZip (MIT), pako (MIT), DOMPurify (Apache-2.0 or MPL-2.0), Mermaid (MIT),
+    Eclipse Layout Kernel (EPL-2.0) and libavoid-js (LGPL-2.1, license in js/libavoid-js).
+    Templates: CC BY 4.0 (templates/LICENSE). Icon sets and stencil libraries: under the terms
+    in stencils/LICENSE, shapes/LICENSE and img/LICENSE (no use as assets in certain third-party
+    plugin ecosystems; diagrams made with them are not restricted).
+
 Office editor (Euro-Office; files in the container image under /usr/local/share/ferrumnix/eurooffice,
 assembled by docker/eurooffice/prepare.sh, served only under /office/eo/ inside a sandboxed frame):
   Euro-Office sdkjs and web-apps  9.3.2     AGPL-3.0 (document, spreadsheet and presentation

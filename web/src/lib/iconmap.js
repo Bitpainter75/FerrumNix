@@ -157,6 +157,7 @@ export const iconMap = {
   sun: 'sun',
   table: 'table',
   presentation: 'presentation',
+  diagram: 'flow-arrow',
   tag: 'tag',
   thermometer: 'thermometer',
   trash: 'trash',
