@@ -174,7 +174,7 @@ export function bookOfflineItem(area, path, name, mtime = 0, size = 0) {
     name,
     mtime,
     size,
-    extraUrls: [`/api${base}/progress?${q}`, `/api${base}/annotations?${q}`],
+    extraUrls: [`/api${base}/progress?${q}`, `/api${base}/annotations?${q}`, `/api${base}/reader`],
   }
 }
 
@@ -244,7 +244,7 @@ export function throttle(fn, ms) {
   return wrapped
 }
 
-// Einstellungen des Lesers, je Browser gemerkt.
+// Einstellungen des Lesers, je Konto gespeichert (GET/PUT /books/reader), im Browser als Kopie.
 export const readerDefaults = {
   theme: 'light', // light (Vorgabe: helles Papier, dunkle Schrift), auto (wie die App), dark, sepia
   font: 'book', // book (wie im Buch), serif, sans

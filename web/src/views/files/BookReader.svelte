@@ -1,7 +1,8 @@
 <script>
   // E-Book-Leser für EPUB, MOBI, AZW3, FB2 und CBZ mit foliate-js (erst beim Öffnen geladen).
-  // Lesestand, Lesezeichen und Markierungen gehören dem Konto und liegen auf dem Server; die
-  // Einstellungen (Schrift, Thema, Blättern) merkt sich der Browser. Buchseiten laufen in
+  // Lesestand, Lesezeichen, Markierungen und die Einstellungen (Schrift, Thema, Blättern) gehören
+  // dem Konto und liegen auf dem Server; der Browser hält von den Einstellungen eine Kopie, damit
+  // sie sofort gelten. Buchseiten laufen in
   // Iframes unter der Inhaltsrichtlinie der App (keine Skripte, nichts aus dem Netz) und werden
   // vor dem Anzeigen zusätzlich gereinigt (lib/bookreader.js).
   import { onMount, onDestroy } from 'svelte'
@@ -68,13 +69,51 @@
     }
   }
 
-  function saveSettings() {
+  function cacheSettings() {
     try {
       localStorage.setItem(STORE, JSON.stringify(settings))
     } catch {
-      // ohne Speicher gilt die Einstellung bis zum Schließen
+      // ohne Speicher im Browser gilt der Stand des Kontos
     }
+  }
+
+  // Einstellungen am Konto speichern (gedrosselt, ohne Netz in die Warteschlange).
+  const storeSettings = throttle((s) => {
+    writeOrQueue('PUT', '/m/files/books/reader', s).catch(() => {})
+  }, 1000)
+
+  let settingsTouched = false
+  function saveSettings() {
+    settingsTouched = true
+    settings = normalizeReaderSettings(settings)
+    cacheSettings()
+    storeSettings({ ...settings })
     applySettings()
+  }
+
+  // Stand des Kontos holen. Hat das Konto noch keinen, wird die Kopie dieses Browsers (falls es
+  // eine gibt) einmal übernommen. Was der Leser inzwischen schon geändert hat, gewinnt.
+  async function loadAccountSettings() {
+    let res
+    try {
+      res = await fetchJSON(readerUrl)
+    } catch {
+      return
+    }
+    if (settingsTouched) return
+    if (res?.settings) {
+      settings = normalizeReaderSettings(res.settings)
+      cacheSettings()
+      applySettings()
+    } else {
+      let local = null
+      try {
+        local = localStorage.getItem(STORE)
+      } catch {
+        // kein Speicher im Browser
+      }
+      if (local) storeSettings({ ...settings })
+    }
   }
 
   function appDark() {
@@ -97,6 +136,7 @@
   const fileQuery = () => new URLSearchParams({ area: String(area), path }).toString()
   const progressUrl = () => `/api/m/files/books/progress?${fileQuery()}`
   const annotationsUrl = () => `/api/m/files/books/annotations?${fileQuery()}`
+  const readerUrl = '/api/m/files/books/reader'
 
   async function fetchJSON(url) {
     const res = await offlineFetch(url)
@@ -110,6 +150,7 @@
   }, 3000)
 
   onMount(async () => {
+    loadAccountSettings()
     try {
       const lib = await loadReader()
       Overlayer = lib.Overlayer
@@ -151,6 +192,7 @@
 
   onDestroy(() => {
     saveProgress.flush()
+    storeSettings.flush()
     try {
       view?.close()
       view?.remove()

@@ -15,4 +15,6 @@ Eigene Änderung: in `view.js` ist der PDF-Zweig entfernt (kein PDF.js), siehe K
 
 Sicherheit: foliate-js erlaubt Skripte in den iframes (sandbox mit allow-scripts) und verlässt
 sich auf die Inhaltsrichtlinie der Seite. FerrumNix liefert die App mit script-src 'self'
-aus; Skripte aus Büchern (inline und blob:) laufen damit nicht.
+aus; Skripte aus Büchern (inline und blob:) laufen damit nicht. Die Richtlinie der App enthält
+bewusst kein frame-ancestors: WebKit prüft es auch in den geerbten blob:-Iframes, und die
+Buchseiten blieben leer. Das Einbetten der App verhindert X-Frame-Options: DENY.

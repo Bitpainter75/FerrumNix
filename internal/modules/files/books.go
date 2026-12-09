@@ -85,6 +85,8 @@ func (m *Module) routesBooks(mux *http.ServeMux) {
 	mux.HandleFunc("GET /books", m.handleBooks)
 	mux.HandleFunc("GET /books/roots", m.handleBookRootsGet)
 	mux.HandleFunc("PUT /books/roots", m.handleBookRootsPut)
+	mux.HandleFunc("GET /books/reader", m.handleReaderSettingsGet)
+	mux.HandleFunc("PUT /books/reader", m.handleReaderSettingsPut)
 	mux.HandleFunc("GET /books/progress", m.handleBookProgressGet)
 	mux.HandleFunc("PUT /books/progress", m.handleBookProgressPut)
 	mux.HandleFunc("GET /books/annotations", m.handleAnnotations)

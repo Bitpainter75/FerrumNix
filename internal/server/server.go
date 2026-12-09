@@ -179,7 +179,8 @@ func securityHeaders(next http.Handler) http.Handler {
 		// Skripte nur aus der App selbst ('self', ohne blob: und ohne inline): Buchseiten des
 		// E-Book-Lesers laufen als blob:-Iframes und erben diese Richtlinie, Skripte aus Büchern
 		// laufen damit nicht. Für die Buchseiten erlaubt sind nur Rahmen, Stile, Schriften und
-		// Medien aus blob: (Inhalte des Buchs im Browser), nie aus dem Netz.
+		// Medien aus blob: (Inhalte des Buchs im Browser), nie aus dem Netz. Gegen das Einbetten
+		// der App schützt X-Frame-Options, nicht frame-ancestors (siehe appCSP).
 		h.Set("Content-Security-Policy", appCSP())
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
@@ -191,8 +192,13 @@ func securityHeaders(next http.Handler) http.Handler {
 // appCSP ist die Inhaltsrichtlinie der App, auch für die Seite des Office-Editors: der Editor
 // selbst (eval, WebAssembly) läuft in einem abgeschotteten Rahmen unter /office/eo/ mit eigener
 // Richtlinie (internal/eurooffice). Skripte nur aus der App selbst, ohne eval.
+//
+// Bewusst ohne frame-ancestors: WebKit (Safari, jeder Browser auf dem iPhone) vererbt die
+// Richtlinie an blob:-Iframes (Buchseiten des E-Book-Lesers, blob:-Anhänge im Betrachter) und
+// prüft dort auch frame-ancestors; mit 'none' blieb jede Buchseite leer (Issue 4). Gegen das
+// Einbetten der App schützt X-Frame-Options: DENY, das blob:-Dokumente nicht erben.
 func appCSP() string {
-	return "default-src 'self'; script-src 'self'; object-src 'none'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' blob:; font-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+	return "default-src 'self'; script-src 'self'; object-src 'none'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' blob:; font-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self' blob:; base-uri 'self'; form-action 'self'"
 }
 
 // argon2Worker erkennt die gebaute Datei des Workers für Argon2 (web/src/workers/argon2.worker.js,
@@ -360,7 +366,7 @@ func spaHandler(fsys fs.FS) http.Handler {
 				// Die App zeigt den Editor als Ebene in einem Rahmen (damit der Player
 				// weiterläuft); deshalb darf nur diese Seite von der eigenen Herkunft eingebettet
 				// werden.
-				w.Header().Set("Content-Security-Policy", strings.Replace(appCSP(), "frame-ancestors 'none'", "frame-ancestors 'self'", 1))
+				w.Header().Set("Content-Security-Policy", appCSP()+"; frame-ancestors 'self'")
 				w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 			}
 		}

@@ -66,7 +66,7 @@ func TestOfficePageFramedOnlyBySelf(t *testing.T) {
 		if self && (!strings.Contains(csp, "frame-ancestors 'self'") || xfo != "SAMEORIGIN") {
 			t.Errorf("%s: %q %q", p, csp, xfo)
 		}
-		if !self && (!strings.Contains(csp, "frame-ancestors 'none'") || xfo != "DENY") {
+		if !self && (strings.Contains(csp, "frame-ancestors") || xfo != "DENY") {
 			t.Errorf("%s: %q %q", p, csp, xfo)
 		}
 	}

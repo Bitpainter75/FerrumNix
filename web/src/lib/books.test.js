@@ -49,6 +49,7 @@ describe('book files', () => {
     expect(it.extraUrls).toEqual([
       '/api/m/files/books/progress?area=2&path=B%2Fx+y.epub',
       '/api/m/files/books/annotations?area=2&path=B%2Fx+y.epub',
+      '/api/m/files/books/reader',
     ])
   })
 })
@@ -182,6 +183,6 @@ describe('libraryOfflineItem', () => {
     expect(pdf).toEqual({ kind: 'file', area: 2, path: 'B/a.pdf', name: 'a.pdf', mtime: 5, size: 9 })
     const epub = libraryOfflineItem({ kind: 'epub', areaId: 2, path: 'B/a.epub', name: 'a.epub', mtime: 5, size: 9 })
     expect(epub.kind).toBe('book')
-    expect(epub.extraUrls.length).toBe(2)
+    expect(epub.extraUrls.length).toBe(3)
   })
 })
