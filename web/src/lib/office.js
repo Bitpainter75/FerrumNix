@@ -43,9 +43,17 @@ export function opensInOffice(kind) {
   return !!kind && kind !== 'drawio-svg' && kind !== 'drawio-png'
 }
 
-// Endung neuer Dateien je Art. Neue Diagramme als SVG: die Ablage zeigt sie als Bild samt
-// Vorschaubild, und Wiki-Seiten können sie einbinden.
-export const officeExt = { sheet: '.xlsx', doc: '.docx', slide: '.pptx', diagram: '.drawio.svg' }
+// Endung neuer Dateien je Art. Neue Diagramme als .drawio (Patrick, 2026-12-10); wer .drawio.svg
+// oder .drawio.png selbst in den Namen schreibt, bekommt diese Form (diagramName).
+export const officeExt = { sheet: '.xlsx', doc: '.docx', slide: '.pptx', diagram: '.drawio' }
+
+// diagramName: Name eines neuen Diagramms. Endet er schon auf eine Diagramm-Endung, bleibt er,
+// sonst kommt .drawio dazu.
+export function diagramName(name) {
+  const n = (name || '').trim()
+  if (!n) return ''
+  return isDiagramKind(officeKindOf(n)) ? n : n + officeExt.diagram
+}
 
 // Symbol je Art (Leiste des Editors, Betrachter, Kontextmenü).
 export const officeIcon = { sheet: 'table', doc: 'file-text', slide: 'presentation', odp: 'presentation', ppt97: 'presentation', ods: 'table', xls97: 'table', csv: 'table', odt: 'file-text', doc97: 'file-text', rtf: 'file-text', drawio: 'diagram', 'drawio-svg': 'diagram', 'drawio-png': 'diagram' }

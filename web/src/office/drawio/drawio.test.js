@@ -69,6 +69,6 @@ describe('drawio', () => {
     expect(opensInOffice('drawio')).toBe(true)
     expect(opensInOffice('drawio-svg')).toBe(false)
     expect(opensInOffice('sheet')).toBe(true)
-    expect(officeExt.diagram).toBe('.drawio.svg')
+    expect(officeExt.diagram).toBe('.drawio')
   })
 })

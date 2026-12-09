@@ -72,7 +72,7 @@
   import { nav, ensureNav } from '../../lib/navstate.svelte.js'
   import { deployPath } from '../../lib/deploy.js'
   import { pdfTools, isPdf } from '../../lib/pdf.js'
-  import { officeTools, officeKindOf, officeExt, officeIcon, withExt, newOffice, openOffice, opensInOffice } from '../../lib/office.js'
+  import { officeTools, officeKindOf, officeExt, officeIcon, withExt, diagramName, newOffice, openOffice, opensInOffice } from '../../lib/office.js'
   import { archiveSupported, archiveBaseName, extractArchive, createArchive } from '../../lib/archive.js'
   import { findConflicts, resolveConflicts, uploadItem, uploadParams, moveErrors } from '../../lib/conflicts.js'
   import { askConflict } from '../../lib/conflicts.svelte.js'
@@ -1404,8 +1404,8 @@
         openOffice(p.area, res.path)
         return
       } else if (d.kind === 'newdiagram') {
-        // Leeres Diagramm (als .drawio.svg) anlegen und gleich im Diagramm-Editor öffnen.
-        const res = await newOffice(p.area, p.dir, withExt(nameValue, officeExt.diagram))
+        // Leeres Diagramm (als .drawio) anlegen und gleich im Diagramm-Editor öffnen.
+        const res = await newOffice(p.area, p.dir, diagramName(nameValue))
         openOffice(p.area, res.path)
         return
       } else if (d.kind === 'newdoc') {
@@ -1647,7 +1647,7 @@
     ...(officeOk.doc ? [{ icon: 'file-text', label: t('office.newDoc'), action: () => askName('newdoc') }] : []),
     ...(officeOk.sheet ? [{ icon: 'table', label: t('office.newSheet'), action: () => askName('newsheet') }] : []),
     ...(officeOk.slide ? [{ icon: 'presentation', label: t('office.newSlide'), action: () => askName('newslide') }] : []),
-    ...(officeOk['drawio-svg'] ? [{ icon: 'diagram', label: t('office.newDiagram'), action: () => askName('newdiagram') }] : []),
+    ...(officeOk.drawio ? [{ icon: 'diagram', label: t('office.newDiagram'), action: () => askName('newdiagram') }] : []),
     // Den offenen Ordner (auch die Wurzel eines Bereichs) als Wiki markieren oder öffnen.
     ...(inFolder && loc.area && !dualShown
       ? (() => {

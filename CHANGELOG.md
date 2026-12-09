@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New > New diagram now creates a .drawio file that opens straight in the diagram editor with a double click. Type .drawio.svg or .drawio.png into the name to get a picture with the diagram inside instead.
+
 ## 0.9.4
 
 - Diagrams: draw a flowchart, org chart, network plan or UML diagram right in the browser with the diagram editor draw.io. New > New diagram creates one and opens it. Diagrams are saved as .drawio.svg, a picture the files show with a thumbnail and wiki pages can embed, which still holds the whole diagram; .drawio.png and .drawio files open as well. Saving keeps versions and asks before overwriting someone else's changes, like office files. The editor runs sealed off and loads nothing from the internet, and it also works on phones and tablets.

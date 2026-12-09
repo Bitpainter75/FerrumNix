@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { officeSaveAs, officeKindOf, officePath, parseOfficeQuery, withExt, copyName, editState, saveOffice, loadOfficeFile, officeIcon, officeExt } from './office.js'
+import { officeSaveAs, officeKindOf, officePath, parseOfficeQuery, withExt, copyName, editState, saveOffice, loadOfficeFile, officeIcon, officeExt, diagramName } from './office.js'
 import de from './locales/de.js'
 import en from './locales/en.js'
 import { menuKeys } from './filemenu.js'
@@ -52,6 +52,11 @@ describe('office', () => {
     expect(withExt('Budget', '.xlsx')).toBe('Budget.xlsx')
     expect(withExt(' Budget.XLSX ', '.xlsx')).toBe('Budget.XLSX')
     expect(withExt('', '.xlsx')).toBe('')
+    expect(diagramName('Ablauf')).toBe('Ablauf.drawio')
+    expect(diagramName(' Ablauf.drawio ')).toBe('Ablauf.drawio')
+    expect(diagramName('Ablauf.drawio.svg')).toBe('Ablauf.drawio.svg')
+    expect(diagramName('Ablauf.svg')).toBe('Ablauf.svg.drawio')
+    expect(diagramName('')).toBe('')
     expect(copyName('Bericht.xlsx', 'Kopie')).toBe('Bericht (Kopie).xlsx')
     expect(copyName('Bericht', 'Copy')).toBe('Bericht (Copy)')
   })
