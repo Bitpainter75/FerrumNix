@@ -13,5 +13,7 @@ const icons = {
 }
 
 export function iconFor(name) {
+  // Reine Diagramme (.drawio) haben kein Vorschaubild; sie zeigen das Symbol des Diagramm-Editors.
+  if (String(name ?? '').toLowerCase().endsWith('.drawio')) return 'diagram'
   return icons[fileKind(name)] ?? 'file'
 }
