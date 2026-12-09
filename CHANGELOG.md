@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.3
+
+- E-books on the iPhone: EPUB books now show their text in Safari and every other browser on iOS, and the progress bar moves as you read. Before, the pages stayed blank there while the table of contents worked.
+- The reader remembers its look for your account: colors, font, font size, line spacing, margins and page turning or scrolling now apply to every book on every device. Settings this browser already knew are taken over the first time.
+- More languages: the interface is now also available in Dutch, French, Spanish, Italian, Portuguese, Polish, Danish and Swedish. Only the language in use is loaded. Texts a language does not have yet appear in English. The Docker image now includes text recognition for all these languages; turn them on under Settings > Documents and text recognition. The handbook stays in German and English.
+
 ## 0.9.2
 
 - More thumbnails: tiles and the viewer now also show JPEG XL, JPEG 2000, Photoshop (PSD, the stored composite image), OpenRaster and Krita (ORA, KRA), OpenEXR, Radiance HDR and PFM (bright areas are toned down softly instead of cut off), TGA, QOI, DDS, PCX, SGI, Sun Raster, XBM, XPM, Netpbm (PPM, PGM, PBM, PNM, PAM) and WBMP, as well as the JPEG variants JFIF, JPE and JPS and animated PNG (APNG, first frame). The viewer shows the formats browsers cannot display through the large preview.
