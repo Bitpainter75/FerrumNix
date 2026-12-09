@@ -62,6 +62,8 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}"
 FROM docker.io/library/alpine:3.22
 RUN apk add --no-cache ca-certificates tzdata poppler-utils su-exec \
         ocrmypdf tesseract-ocr tesseract-ocr-data-deu tesseract-ocr-data-eng tesseract-ocr-data-nld \
+        tesseract-ocr-data-fra tesseract-ocr-data-spa tesseract-ocr-data-ita tesseract-ocr-data-por tesseract-ocr-data-pol \
+        tesseract-ocr-data-swe tesseract-ocr-data-dan \
         python3 weasyprint font-dejavu font-noto \
         borgbackup openssh-client-default qpdf py3-pikepdf py3-img2pdf ffmpeg rclone libjpeg-turbo-utils heif-thumbnailer \
     && mkdir /data

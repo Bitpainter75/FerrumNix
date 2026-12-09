@@ -64,7 +64,7 @@
       // Antwort aus dem Offline-Speicher, startet die Oberfläche im Modus "nur lesen".
       startOffline(me, offline.active).catch(() => {})
       // Sprache des Kontos; ohne eigene Wahl die Vorgabe der Installation, sonst die des Browsers.
-      setLanguage(me.language || instance.defaultLanguage)
+      await setLanguage(me.language || instance.defaultLanguage)
       // Erscheinungsbild des Kontos, ohne eigene Wahl die Vorgabe der Installation; der Browser
       // hatte schon den zuletzt bekannten Stand gesetzt.
       applyAppearance(appearanceOf(me, instance.defaultTheme, instance.defaultAccent))

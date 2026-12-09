@@ -8,7 +8,8 @@
     "build": "vite build",
     "test": "vitest run",
     "test:watch": "vitest",
-    "icons": "node scripts/phosphor.mjs"
+    "icons": "node scripts/phosphor.mjs",
+    "i18n:missing": "node scripts/i18n-missing.mjs"
   },
   "devDependencies": {
     "@phosphor-icons/core": "2.1.1",

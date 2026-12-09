@@ -1,7 +1,9 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeAll } from 'vitest'
 import { weatherKind, weatherIcon, weatherTextKey, temp, windDirection, upcomingDays, todayOf, placeLabel, notePlace, noteDirs, defaultNotePath } from './widgets.js'
 import { iconMap } from './iconmap.js'
-import { _messages } from './i18n.js'
+import { _messages, loadAllLanguages } from './i18n.js'
+
+beforeAll(() => loadAllLanguages())
 
 describe('weather codes', () => {
   it('maps WMO codes to kinds and icons', () => {

@@ -68,7 +68,7 @@
     await loadInstance().catch(() => {})
     try {
       me = await get('/me')
-      setLanguage(me.language || instance.defaultLanguage)
+      await setLanguage(me.language || instance.defaultLanguage)
       applyAppearance(appearanceOf(me, instance.defaultTheme, instance.defaultAccent))
       if (me.totpRequired) {
         phase = 'login'
