@@ -7,50 +7,140 @@ import (
 	"time"
 )
 
-// Datumserkennung für Dokumente: das erste plausible Datum im Text, als Vorschlag für das
-// Dokumentdatum. Erkannt werden 31.12.2026, 31.12.26, 2026-12-31, "31. Dezember 2026" (deutsche
-// und englische Monatsnamen, auch abgekürzt) und "December 31, 2026". Plausibel heißt: ein
-// gültiger Kalendertag in den Jahren 1990 bis zum nächsten Jahr.
+// Datumserkennung für Dokumente, als Vorschlag für das Dokumentdatum (Issue 6).
+//
+// Vorrang hat ein Datum, das direkt hinter einer Beschriftung steht: erst eigene Beschriftungen
+// aus den Einstellungen (cfg.docs.dateLabels), dann bekannte wie "Rechnungsdatum", "Invoice date",
+// "Factuurdatum", zuletzt allgemeine wie "Datum" oder "Date". Ohne solchen Treffer gilt wie
+// bisher das erste plausible Datum im Text.
+//
+// Erkannt werden 31.12.2026, 31.12.26, 2026-12-31, 31-12-2026, 31/12/2026 und 31/12/26, dazu
+// Monatsnamen in den Sprachen der Oberfläche ("31. Dezember 2026", "31 maart 2026",
+// "31 de diciembre de 2026", "December 31, 2026"). Mit Schrägstrich ist ein Datum wie 03/12/2026
+// mehrdeutig: steht im selben Text ein eindeutiges (13/12 oder 12/13), gilt dessen Reihenfolge,
+// sonst die der Sprache (`monthFirst` nur für englischsprachige Konten bzw. reine englische
+// Texterkennung), sonst Tag vor Monat. Plausibel heißt: ein gültiger Kalendertag in den Jahren
+// 1990 bis zum nächsten Jahr.
 
-var monthNames = map[string]int{
-	"januar": 1, "jan": 1, "january": 1, "jänner": 1,
-	"februar": 2, "feb": 2, "february": 2,
-	"märz": 3, "maerz": 3, "mär": 3, "mar": 3, "march": 3,
-	"april": 4, "apr": 4,
-	"mai": 5, "may": 5,
-	"juni": 6, "jun": 6, "june": 6,
-	"juli": 7, "jul": 7, "july": 7,
-	"august": 8, "aug": 8,
-	"september": 9, "sep": 9, "sept": 9,
-	"oktober": 10, "okt": 10, "october": 10, "oct": 10,
-	"november": 11, "nov": 11,
-	"dezember": 12, "dez": 12, "december": 12, "dec": 12,
+var monthNames = map[string]int{}
+
+func init() {
+	for mo, names := range [12][]string{
+		{"januar", "jan", "january", "jänner", "januari", "janvier", "janv", "enero", "ene", "gennaio", "gen", "janeiro", "styczeń", "stycznia", "sty"},
+		{"februar", "feb", "february", "februari", "février", "fevrier", "févr", "fevr", "febrero", "febbraio", "fevereiro", "fev", "luty", "lutego", "lut"},
+		{"märz", "maerz", "mär", "mar", "march", "maart", "mrt", "mars", "marzo", "março", "marco", "marzec", "marca", "marts"},
+		{"april", "apr", "avril", "avr", "abril", "abr", "aprile", "kwiecień", "kwietnia", "kwi"},
+		{"mai", "may", "mei", "mayo", "maggio", "mag", "maio", "maj", "maja"},
+		{"juni", "jun", "june", "juin", "junio", "giugno", "giu", "junho", "czerwiec", "czerwca", "cze"},
+		{"juli", "jul", "july", "juillet", "juil", "julio", "luglio", "lug", "julho", "lipiec", "lipca", "lip"},
+		{"august", "aug", "augustus", "août", "aout", "agosto", "ago", "sierpień", "sierpnia", "sie", "augusti"},
+		{"september", "sep", "sept", "septembre", "septiembre", "setiembre", "settembre", "set", "setembro", "wrzesień", "września", "wrz"},
+		{"oktober", "okt", "october", "oct", "octobre", "octubre", "ottobre", "ott", "outubro", "out", "październik", "października", "paź"},
+		{"november", "nov", "novembre", "noviembre", "novembro", "listopad", "listopada", "lis"},
+		{"dezember", "dez", "december", "dec", "décembre", "decembre", "déc", "diciembre", "dic", "dicembre", "dezembro", "grudzień", "grudnia", "gru"},
+	} {
+		for _, n := range names {
+			monthNames[n] = mo + 1
+		}
+	}
 }
 
-const monthPattern = `([A-Za-zÄÖÜäöü]{3,9})\.?`
+// Bekannte Beschriftungen. Leerzeichen passen auf beliebigen Leerraum, Groß- und Kleinschreibung
+// zählt nicht.
+var specificDateLabels = []string{
+	// Deutsch
+	"Rechnungsdatum", "Belegdatum", "Dokumentdatum", "Dokumentendatum", "Ausstellungsdatum", "Datum der Rechnung", "Briefdatum",
+	// Englisch
+	"Invoice date", "Date of invoice", "Document date", "Issue date", "Date of issue", "Billing date", "Statement date",
+	// Niederländisch
+	"Factuurdatum", "Datum factuur", "Documentdatum",
+	// Französisch
+	"Date de facture", "Date de facturation", "Date d'émission", "Date d'emission", "Date du document",
+	// Spanisch
+	"Fecha de factura", "Fecha de emisión", "Fecha de emision", "Fecha de expedición", "Fecha del documento",
+	// Italienisch
+	"Data fattura", "Data della fattura", "Data di emissione", "Data documento",
+	// Portugiesisch
+	"Data da fatura", "Data da factura", "Data de emissão", "Data de emissao", "Data do documento",
+	// Polnisch
+	"Data wystawienia", "Data faktury", "Data dokumentu",
+	// Dänisch und Schwedisch
+	"Fakturadato", "Udstedelsesdato", "Dokumentdato", "Fakturadatum", "Utfärdandedatum",
+}
 
-var datePatterns = []struct {
-	re    *regexp.Regexp
-	parse func(m []string) (y, mo, d int, ok bool)
-}{
+var genericDateLabels = []string{"Datum", "Date", "Fecha", "Data", "Dato", "Dated"}
+
+// maxDateLabels: so viele eigene Beschriftungen zählen.
+const maxDateLabels = 50
+
+// dateOptions steuern die Erkennung: eigene Beschriftungen und die Reihenfolge mehrdeutiger
+// Daten mit Schrägstrich.
+type dateOptions struct {
+	Labels     []string
+	MonthFirst bool
+}
+
+// parseDateLabels zerlegt die Einstellung (Komma, Semikolon oder Zeilenumbruch) in Beschriftungen.
+func parseDateLabels(s string) []string {
+	var out []string
+	for _, f := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == '\n' }) {
+		f = strings.TrimSpace(strings.TrimRight(strings.TrimSpace(f), ":"))
+		if f != "" && len(f) <= 60 && len(out) < maxDateLabels {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+type dateMatch struct {
+	y, mo, d int
+	ok       bool
+}
+
+const monthPattern = `(\p{L}{3,12})\.?`
+
+// dateRe: die Muster ohne Anker; dateAt nutzt sie mit "^" hinter einer Beschriftung.
+type datePattern struct {
+	re, at *regexp.Regexp
+	slash  bool
+	parse  func(m []string, monthFirst bool) dateMatch
+}
+
+func newDatePattern(expr string, slash bool, parse func(m []string, monthFirst bool) dateMatch) datePattern {
+	return datePattern{re: regexp.MustCompile(expr), at: regexp.MustCompile(`^` + expr), slash: slash, parse: parse}
+}
+
+var datePatterns = []datePattern{
 	// 2026-12-31
-	{regexp.MustCompile(`\b(\d{4})-(\d{1,2})-(\d{1,2})\b`), func(m []string) (int, int, int, bool) {
-		return atoi(m[1]), atoi(m[2]), atoi(m[3]), true
-	}},
+	newDatePattern(`\b(\d{4})-(\d{1,2})-(\d{1,2})\b`, false, func(m []string, _ bool) dateMatch {
+		return dateMatch{atoi(m[1]), atoi(m[2]), atoi(m[3]), true}
+	}),
 	// 31.12.2026 und 31.12.26
-	{regexp.MustCompile(`\b(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})\b`), func(m []string) (int, int, int, bool) {
-		return fullYear(m[3]), atoi(m[2]), atoi(m[1]), true
-	}},
-	// 31. Dezember 2026, 31 Dec 2026
-	{regexp.MustCompile(`\b(\d{1,2})\.?\s+` + monthPattern + `\s+(\d{4})\b`), func(m []string) (int, int, int, bool) {
+	newDatePattern(`\b(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})\b`, false, func(m []string, _ bool) dateMatch {
+		return dateMatch{fullYear(m[3]), atoi(m[2]), atoi(m[1]), true}
+	}),
+	// 31-12-2026
+	newDatePattern(`\b(\d{1,2})-(\d{1,2})-(\d{4})\b`, false, func(m []string, _ bool) dateMatch {
+		return dateMatch{atoi(m[3]), atoi(m[2]), atoi(m[1]), true}
+	}),
+	// 31/12/2026 und 31/12/26, mehrdeutig bei beiden Teilen bis 12
+	newDatePattern(`\b(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})\b`, true, func(m []string, monthFirst bool) dateMatch {
+		a, b := atoi(m[1]), atoi(m[2])
+		if a > 12 || (b <= 12 && !monthFirst) {
+			return dateMatch{fullYear(m[3]), b, a, true}
+		}
+		return dateMatch{fullYear(m[3]), a, b, true}
+	}),
+	// 31. Dezember 2026, 31 Dec 2026, 31 de diciembre de 2026
+	newDatePattern(`\b(\d{1,2})\.?\s+(?:de\s+)?`+monthPattern+`,?\s+(?:de\s+)?(\d{4})\b`, false, func(m []string, _ bool) dateMatch {
 		mo, ok := monthNames[strings.ToLower(m[2])]
-		return atoi(m[3]), mo, atoi(m[1]), ok
-	}},
+		return dateMatch{atoi(m[3]), mo, atoi(m[1]), ok}
+	}),
 	// December 31, 2026 und Dec 31 2026
-	{regexp.MustCompile(`\b` + monthPattern + `\s+(\d{1,2}),?\s+(\d{4})\b`), func(m []string) (int, int, int, bool) {
+	newDatePattern(`\b`+monthPattern+`\s+(\d{1,2}),?\s+(\d{4})\b`, false, func(m []string, _ bool) dateMatch {
 		mo, ok := monthNames[strings.ToLower(m[1])]
-		return atoi(m[3]), mo, atoi(m[2]), ok
-	}},
+		return dateMatch{atoi(m[3]), mo, atoi(m[2]), ok}
+	}),
 }
 
 func atoi(s string) int {
@@ -71,12 +161,105 @@ func fullYear(s string) int {
 	return y
 }
 
-// detectDate gibt das erste plausible Datum im Text als "YYYY-MM-DD" zurück, sonst "". Unter
-// mehreren Treffern zählt der, der im Text am weitesten vorn steht.
-func detectDate(text string, now time.Time) string {
+var slashDate = regexp.MustCompile(`\b(\d{1,2})/(\d{1,2})/(?:\d{4}|\d{2})\b`)
+
+// slashOrder sagt, ob eindeutige Daten mit Schrägstrich im Text Monat vor Tag schreiben. ok ist
+// false, wenn es keine eindeutigen gibt oder sie sich widersprechen.
+func slashOrder(text string) (monthFirst, ok bool) {
+	dayFirst, mFirst := 0, 0
+	for _, m := range slashDate.FindAllStringSubmatch(text, 200) {
+		a, b := atoi(m[1]), atoi(m[2])
+		switch {
+		case a > 12 && a <= 31 && b <= 12:
+			dayFirst++
+		case b > 12 && b <= 31 && a <= 12:
+			mFirst++
+		}
+	}
+	switch {
+	case dayFirst > 0 && mFirst == 0:
+		return false, true
+	case mFirst > 0 && dayFirst == 0:
+		return true, true
+	}
+	return false, false
+}
+
+// labelPattern baut aus Beschriftungen ein Muster: Beschriftung als eigenes Wort, danach bis zu
+// 40 Zeichen Leerraum und Trenner (auch ein Zeilenumbruch, wenn der Wert darunter steht).
+func labelPattern(labels []string) *regexp.Regexp { return buildLabelPattern(labels, false) }
+
+// buildLabelPattern mit lineStart: die Beschriftung muss am Anfang einer Zeile stehen. So greift
+// eine allgemeine wie "Date" nicht bei "Delivery date" oder "Due date".
+func buildLabelPattern(labels []string, lineStart bool) *regexp.Regexp {
+	if len(labels) == 0 {
+		return nil
+	}
+	parts := make([]string, 0, len(labels))
+	for _, l := range labels {
+		words := strings.Fields(l)
+		for i, w := range words {
+			words[i] = regexp.QuoteMeta(w)
+		}
+		if len(words) > 0 {
+			parts = append(parts, strings.Join(words, `\s+`))
+		}
+	}
+	if len(parts) == 0 {
+		return nil
+	}
+	prefix := `(?i)(?:^|[^\p{L}\p{N}])`
+	if lineStart {
+		prefix = `(?im)^[ \t]*`
+	}
+	return regexp.MustCompile(prefix + `(?:` + strings.Join(parts, "|") + `)[\s:.#\-]{0,40}`)
+}
+
+var (
+	specificLabelRe = labelPattern(specificDateLabels)
+	genericLabelRe  = buildLabelPattern(genericDateLabels, true)
+)
+
+// detectDate gibt das Dokumentdatum als "YYYY-MM-DD" zurück, sonst "" (Regeln siehe oben).
+func detectDate(text string, now time.Time, opt dateOptions) string {
 	if len(text) > 200_000 {
 		text = text[:200_000]
 	}
+	monthFirst := opt.MonthFirst
+	if mf, ok := slashOrder(text); ok {
+		monthFirst = mf
+	}
+	for _, re := range []*regexp.Regexp{labelPattern(opt.Labels), specificLabelRe, genericLabelRe} {
+		if re == nil {
+			continue
+		}
+		for _, loc := range re.FindAllStringIndex(text, -1) {
+			if d := dateAt(text[loc[1]:], now, monthFirst); d != "" {
+				return d
+			}
+		}
+	}
+	return firstDate(text, now, monthFirst)
+}
+
+// dateAt erkennt ein Datum genau am Anfang von s.
+func dateAt(s string, now time.Time, monthFirst bool) string {
+	if len(s) > 80 {
+		s = s[:80]
+	}
+	for _, p := range datePatterns {
+		if m := p.at.FindStringSubmatch(s); m != nil {
+			if r := p.parse(m, monthFirst); r.ok && plausibleDate(r.y, r.mo, r.d, now) {
+				return formatDate(r)
+			}
+		}
+	}
+	return ""
+}
+
+// firstDate ist das erste plausible Datum im Text: unter mehreren Treffern zählt der, der am
+// weitesten vorn steht.
+func firstDate(text string, now time.Time, monthFirst bool) string {
 	best, bestPos := "", -1
 	for _, p := range datePatterns {
 		for _, loc := range p.re.FindAllStringSubmatchIndex(text, -1) {
@@ -89,15 +272,19 @@ func detectDate(text string, now time.Time) string {
 					m[i] = text[loc[2*i]:loc[2*i+1]]
 				}
 			}
-			y, mo, d, ok := p.parse(m)
-			if !ok || !plausibleDate(y, mo, d, now) {
+			r := p.parse(m, monthFirst)
+			if !r.ok || !plausibleDate(r.y, r.mo, r.d, now) {
 				continue
 			}
-			best, bestPos = time.Date(y, time.Month(mo), d, 0, 0, 0, 0, time.UTC).Format("2006-01-02"), loc[0]
+			best, bestPos = formatDate(r), loc[0]
 			break
 		}
 	}
 	return best
+}
+
+func formatDate(r dateMatch) string {
+	return time.Date(r.y, time.Month(r.mo), r.d, 0, 0, 0, 0, time.UTC).Format("2006-01-02")
 }
 
 func plausibleDate(y, mo, d int, now time.Time) bool {

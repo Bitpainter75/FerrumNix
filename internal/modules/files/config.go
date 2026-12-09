@@ -44,6 +44,25 @@ func (m *Module) ocrLanguages(ctx context.Context) string {
 	return usableOCRLanguages(m.cfg().Value(ctx, settings.OCRLanguages), settings.InstalledOCRLanguages())
 }
 
+// dateOptions für die Erkennung des Dokumentdatums eines Kontos: eigene Beschriftungen aus den
+// Einstellungen; Monat vor Tag bei mehrdeutigen Daten mit Schrägstrich nur, wenn das Konto
+// Englisch als Sprache gewählt hat oder (ohne eigene Wahl) die Texterkennung nur Englisch liest.
+func (m *Module) dateOptions(ctx context.Context, uid int64) dateOptions {
+	opt := dateOptions{Labels: parseDateLabels(m.cfg().Value(ctx, settings.DocDateLabels))}
+	var lang string
+	if uid > 0 {
+		_ = m.db.QueryRowContext(ctx, "SELECT language FROM users WHERE id = ?", uid).Scan(&lang)
+	}
+	lang = strings.ToLower(lang)
+	switch {
+	case lang == "en" || strings.HasPrefix(lang, "en-"):
+		opt.MonthFirst = lang != "en-gb"
+	case lang == "":
+		opt.MonthFirst = m.ocrLanguages(ctx) == "eng"
+	}
+	return opt
+}
+
 // usableOCRLanguages lässt von den eingestellten Sprachen nur die übrig, die Tesseract kennt.
 // ocrmypdf bricht sonst ganz ab, wenn auch nur eine fehlt (etwa eng ohne tesseract-data-eng).
 // Kennt man die installierten nicht oder bliebe nichts übrig, gilt die Einstellung unverändert;

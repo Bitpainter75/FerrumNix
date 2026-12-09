@@ -34,9 +34,53 @@ func TestDetectDate(t *testing.T) {
 		{"", ""},
 	}
 	for _, tc := range cases {
-		if got := detectDate(tc.text, now); got != tc.want {
+		if got := detectDate(tc.text, now, dateOptions{}); got != tc.want {
 			t.Errorf("detectDate(%q) = %q, want %q", tc.text, got, tc.want)
 		}
+	}
+}
+
+func TestDetectDateLabelsAndFormats(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	cases := []struct {
+		text string
+		opt  dateOptions
+		want string
+	}{
+		// Beschriftung schlägt das erste Datum im Text.
+		{"Bestelldatum: 01.03.2026\nLieferdatum: 05.03.2026\nRechnungsdatum: 12.03.2026", dateOptions{}, "2026-03-12"},
+		{"Orderdatum 01-02-2026\nFactuurdatum: 12-03-2026\nVervaldatum 26-03-2026", dateOptions{}, "2026-03-12"},
+		{"Order date: 02/01/2026\nInvoice date:\n  15/03/2026", dateOptions{}, "2026-03-15"},
+		{"Data sprzedaży 01.03.2026\nData wystawienia: 12 marca 2026", dateOptions{}, "2026-03-12"},
+		{"Fecha de vencimiento 30/03/2026\nFecha de factura: 12 de marzo de 2026", dateOptions{}, "2026-03-12"},
+		// Eigene Beschriftung vor den eingebauten.
+		{"Rechnungsdatum 12.03.2026\nBuchungstag 14.03.2026", dateOptions{Labels: []string{"Buchungstag"}}, "2026-03-14"},
+		// Allgemeine Beschriftung nur am Zeilenanfang, nicht in "Delivery date".
+		{"Shipped 01.02.2026, Delivery date: 03.02.2026\nDate: 10.02.2026", dateOptions{}, "2026-02-10"},
+		{"Lieferdatum 03.02.2026 sonst nichts", dateOptions{}, "2026-02-03"},
+		// Ohne Beschriftung wie bisher das erste.
+		{"Hamburg, 12-03-2026 und 20-03-2026", dateOptions{}, "2026-03-12"},
+		// Monatsnamen weiterer Sprachen.
+		{"Amsterdam, 12 maart 2026", dateOptions{}, "2026-03-12"},
+		{"Paris, le 3 février 2026", dateOptions{}, "2026-02-03"},
+		{"Roma, 3 febbraio 2026", dateOptions{}, "2026-02-03"},
+		{"Lisboa, 3 de março de 2026", dateOptions{}, "2026-03-03"},
+		{"Stockholm 3 augusti 2026", dateOptions{}, "2026-08-03"},
+		{"København, 3. marts 2026", dateOptions{}, "2026-03-03"},
+		// Schrägstrich: mehrdeutig nach Sprache, eindeutige im Text entscheiden.
+		{"Date 03/04/2026", dateOptions{}, "2026-04-03"},
+		{"Date 03/04/2026", dateOptions{MonthFirst: true}, "2026-03-04"},
+		{"Date 03/04/2026, due 04/20/2026", dateOptions{}, "2026-03-04"},
+		{"Date 03/04/2026, due 20/04/2026", dateOptions{MonthFirst: true}, "2026-04-03"},
+		{"Date 13/04/2026", dateOptions{MonthFirst: true}, "2026-04-13"},
+	}
+	for _, tc := range cases {
+		if got := detectDate(tc.text, now, tc.opt); got != tc.want {
+			t.Errorf("detectDate(%q, %+v) = %q, want %q", tc.text, tc.opt, got, tc.want)
+		}
+	}
+	if got := parseDateLabels(" Buchungstag: , Valuta;\nDatum der Leistung "); len(got) != 3 || got[0] != "Buchungstag" || got[2] != "Datum der Leistung" {
+		t.Errorf("parseDateLabels = %q", got)
 	}
 }
 

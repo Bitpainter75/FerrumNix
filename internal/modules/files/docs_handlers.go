@@ -1544,7 +1544,7 @@ func (m *Module) handleRuleTest(w http.ResponseWriter, r *http.Request) {
 		added = timeUnix(d.AddedAt)
 		sender = d.Sender
 	}
-	sug := suggest([]Rule{rl}, text, lastSegment(t.path), sender, detectDate(text, m.now()), added, t.area.ID,
+	sug := suggest([]Rule{rl}, text, lastSegment(t.path), sender, detectDate(text, m.now(), m.dateOptions(r.Context(), v.User.ID)), added, t.area.ID,
 		func(id int64) string { return m.correspondentName(r.Context(), id) })
 	visible, err := m.visibleTagSet(r.Context(), v.User.ID)
 	if err != nil {

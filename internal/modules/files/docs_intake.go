@@ -288,7 +288,7 @@ func (m *Module) processDoc(ctx context.Context, d docRow) error {
 	}
 
 	text, _ := m.docText(ctx, a, p)
-	date := detectDate(text, m.now())
+	date := detectDate(text, m.now(), m.dateOptions(ctx, ownerID))
 	rules, err := m.rulesFor(ctx, ownerID)
 	if err != nil {
 		return err

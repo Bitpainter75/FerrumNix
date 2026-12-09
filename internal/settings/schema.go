@@ -76,6 +76,7 @@ const (
 	OCRLanguages      = Prefix + "docs.ocrLanguages"
 	IntakeMinutes     = Prefix + "docs.intakeMinutes"
 	DefaultFileTarget = Prefix + "docs.defaultTarget"
+	DocDateLabels     = Prefix + "docs.dateLabels"
 	MailFetchMinutes  = Prefix + "mail.fetchMinutes"
 	MailMaxSendMB     = Prefix + "mail.maxSendMB"
 	MailIdle          = Prefix + "mail.idle"
@@ -102,6 +103,19 @@ const (
 var OCRLanguageChoices = []string{"deu", "eng", "fra", "ita", "spa", "nld", "por", "pol", "swe", "dan"}
 
 var errInvalid = errors.New("invalid value")
+
+// validateDateLabels: höchstens 1000 Zeichen, keine Steuerzeichen außer Zeilenumbruch.
+func validateDateLabels(v string) error {
+	if len(v) > 1000 {
+		return errInvalid
+	}
+	for _, r := range v {
+		if r < 0x20 && r != '\n' {
+			return errInvalid
+		}
+	}
+	return nil
+}
 
 func validatePublicURL(v string) error {
 	if v == "" {
@@ -164,6 +178,8 @@ var Schema = []Def{
 	{Key: OCRLanguages, Section: SectionDocuments, Type: TypeMulti, Default: "deu+eng", Options: OCRLanguageChoices},
 	{Key: IntakeMinutes, Section: SectionDocuments, Type: TypeInt, Default: "2", Min: 1, Max: 1440},
 	{Key: DefaultFileTarget, Section: SectionDocuments, Type: TypeString, Default: "", validate: validateTemplate},
+	// Eigene Beschriftungen vor dem Dokumentdatum (Komma), Vorrang vor den eingebauten.
+	{Key: DocDateLabels, Section: SectionDocuments, Type: TypeString, Default: "", validate: validateDateLabels},
 	{Key: MailFetchMinutes, Section: SectionDocuments, Type: TypeInt, Default: "10", Min: 1, Max: 1440},
 	// Mail-Client: Anhänge einer gesendeten Mail zusammen höchstens so viele MB.
 	{Key: MailMaxSendMB, Section: SectionDocuments, Type: TypeInt, Default: "25", Min: 1, Max: 200},
