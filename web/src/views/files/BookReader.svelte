@@ -7,6 +7,8 @@
   // vor dem Anzeigen zusätzlich gereinigt (lib/bookreader.js).
   import { onMount, onDestroy } from 'svelte'
   import Icon from '../Icon.svelte'
+  import ContextMenu from './ContextMenu.svelte'
+  import { longpress } from './press.js'
   import { t, errorText } from '../../lib/i18n.js'
   import { fileUrl } from '../../lib/files.js'
   import { loadReader, secureBook } from '../../lib/bookreader.js'
@@ -290,6 +292,8 @@
 
   function onKey(e) {
     if (e.target?.closest?.('input, textarea, select')) return
+    // Esc schließt dann nur das Kontextmenü (es hört selbst auf die Taste).
+    if (ctx) return
     if (e.key === 'Escape') {
       if (selection) selection = null
       else if (panel) panel = null
@@ -374,6 +378,25 @@
     } catch (err) {
       error = errorText(err)
     }
+  }
+
+  let ctx = $state(null) // Kontextmenü {x, y, title, items}
+
+  // Kontextmenü einer Markierung bzw. eines Lesezeichens mit den Knöpfen der Zeile: hingehen,
+  // Farbe (nur Markierungen), Notiz, löschen.
+  function markMenu(e, a) {
+    e?.preventDefault?.()
+    const items = [{ icon: 'bookmark', label: t('wiki.goto'), action: () => view?.goTo(a.location) }]
+    if (a.kind === 'highlight') {
+      items.push({ divider: true })
+      for (const c of highlightColors) {
+        const on = a.color === c.id || (!a.color && c.id === 'yellow')
+        items.push({ icon: on ? 'check' : 'palette', label: t('books.color.' + c.id), action: () => changeAnnotation(a, { color: c.id }) })
+      }
+    }
+    items.push({ divider: true }, { icon: 'note', label: t('books.note'), action: () => (editing = editing === a.id ? null : a.id) })
+    items.push({ divider: true }, { icon: 'trash', label: t('books.delete'), danger: true, action: () => removeAnnotation(a) })
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : a.excerpt || t('books.bookmark'), items }
   }
 
   // --- Suche ---
@@ -468,7 +491,7 @@
             {#if annotations.length === 0}<p class="dim">{t('books.noMarks')}</p>{/if}
             <ul class="marks">
               {#each annotations as a (a.id)}
-                <li>
+                <li oncontextmenu={(e) => markMenu(e, a)} use:longpress={() => markMenu(null, a)}>
                   <button class="mark-jump" onclick={() => view?.goTo(a.location)}>
                     {#if a.kind === 'bookmark'}<Icon name="bookmark" size={16} />{:else}<span class="swatch" style:background={colorValue(a.color)}></span>{/if}
                     <span class="excerpt">{a.excerpt || t('books.bookmark')}</span>
@@ -588,6 +611,10 @@
     <span class="pct">{percent(fraction)} %</span>
   </footer>
 </div>
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
+{/if}
 
 <style>
   /* Vollbild über Player und unterer Leiste wie der Betrachter (siehe Viewer.svelte). */

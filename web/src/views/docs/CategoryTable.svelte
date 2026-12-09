@@ -31,6 +31,9 @@
   import { navigate } from '../../lib/router.svelte.js'
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
   import { t, errorText } from '../../lib/i18n.js'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
+  import { nativeTarget } from './ctxtarget.js'
 
   // page: correspondents, tags, types, storagepaths. query: Suchwort aus dem Suchfeld der App.
   // sort: name oder count, desc: absteigend. grant: Nummer eines Eintrags, dessen Zugriff
@@ -179,6 +182,23 @@
     return a ? (a.own ? t('files.myFiles') : a.name) : String(id)
   }
 
+  // Kontextmenü einer Zeile (Rechtsklick, auf dem Handy langes Drücken) mit denselben Knöpfen
+  // und Bedingungen wie die Spalte rechts.
+  let ctx = $state(null)
+  function rowMenu(e, x) {
+    if (e) e.preventDefault()
+    const items = []
+    if (filterOf[page]) items.push({ icon: 'file-text', label: t('docmanage.showDocs'), action: () => showDocs(x) })
+    if (page === 'storagepaths' && canEdit(x)) items.push({ icon: 'edit', label: t('storage.edit'), action: () => (editingSP = x) })
+    if (isAdmin && gkind && canGrant(x)) items.push({ icon: 'lock', label: t('docgrants.button'), action: () => openGrants(x) })
+    if (canEdit(x)) {
+      if (items.length) items.push({ divider: true })
+      items.push({ icon: 'trash', label: t('files.delete'), danger: true, action: () => remove(x) })
+    }
+    if (!items.length) return
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : x.name, items }
+  }
+
   let showDefault = $derived(page !== 'storagepaths' && docData.storagePaths.length > 0)
 </script>
 
@@ -203,7 +223,7 @@
     </thead>
     <tbody>
       {#each rows as x (x.id)}
-        <tr>
+        <tr oncontextmenu={(e) => !nativeTarget(e) && rowMenu(e, x)} use:longpress={(ev) => !nativeTarget(ev) && rowMenu(null, x)}>
           <td class="name">
             <div class="namecell">
               {#if page === 'tags'}
@@ -270,6 +290,10 @@
 
 {#if grants}
   <GrantsDialog kind={gkind} id={grants.id} label={grants.label} onclose={() => (grants = null)} onsaved={() => (page === 'storagepaths' ? reloadStoragePaths() : reloadLists())} />
+{/if}
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
 {/if}
 
 {#if editingSP !== undefined}

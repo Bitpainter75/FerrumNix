@@ -10,6 +10,8 @@
   import { docData } from '../../lib/docstore.svelte.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
   import { t, errorText } from '../../lib/i18n.js'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
 
   let { me, areas = [], query = '', sort = 'name', desc = false } = $props()
 
@@ -79,6 +81,20 @@
       error = errorText(err)
     }
   }
+  // Kontextmenü einer Regel (Rechtsklick, auf dem Handy langes Drücken) mit dem Schalter und den
+  // Knöpfen der Zeile; nur für Regeln, die das Konto ändern darf.
+  let ctx = $state(null)
+  function ruleMenu(e, rule) {
+    if (!canEdit(rule)) return
+    if (e) e.preventDefault()
+    const items = [
+      { icon: rule.enabled ? 'check-square' : 'check', label: t('docs.enabled'), action: () => toggle(rule) },
+      { icon: 'edit', label: t('docs.editRule'), action: () => (editing = rule) },
+      { divider: true },
+      { icon: 'trash', label: t('files.delete'), danger: true, action: () => remove(rule) },
+    ]
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : rule.name, items }
+  }
 </script>
 
 <p class="dim intro">{t('docs.rulesHint')}</p>
@@ -102,7 +118,7 @@
     </thead>
     <tbody>
       {#each rows as r (r.id)}
-        <tr class:off={!r.enabled}>
+        <tr class:off={!r.enabled} oncontextmenu={(e) => ruleMenu(e, r)} use:longpress={() => ruleMenu(null, r)}>
           <td class="on"><input type="checkbox" checked={r.enabled} disabled={!canEdit(r)} onchange={() => toggle(r)} aria-label={t('docs.enabled')} /></td>
           <td class="name">
             <strong>{r.name}</strong>
@@ -124,6 +140,10 @@
       {/each}
     </tbody>
   </table>
+{/if}
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
 {/if}
 
 {#if editing !== undefined}

@@ -12,6 +12,8 @@
   import { placeholders, placeholderToken, insertAt, storagePathUses } from '../../lib/storagepaths.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
   import { t, errorText } from '../../lib/i18n.js'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
 
   // initial: gesetzt (ein Speicherpfad oder null für neu), öffnet der Dialog gleich das Formular
   // und schließt nach Speichern oder Abbrechen (Seite "Speicherpfade" unter Verwalten).
@@ -111,6 +113,20 @@
       error = errorText(err)
     }
   }
+
+  // Kontextmenü eines Speicherpfads (Rechtsklick, auf dem Handy langes Drücken) mit den Knöpfen
+  // der Zeile; nur für Einträge, die das Konto ändern darf.
+  let ctx = $state(null)
+  function pathMenu(e, sp) {
+    if (!canEdit(sp)) return
+    if (e) e.preventDefault()
+    const items = [
+      { icon: 'edit', label: t('storage.edit'), action: () => startEdit(sp) },
+      { divider: true },
+      { icon: 'trash', label: t('storage.delete'), danger: true, action: () => remove(sp) },
+    ]
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : sp.name, items }
+  }
 </script>
 
 <Dialog title={direct ? (initial?.id ? t('storage.edit') : t('storage.add')) : t('storage.title')} {onclose} wide>
@@ -151,7 +167,7 @@
     </form>
   {:else}
     {#each docData.storagePaths as sp (sp.id)}
-      <div class="row">
+      <div class="row" role="group" oncontextmenu={(e) => pathMenu(e, sp)} use:longpress={() => pathMenu(null, sp)}>
         <Icon name="folder" size={16} />
         <div class="info">
           <strong>{sp.name}</strong>{#if sp.private}<span class="dim small"> ({t('docs.private')})</span>{/if}
@@ -167,6 +183,10 @@
     {/each}
     <p class="dim small">{t('storage.intro')}</p>
     <div class="actions"><button class="accent" onclick={startNew}><Icon name="plus" size={16} /> {t('storage.add')}</button></div>
+  {/if}
+  <!-- Im Dialog, damit das Menü über ihm liegt (der Dialog hängt mit eigener Ebene am Ende der Seite). -->
+  {#if ctx}
+    <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
   {/if}
 </Dialog>
 

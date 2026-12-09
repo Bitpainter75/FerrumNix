@@ -18,6 +18,7 @@
   import Resizer from '../Resizer.svelte'
   import Viewer from '../files/Viewer.svelte'
   import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import MailFolder from '../mail/MailFolder.svelte'
   import MessageView from '../mail/MessageView.svelte'
   import Composer from '../mail/Composer.svelte'
@@ -787,14 +788,18 @@
 
   let ctx = $state(null)
 
+  // Ohne Ereignis (langes Drücken auf dem Handy) erscheint das Menü als Blatt von unten, und eine
+  // nicht gewählte Mail ergänzt die Auswahl wie in der Ablage.
   function rowContext(e, it) {
-    e.preventDefault()
+    e?.preventDefault()
     if (!selected.has(it.uid)) {
-      selected = new Set([it.uid])
-      anchor = it.uid
+      if (e) {
+        selected = new Set([it.uid])
+        anchor = it.uid
+      } else selected = new Set([...selected, it.uid])
     }
     const many = selectedList.length > 1
-    ctx = { x: e.clientX, y: e.clientY, title: it.subject || t('mailclient.noSubject'), items: [
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: it.subject || t('mailclient.noSubject'), items: [
       ...(many ? [] : [
         { icon: 'reply', label: t('mailclient.reply'), action: () => compose('reply', it) },
         { icon: 'reply-all', label: t('mailclient.replyAll'), action: () => compose('replyAll', it) },
@@ -807,21 +812,23 @@
       ]),
       { icon: 'mail-open', label: it.seen ? t('mailclient.markUnread') : t('mailclient.markRead'), action: () => markSeen(!it.seen) },
       { icon: 'star', label: it.flagged ? t('mailclient.unflag') : t('mailclient.flag'), action: () => flag(!it.flagged) },
-      { icon: 'trash', label: t('mailclient.delete'), action: () => remove() },
+      { divider: true },
+      { icon: 'trash', label: t('mailclient.delete'), danger: true, action: () => remove() },
     ] }
   }
 
   function folderContext(e, accId, node) {
-    e.preventDefault()
+    e?.preventDefault()
     if (node.noSelect && !node.children.length) return
-    ctx = { x: e.clientX, y: e.clientY, title: node.special ? t('mailclient.folder.' + node.special) : node.name, items: [
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: node.special ? t('mailclient.folder.' + node.special) : node.name, items: [
       { icon: 'plus', label: t('mailclient.newSubfolder'), action: () => { account = accId; newFolder(node.path) } },
       ...(node.special === 'junk' || node.special === 'trash'
         ? [{ icon: 'broom', label: t('mailclient.emptyFolder'), danger: true, action: () => doEmptyFolder(accId, node) }]
         : []),
       ...(node.special === 'inbox' ? [] : [
         { icon: 'edit', label: t('mailclient.renameFolder'), action: () => doRename(accId, node) },
-        { icon: 'trash', label: t('mailclient.deleteFolder'), action: () => doDeleteFolder(accId, node) },
+        { divider: true },
+        { icon: 'trash', label: t('mailclient.deleteFolder'), danger: true, action: () => doDeleteFolder(accId, node) },
       ]),
     ] }
   }
@@ -1150,6 +1157,7 @@
               ondragstart={(e) => dragStart(e, it)}
               onclick={(e) => clickRow(e, it)}
               oncontextmenu={(e) => rowContext(e, it)}
+              use:longpress={() => rowContext(null, it)}
               onkeydown={(e) => e.key === 'Enter' && open(it)}
             >
               <input type="checkbox" checked={selected.has(it.uid)} onclick={(e) => e.stopPropagation()} onchange={() => toggle(it)} aria-label={t('mailclient.select')} />

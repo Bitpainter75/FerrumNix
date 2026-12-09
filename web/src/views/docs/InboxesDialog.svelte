@@ -9,6 +9,8 @@
   import { baseName } from '../../lib/files.js'
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
   import { t, errorText } from '../../lib/i18n.js'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
 
   // inline: als Inhalt der Seite "Eingänge" unter Verwalten; "Neu" kommt dann über add().
   let { areas, onclose, inline = false } = $props()
@@ -46,13 +48,23 @@
       error = errorText(err)
     }
   }
+
+  // Kontextmenü eines Eingangs (Rechtsklick, auf dem Handy langes Drücken) mit dem Knopf der
+  // Zeile; nur mit dem Recht, ihn zu verwalten.
+  let ctx = $state(null)
+  function inboxMenu(e, inbox) {
+    if (!inbox.canManage) return
+    if (e) e.preventDefault()
+    const items = [{ icon: 'close', label: t('files.remove'), action: () => remove(inbox) }]
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : inbox.name, items }
+  }
 </script>
 
 <Dialog title={t('docs.manageInboxes')} {onclose} {inline}>
   <p class="dim">{t('docs.inboxesHint')}</p>
   {#if error}<p class="error">{error}</p>{/if}
   {#each docData.inboxes as inbox (inbox.id)}
-    <div class="row">
+    <div class="row" role="group" oncontextmenu={(e) => inboxMenu(e, inbox)} use:longpress={() => inboxMenu(null, inbox)}>
       <Icon name={inbox.shared ? 'users' : 'folder'} size={18} />
       <div class="info">
         <span>{inbox.name}</span>
@@ -63,6 +75,10 @@
   {:else}
     <p class="dim">{t('docmanage.empty')}</p>
   {/each}
+  <!-- Im Dialog, damit das Menü über ihm liegt (der Dialog hängt mit eigener Ebene am Ende der Seite). -->
+  {#if ctx}
+    <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
+  {/if}
   {#snippet actions()}
     <button onclick={onclose}>{t('files.close')}</button>
     <button class="accent" onclick={() => (choosing = true)}><Icon name="plus" size={16} /> {t('docs.addInbox')}</button>

@@ -6,6 +6,7 @@
   import Icon from '../Icon.svelte'
   import { t } from '../../lib/i18n.js'
   import { mailDragType } from '../../lib/mailclient.js'
+  import { longpress } from '../files/press.js'
 
   let { node, depth = 0, current = '', onpick, ondropmails, oncontext } = $props()
 
@@ -44,6 +45,7 @@
     style:padding-left={12 + depth * 14 + 'px'}
     onclick={() => !node.noSelect && onpick?.(node.path)}
     oncontextmenu={(e) => oncontext?.(e, node)}
+    use:longpress={() => oncontext?.(null, node)}
     ondragover={dragover}
     ondragleave={() => (over = false)}
     ondrop={drop}

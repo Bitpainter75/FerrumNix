@@ -7,6 +7,8 @@
   import RepoDialog from './RepoDialog.svelte'
   import RunDialog from './RunDialog.svelte'
   import Menu from '../Menu.svelte'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import { listRepositories, getOverview, checkRepository, verifyRepository, deleteRepository, keyExportUrl, relativeTime, when, backupPath } from '../../lib/backup.js'
   import { formatBytes } from '../../lib/format.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
@@ -81,6 +83,27 @@
     return 'idle'
   }
 
+  // Kontextmenü eines Repositorys (Rechtsklick, auf dem Handy langes Drücken): dieselben
+  // Aktionen wie die Knöpfe der Zeile.
+  let ctx = $state(null)
+  function repoMenu(e, r) {
+    e?.preventDefault()
+    ctx = {
+      x: e ? e.clientX : null,
+      y: e ? e.clientY : null,
+      title: e ? '' : r.name,
+      items: [
+        { icon: 'clock', label: t('backup.nav.archives'), action: () => navigate(backupPath('archives', 'repo=' + r.id)) },
+        { icon: 'refresh', label: t('backup.repo.check'), disabled: checking === r.id, action: () => check(r) },
+        ...verifyItems(r),
+        { icon: 'key', label: t('backup.repo.keyExport'), href: keyExportUrl(r.id) },
+        { icon: 'edit', label: t('backup.edit'), action: () => (dialog = { repo: r }) },
+        { divider: true },
+        { icon: 'trash', label: t('backup.repo.remove'), danger: true, action: () => remove(r) },
+      ],
+    }
+  }
+
   let lang = $derived(currentLanguage())
   const planName = (id) => plans.find((p) => p.id === id)?.name || ''
 </script>
@@ -105,7 +128,7 @@
   <div class="bk-list">
     {#each repos as r (r.id)}
       {@const st = repoState(r)}
-      <div class="card bk-row">
+      <div class="card bk-row" role="group" oncontextmenu={(e) => repoMenu(e, r)} use:longpress={() => repoMenu(null, r)}>
         <span class="bk-dot {st}"></span>
         <div class="bk-row-text">
           <strong>{r.name}</strong>
@@ -134,6 +157,10 @@
   </div>
 {:else if !error}
   <p class="dim">{t('app.loading')}</p>
+{/if}
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
 {/if}
 
 {#if openRun}

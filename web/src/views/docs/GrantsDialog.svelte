@@ -10,6 +10,9 @@
   import { getGrants, saveGrants } from '../../lib/docs.js'
   import { grantKey, grantsBody, addGrant } from '../../lib/docgrants.js'
   import { t, errorText } from '../../lib/i18n.js'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
+  import { nativeTarget } from './ctxtarget.js'
 
   // kind: tag, correspondent, storage_path, doc_type; id: Nummer; label: Name der Kategorie.
   let { kind, id, label, onclose, onsaved = null } = $props()
@@ -64,6 +67,15 @@
       busy = false
     }
   }
+
+  // Kontextmenü eines Eintrags (Rechtsklick, auf dem Handy langes Drücken) mit dem Knopf der
+  // Zeile; in der Auswahl der Stufe bleibt das Menü des Browsers.
+  let ctx = $state(null)
+  function grantMenu(e, g) {
+    if (e) e.preventDefault()
+    const items = [{ icon: 'trash', label: t('docgrants.remove'), danger: true, action: () => remove(g) }]
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : g.name, items }
+  }
 </script>
 
 <Dialog title={t('docgrants.title', { name: label })} wide {onclose}>
@@ -73,7 +85,7 @@
     <p class="dim">{t('app.loading')}</p>
   {:else}
     {#each grants as g (grantKey(g))}
-      <div class="row">
+      <div class="row" role="group" oncontextmenu={(e) => !nativeTarget(e) && grantMenu(e, g)} use:longpress={(ev) => !nativeTarget(ev) && grantMenu(null, g)}>
         <Icon name={g.groupId ? 'users' : 'contacts'} size={16} />
         <span class="name">{g.name}{#if g.groupId}<span class="dim small"> ({t('docgrants.group')})</span>{/if}</span>
         <select value={g.level} onchange={(e) => (g.level = Number(e.currentTarget.value))} aria-label={t('docgrants.level')}>
@@ -110,6 +122,10 @@
     <button onclick={onclose}>{t('files.cancel')}</button>
     <button class="accent" disabled={busy || loading} onclick={save}>{t('docgrants.save')}</button>
   {/snippet}
+  <!-- Im Dialog, damit das Menü über ihm liegt (der Dialog hängt mit eigener Ebene am Ende der Seite). -->
+  {#if ctx}
+    <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
+  {/if}
 </Dialog>
 
 <style>

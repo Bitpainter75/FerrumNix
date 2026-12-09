@@ -10,6 +10,8 @@
   import { useSectionSearch } from '../../lib/searchstore.svelte.js'
   import { untrack, onDestroy } from 'svelte'
   import Icon from '../Icon.svelte'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import CoverArt from './CoverArt.svelte'
   import LyrionMirrorDialog from './LyrionMirrorDialog.svelte'
   import { t, errorText } from '../../lib/i18n.js'
@@ -204,6 +206,35 @@
     }
   }
 
+  let ctx = $state(null) // Kontextmenü {x, y, title, items}
+
+  // Kontextmenü einer Album-Kachel mit den Aktionen der Album-Ansicht.
+  function albumMenu(e, a) {
+    e?.preventDefault?.()
+    ctx = {
+      x: e ? e.clientX : null,
+      y: e ? e.clientY : null,
+      title: e ? '' : a.title,
+      items: [
+        { icon: 'disc', label: t('music.menu.openAlbum'), action: () => go({ lalbum: a.id }) },
+        { icon: 'play', label: onDevice ? t('lyrion.playOnDevice', { name: player.remote.name }) : t('music.playAll'), action: () => play(a.id, 0) },
+        { icon: 'shuffle', label: t('music.shufflePlay'), action: () => play(a.id, 0, true) },
+        { icon: 'queue-music', label: t('music.addQueue'), action: () => queueAlbum(a.id) },
+        { divider: true },
+        { icon: 'star', label: a.favorite ? t('lyrion.unfavorite') : t('lyrion.favorite'), action: () => toggleFav(a) },
+      ],
+    }
+  }
+
+  // Kontextmenü eines Titels im geöffneten Album: Abspielen, Zur Warteschlange (nur im Browser).
+  function trackMenu(e, i) {
+    e?.preventDefault?.()
+    const tr = album.tracks[i]
+    const items = [{ icon: 'play', label: t('music.menu.play'), action: () => play(album.album.id, i) }]
+    if (!onDevice) items.push({ icon: 'queue-music', label: t('music.addQueue'), action: () => enqueue([tr]) })
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : tr.title, items }
+  }
+
   async function refresh() {
     try {
       await rescan(server.id)
@@ -258,7 +289,7 @@
     </div>
     <div class="tracks" use:listnav={{ activate: false }}>
       {#each album.tracks as tr, i (tr.trackId)}
-        <div class="trow" class:cur={curId === tr.trackId}>
+        <div class="trow" role="listitem" class:cur={curId === tr.trackId} oncontextmenu={(e) => trackMenu(e, i)} use:longpress={() => trackMenu(null, i)}>
           <span class="no dim">{tr.disc && tr.disc > 1 ? tr.disc + '.' : ''}{tr.track || i + 1}</span>
           <!-- Freie Fläche neben dem Titel wirkt wie der Titel; der Interpret ist ein Link. -->
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -299,7 +330,7 @@
     <div use:listnav={{ grid: true, activate: false }}>
       <VirtualGrid items={albums} key={(a) => a.id} minWidth={160} gap={18} rowGap={18} estimate={220}>
       {#snippet item(a)}
-        <div class="tile">
+        <div class="tile" role="group" oncontextmenu={(e) => albumMenu(e, a)} use:longpress={() => albumMenu(null, a)}>
           <button class="tcover" data-nav onclick={() => go({ lalbum: a.id })} title={a.title}>
             <CoverArt track={{ source: 'lyrion', server: server.id, coverId: a.coverId }} size={256} />
             <span class="tplay" role="button" tabindex="-1" aria-label={t('music.play')} onclick={(e) => { e.stopPropagation(); play(a.id, 0) }} onkeydown={() => {}}><Icon name="play" size={20} /></span>
@@ -317,6 +348,10 @@
       <p class="more" use:nearEnd={{ onmore: () => pager.more(), key: albums.length }}><button onclick={() => pager.more()} disabled={loading}>{t('lyrion.more')}</button></p>
     {/if}
   {/if}
+{/if}
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
 {/if}
 
 {#if mirror}

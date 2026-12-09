@@ -636,24 +636,28 @@
     }
   }
 
-  async function renameList() {
-    const name = await askText(t('music.renameList'), list.name)
-    if (!name || name === list.name) return
+  // pl: die Liste aus dem Kontextmenü, sonst die geöffnete.
+  async function renameList(pl = list) {
+    const name = await askText(t('music.renameList'), pl.name)
+    if (!name || name === pl.name) return
     try {
-      list = await updatePlaylist(list.id, { name, items: list.items })
+      const full = pl.items ? pl : await getPlaylist(pl.id)
+      const res = await updatePlaylist(pl.id, { name, items: full.items })
+      if (list?.id === pl.id) list = res
       loadLists()
     } catch (err) {
       error = errorText(err)
     }
   }
 
-  async function removeList() {
-    if (!(await askConfirm(t('music.deleteListConfirm', { name: list.name }), { danger: true }))) return
+  async function removeList(pl = list) {
+    if (!(await askConfirm(t('music.deleteListConfirm', { name: pl.name }), { danger: true }))) return
     try {
-      await deletePlaylist(list.id)
-      list = null
+      await deletePlaylist(pl.id)
+      const wasOpen = list?.id === pl.id
+      if (wasOpen) list = null
       await loadLists()
-      setQuery({ tab: 'lists' })
+      if (wasOpen) setQuery({ tab: 'lists' })
     } catch (err) {
       error = errorText(err)
     }
@@ -661,6 +665,54 @@
 
   function listTracks(pl) {
     return (pl.items || []).map((i) => ({ ...(infoOf(i) || trackFromFile(i.area, i.path)), enabled: i.enabled !== false }))
+  }
+
+  // Kontextmenü einer Wiedergabeliste (Leiste und Liste aller Listen) mit den Aktionen aus dem
+  // Kopf der geöffneten Liste.
+  function playlistMenu(e, l) {
+    e?.preventDefault?.()
+    const empty = !(l.items || []).length
+    ctx = {
+      x: e ? e.clientX : null,
+      y: e ? e.clientY : null,
+      title: e ? '' : l.name,
+      items: [
+        { icon: 'eye', label: t('files.open'), action: () => openList(l.id) },
+        { icon: 'play', label: t('music.playAll'), disabled: empty, action: () => playList(listTracks(l), 0) },
+        { icon: 'shuffle', label: t('music.shufflePlay'), disabled: empty, action: () => playList(listTracks(l), 0, { shuffle: true }) },
+        { divider: true },
+        { icon: 'edit', label: t('music.rename'), action: () => renameList(l) },
+        { icon: 'download', label: t('music.export'), href: playlistExportUrl(l.id) },
+        { divider: true },
+        { icon: 'trash', label: t('music.deleteList'), danger: true, action: () => removeList(l) },
+      ],
+    }
+  }
+
+  // Kontextmenü einer Interpreten-Kachel: nur Anzeigen, Abspielen nach Interpret gibt es nicht.
+  function artistMenu(e, ar) {
+    e?.preventDefault?.()
+    const name = ar.name || t('music.unknownArtist')
+    ctx = {
+      x: e ? e.clientX : null,
+      y: e ? e.clientY : null,
+      title: e ? '' : name,
+      items: [{ icon: 'eye', label: t('music.showArtist', { name }), action: () => filterBy({ artist: ar.name }) }],
+    }
+  }
+
+  // Kontextmenü eines Lyrion-Servers in der Leiste: öffnen und verwalten wie das Zahnrad.
+  function lyrionServerMenu(e, s) {
+    e?.preventDefault?.()
+    ctx = {
+      x: e ? e.clientX : null,
+      y: e ? e.clientY : null,
+      title: e ? '' : s.name,
+      items: [
+        { icon: 'eye', label: t('files.open'), action: () => go('/music?lyrion=' + s.id) },
+        { icon: 'settings', label: t('lyrion.servers'), action: () => (lyrionManage = true) },
+      ],
+    }
   }
 
   async function startImport() {
@@ -749,7 +801,7 @@
       <div class="section">{t('music.playlists')}</div>
       <button class="item" class:here={tab === 'lists' && !list && !lyrion} onclick={() => go('/music?tab=lists')}><Icon name="queue-music" size={18} /><span>{t('music.allLists')}</span></button>
       {#each lists as l (l.id)}
-        <button class="item sub" class:here={list?.id === l.id} onclick={() => openList(l.id)}><span>{l.name}</span></button>
+        <button class="item sub" class:here={list?.id === l.id} onclick={() => openList(l.id)} oncontextmenu={(e) => playlistMenu(e, l)} use:longpress={() => playlistMenu(null, l)}><span>{l.name}</span></button>
       {/each}
       <div class="section">{t('music.tools')}</div>
       <button class="item" class:here={(tab === 'conversions' || tab === 'convert') && !album && !list && !lyrion} onclick={() => go('/music?tab=conversions')}><Icon name="convert" size={18} /><span>{t('convert.listTitle')}</span></button>
@@ -758,7 +810,7 @@
       {/if}
       <div class="section srow"><span>{t('lyrion.title')}</span><button class="ghost" title={t('lyrion.servers')} aria-label={t('lyrion.servers')} onclick={() => (lyrionManage = true)}><Icon name="settings" size={14} /></button></div>
       {#each lyrionServers as s (s.id)}
-        <button class="item" class:here={lyrion === s.id} onclick={() => go('/music?lyrion=' + s.id)}><Icon name="server" size={18} /><span>{s.name}</span></button>
+        <button class="item" class:here={lyrion === s.id} onclick={() => go('/music?lyrion=' + s.id)} oncontextmenu={(e) => lyrionServerMenu(e, s)} use:longpress={() => lyrionServerMenu(null, s)}><Icon name="server" size={18} /><span>{s.name}</span></button>
       {:else}
         <button class="item" onclick={() => (lyrionManage = true)}><Icon name="plus" size={18} /><span>{t('lyrion.addServer')}</span></button>
       {/each}
@@ -868,9 +920,9 @@
       <div class="lhead">
         <button class="accent" disabled={!(list.items || []).length} onclick={() => playList(listTracks(list), 0)}><Icon name="play" size={16} /> {t('music.playAll')}</button>
         <button disabled={!(list.items || []).length} onclick={() => playList(listTracks(list), 0, { shuffle: true })}><Icon name="shuffle" size={16} /> {t('music.shufflePlay')}</button>
-        <button onclick={renameList}>{t('music.rename')}</button>
+        <button onclick={() => renameList()}>{t('music.rename')}</button>
         <a class="button" href={playlistExportUrl(list.id)} download>{t('music.export')}</a>
-        <button class="danger-text" onclick={removeList}>{t('music.deleteList')}</button>
+        <button class="danger-text" onclick={() => removeList()}>{t('music.deleteList')}</button>
       </div>
       <div class="tracks" use:listnav={rowNav}>
         {#each list.items || [] as it, i (it.area + ':' + it.path + ':' + i)}
@@ -928,7 +980,7 @@
       <VirtualGrid items={artists} key={(ar) => ar.name} minWidth={musicTileSizes[tileSize]} gap={18} rowGap={18} estimate={musicTileSizes[tileSize] + 50}>
         {#snippet item(ar)}
           {@const name = ar.name || t('music.unknownArtist')}
-          <div class="tile">
+          <div class="tile" role="group" oncontextmenu={(e) => artistMenu(e, ar)} use:longpress={() => artistMenu(null, ar)}>
             <button class="tcover" data-nav onclick={() => filterBy({ artist: ar.name })} title={name}>
               {#if ar.cover}<CoverArt area={ar.cover.area} dir={ar.cover.dir} size={256} />{:else}<span class="initial">{name.slice(0, 1).toUpperCase()}</span>{/if}
             </button>
@@ -973,7 +1025,7 @@
   {:else if tab === 'lists'}
     <div class="lists" use:listnav={rowNav}>
       {#each lists as l (l.id)}
-        <button class="arow card" data-nav onclick={() => openList(l.id)}><Icon name="queue-music" size={18} /><span class="grow">{l.name}</span><span class="dim small">{t('music.tracksCount', { n: (l.items || []).length })}</span></button>
+        <button class="arow card" data-nav onclick={() => openList(l.id)} oncontextmenu={(e) => playlistMenu(e, l)} use:longpress={() => playlistMenu(null, l)}><Icon name="queue-music" size={18} /><span class="grow">{l.name}</span><span class="dim small">{t('music.tracksCount', { n: (l.items || []).length })}</span></button>
       {:else}
         <p class="dim">{t('music.noLists')}</p>
       {/each}

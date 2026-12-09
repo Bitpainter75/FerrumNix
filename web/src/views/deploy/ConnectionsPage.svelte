@@ -8,6 +8,8 @@
   import Icon from '../Icon.svelte'
   import PageBar from '../PageBar.svelte'
   import ConnectionDialog from './ConnectionDialog.svelte'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import { listConnections, deleteConnection, sourceText } from '../../lib/remote.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
   import { navigate } from '../../lib/router.svelte.js'
@@ -45,6 +47,24 @@
       error = errorText(err)
     }
   }
+
+  // Kontextmenü einer Verbindung (Rechtsklick, auf dem Handy langes Drücken): dieselben Aktionen
+  // wie die Knöpfe der Zeile.
+  let ctx = $state(null)
+  function connMenu(e, c) {
+    e?.preventDefault()
+    ctx = {
+      x: e ? e.clientX : null,
+      y: e ? e.clientY : null,
+      title: e ? '' : c.name,
+      items: [
+        { icon: 'columns', label: t('connections.open'), action: () => openPane(c) },
+        { icon: 'edit', label: t('backup.edit'), action: () => (editing = { connection: c }) },
+        { divider: true },
+        { icon: 'trash', label: t('backup.delete'), danger: true, action: () => remove(c) },
+      ],
+    }
+  }
 </script>
 
 <PageBar icon={icon || 'link'} title={t('connections.title')} newLabel={t('connections.add')} onnew={() => (editing = { connection: null })}>
@@ -58,7 +78,7 @@
 {#if list}
   <div class="bk-list">
     {#each list as c (c.id)}
-      <div class="card bk-row">
+      <div class="card bk-row" role="group" oncontextmenu={(e) => connMenu(e, c)} use:longpress={() => connMenu(null, c)}>
         <span class="bk-dot ok"></span>
         <div class="bk-row-text">
           <strong>{c.name}</strong>
@@ -79,6 +99,10 @@
   <p class="dim bk-small">{t('connections.targetsHint')}</p>
 {:else if !error}
   <p class="dim">{t('app.loading')}</p>
+{/if}
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
 {/if}
 
 {#if editing}

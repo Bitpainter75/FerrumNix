@@ -7,6 +7,7 @@
   // die Seite ein echter Link (neuer Tab, Adresse kopieren), der Klick bleibt bei onselect.
   import Self from './WikiTreeNode.svelte'
   import Icon from '../Icon.svelte'
+  import { longpress } from '../files/press.js'
 
   let { node, depth = 0, current, open, ontoggle, onselect, oncontext = null, onadd = null, drag = null, canWrite = false, hrefFor = null } = $props()
 
@@ -14,6 +15,14 @@
   let active = $derived(current && (node.page === current || node.path === current))
   let hasKids = $derived(!!node.children?.length)
   let drop = $state('')
+
+  // Langes Drücken nur mit oncontext (im Leselayout veröffentlichter Seiten nicht): ruft denselben
+  // Handler wie der Rechtsklick, ohne Position erscheint das Menü als Blatt von unten.
+  const sheetEvent = { preventDefault() {}, clientX: null, clientY: null }
+  function pressIf(el, cb) {
+    const a = cb ? longpress(el, cb) : null
+    return { update: (c) => a?.update(c), destroy: () => a?.destroy() }
+  }
 
   function click() {
     if (node.page) onselect(node)
@@ -67,6 +76,7 @@
     ondragleave={() => (drop = '')}
     ondrop={dropped}
     oncontextmenu={(e) => oncontext?.(e, node)}
+    use:pressIf={oncontext ? () => oncontext(sheetEvent, node) : null}
   >
     {#if hasKids || node.isDir}
       <button class="chev" class:open={isOpen} onclick={() => ontoggle(node.path)} aria-label="toggle" tabindex="-1"><Icon name="chevron-right" size={14} /></button>

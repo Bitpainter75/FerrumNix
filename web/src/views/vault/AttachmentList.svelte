@@ -7,6 +7,8 @@
   // nach dem Speichern hoch.
   import Icon from '../Icon.svelte'
   import Viewer from '../files/Viewer.svelte'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import { t, errorText } from '../../lib/i18n.js'
   import { formatBytes } from '../../lib/format.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
@@ -146,6 +148,23 @@
       error = errorText(err)
     }
   }
+
+  // Kontextmenü eines Anhangs (Rechtsklick, auf dem Handy langes Drücken) mit den Knöpfen der Zeile.
+  let ctx = $state(null)
+  function attMenu(e, a) {
+    e?.preventDefault()
+    const items = []
+    if (!a.broken) {
+      if (viewable(a)) items.push({ icon: 'eye', label: t('vault.attView'), disabled: busy === a.id, action: () => view(a) })
+      items.push({ icon: 'download', label: t('vault.attDownload'), disabled: busy === a.id, action: () => download(a) })
+    }
+    if (editable && a.own) {
+      if (items.length) items.push({ divider: true })
+      items.push({ icon: 'trash', label: t('vault.delete'), danger: true, action: () => remove(a) })
+    }
+    if (!items.length) return
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : a.broken ? t('vault.broken') : a.name, items }
+  }
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -164,7 +183,7 @@
   {#if list.length || pending.length || uploads.length}
     <ul>
       {#each list as a (a.id)}
-        <li>
+        <li oncontextmenu={(e) => attMenu(e, a)} use:longpress={() => attMenu(null, a)}>
           <Icon name="paperclip" size={16} />
           <span class="name" title={a.name}>{a.broken ? t('vault.broken') : a.name}</span>
           <span class="dim size">{formatBytes(a.size)}</span>
@@ -205,6 +224,10 @@
   {/if}
   {#if error}<p class="error small">{error}</p>{/if}
 </div>
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
+{/if}
 
 {#if viewer}
   <Viewer items={viewer.items} index={0} urls={viewer.urls} onclose={closeViewer} onindex={() => {}} />

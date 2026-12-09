@@ -13,6 +13,8 @@
   import { useSectionViewPref } from '../../lib/sectionviews.js'
   import MoveDialog from '../files/MoveDialog.svelte'
   import RunDialog from './RunDialog.svelte'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import { backupPath, backupError, restoreArchive, when, fmtDuration } from '../../lib/backup.js'
   import { startDiff, getDiff, cancelDiff, diffEntries, diffTree, changeKinds, sizeChange, crumbs, relPath, restoreSources, barShare } from '../../lib/backupdiff.js'
   import { get } from '../../lib/api.js'
@@ -193,6 +195,20 @@
     }
   }
 
+  // Kontextmenü eines Eintrags (Rechtsklick, auf dem Handy langes Drücken): wählt ihn wie ein
+  // Klick und bietet die Knöpfe zum Wiederherstellen. Ohne Quelle nur die Wahl.
+  let ctx = $state(null)
+  function entryMenu(ev, e) {
+    ev?.preventDefault()
+    current = e.path
+    const src = restoreSources(e)
+    const items = []
+    if (src.older) items.push({ icon: 'restore', label: t('backup.diff.restoreOlder'), action: () => askRestore(e, 'older') })
+    if (src.newer) items.push({ icon: 'restore', label: t('backup.diff.restoreNewer'), action: () => askRestore(e, 'newer') })
+    if (!items.length) return
+    ctx = { x: ev ? ev.clientX : null, y: ev ? ev.clientY : null, title: ev ? '' : relPath(e.path, dir).name, items }
+  }
+
   function back() {
     navigate(backupPath('archives', 'repo=' + repoId))
   }
@@ -286,7 +302,7 @@
         {#each items as e (e.path)}
           {@const rp = relPath(e.path, dir)}
           {@const src = restoreSources(e)}
-          <div class="entry" class:sel={current === e.path} data-nav data-path={e.path} tabindex="-1" role="option" aria-selected={current === e.path} onclick={() => (current = e.path)} onkeydown={() => {}}>
+          <div class="entry" class:sel={current === e.path} data-nav data-path={e.path} tabindex="-1" role="option" aria-selected={current === e.path} onclick={() => (current = e.path)} onkeydown={() => {}} oncontextmenu={(ev) => entryMenu(ev, e)} use:longpress={() => entryMenu(null, e)}>
             <span class="badge {e.change}">{t('backup.diff.change.' + e.change)}</span>
             <Icon name={e.isDir ? 'folder' : e.isLink ? 'link' : 'file'} size={16} />
             <span class="path" title={e.path}>
@@ -326,6 +342,10 @@
     onclose={() => (restoring = null)}
     onconfirm={doRestore}
   />
+{/if}
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
 {/if}
 
 {#if openRun}

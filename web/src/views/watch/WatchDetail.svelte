@@ -7,6 +7,8 @@
   import { diffLines } from 'diff'
   import Icon from '../Icon.svelte'
   import Resizer from '../Resizer.svelte'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import { panelStyle } from '../../lib/panels.svelte.js'
   import { t, errorText, currentLanguage } from '../../lib/i18n.js'
   import { formatBytes } from '../../lib/format.js'
@@ -113,6 +115,30 @@
   }
 
   const eventIcon = { release: 'tag', change: 'refresh', error: 'info' }
+
+  let ctx = $state(null) // Kontextmenü {x, y, title, items}
+
+  // Kontextmenü eines Release-Ereignisses mit dessen Links und Knöpfen: Release-Notes, Muster
+  // anpassen (wenn eine Datei nicht passte), geladene Dateien im Ordner zeigen. Andere Ereignisse
+  // haben keine eigenen Aktionen.
+  function eventItems(e) {
+    const r = e.release
+    if (!r) return []
+    const items = []
+    if (r.url) items.push({ icon: 'external', label: t('watch.releaseNotes'), action: () => window.open(r.url, '_blank', 'noopener,noreferrer') })
+    if (r.noMatch || r.unmatchedPatterns?.length) items.push({ icon: 'edit', label: t('watch.adjustPatterns'), action: () => adjust() })
+    const done = (r.assets || []).filter((as) => as.downloaded && as.path)
+    if (done.length && items.length) items.push({ divider: true })
+    for (const as of done) items.push({ icon: 'folder', label: as.name, action: () => openFolder(parentPath(as.path)) })
+    return items
+  }
+
+  function eventMenu(ev, e) {
+    const items = eventItems(e)
+    if (!items.length) return
+    ev?.preventDefault?.()
+    ctx = { x: ev ? ev.clientX : null, y: ev ? ev.clientY : null, title: ev ? '' : eventTitle(e), items }
+  }
 </script>
 
 <aside class="detail card" style={panelStyle('watch-detail')}>
@@ -183,7 +209,7 @@
   {#if tab === 'events'}
     <ol class="events" class:loading>
       {#each events as e (e.id)}
-        <li class={e.kind}>
+        <li class={e.kind} oncontextmenu={(ev) => eventMenu(ev, e)} use:longpress={() => eventMenu(null, e)}>
           <span class="eico"><Icon name={eventIcon[e.kind] || 'info'} size={16} /></span>
           <div class="ebody">
             <div class="ehead">
@@ -265,6 +291,10 @@
   {/if}
 </div>
 </aside>
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
+{/if}
 
 <style>
   .detail {

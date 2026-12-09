@@ -14,6 +14,8 @@
   import { baseName, parentPath } from '../../lib/files.js'
   import { setHeaderActions } from '../../lib/headerbar.svelte.js'
   import { listnav, rangeOf } from '../../lib/listnav.js'
+  import ContextMenu from './ContextMenu.svelte'
+  import { longpress } from './press.js'
 
   // area: der Bereich ({id, ...}); areaLabel(a) sein Name für die Anzeige; onchange nach
   // Wiederherstellen (Ordnerbaum neu); ongo(area, path) öffnet den Ordner eines Eintrags;
@@ -128,6 +130,28 @@
     return () => setHeaderActions('trash', null)
   })
 
+  // Kontextmenü (Rechtsklick, auf dem Handy langes Drücken) mit den Aktionen von Zeile und
+  // Auswahlleiste. Ein nicht gewählter Eintrag wird zuvor allein gewählt, langes Drücken ergänzt
+  // die Auswahl.
+  let ctx = $state(null)
+  function itemMenu(e, it) {
+    if (e) {
+      e.preventDefault()
+      if (!selected.has(it.id)) selected = new Set([it.id])
+    } else if (!selected.has(it.id)) selected = new Set([...selected, it.id])
+    const list = (items || []).filter((x) => selected.has(x.id))
+    const one = list.length <= 1
+    const entries = []
+    if (one) {
+      entries.push({ icon: 'folder', label: t('files.trashShowPlace'), action: () => ongo?.(area.id, parentPath(it.origPath)) })
+      entries.push({ divider: true })
+    }
+    entries.push({ icon: 'restore', label: t('files.restore'), disabled: busy, action: () => restore(list) })
+    entries.push({ divider: true })
+    entries.push({ icon: 'trash', label: t('files.deleteForever'), danger: true, disabled: busy, action: () => remove(list) })
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : one ? baseName(it.origPath) : t('files.selected', { n: list.length }), items: entries }
+  }
+
   const when = (s) => formatDateTime(new Date(s * 1000).toISOString())
   const place = (it) => {
     const p = parentPath(it.origPath)
@@ -168,7 +192,7 @@
         </thead>
         <tbody use:listnav={nav}>
           {#each items as it (it.id)}
-            <tr class:on={selected.has(it.id)} data-nav={it.id} onclick={() => toggle(it)}>
+            <tr class:on={selected.has(it.id)} data-nav={it.id} onclick={() => toggle(it)} oncontextmenu={(e) => itemMenu(e, it)} use:longpress={() => itemMenu(null, it)}>
               <td class="sel"><input type="checkbox" checked={selected.has(it.id)} aria-label={t('select.item', { name: baseName(it.origPath) })} onclick={(e) => e.stopPropagation()} onchange={() => toggle(it)} /></td>
               <td>
                 <div class="name">
@@ -196,6 +220,10 @@
     </div>
   {/if}
 </div>
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
+{/if}
 
 <style>
   .hint {

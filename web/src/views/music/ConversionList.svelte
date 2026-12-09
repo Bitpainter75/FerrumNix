@@ -6,6 +6,8 @@
   import { onMount, onDestroy } from 'svelte'
   import Icon from '../Icon.svelte'
   import PageBar from '../PageBar.svelte'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import { t, errorText } from '../../lib/i18n.js'
   import { navigate } from '../../lib/router.svelte.js'
   import { routeFor, parentPath } from '../../lib/files.js'
@@ -58,6 +60,20 @@
     open = s
   }
 
+  let ctx = $state(null) // Kontextmenü {x, y, title, items}
+
+  // Kontextmenü eines Auftrags mit den Knöpfen seiner Zeile.
+  function jobMenu(e, j) {
+    e?.preventDefault?.()
+    const running = j.status === 'queued' || j.status === 'running'
+    const items = [{ icon: 'convert', label: t('files.open'), action: () => navigate('/music?tab=convert&job=' + j.id) }]
+    if (outputs(j).length) items.push({ icon: 'queue-music', label: t('music.addQueue'), action: () => enqueue(outputs(j).map((o) => trackFromFile(j.area, o))) })
+    items.push({ icon: 'folder', label: t('files.showInFolder'), action: () => navigate(routeFor(j.area, j.dir)) })
+    items.push({ divider: true })
+    items.push(running ? { icon: 'stop', label: t('convert.cancel'), danger: true, action: () => cancel(j) } : { icon: 'close', label: t('convert.remove'), danger: true, action: () => cancel(j) })
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : t('conv.fmt.' + j.format), items }
+  }
+
   function counts(j) {
     const c = { done: 0, failed: 0 }
     for (const it of j.items) if (c[it.status] !== undefined) c[it.status]++
@@ -78,7 +94,7 @@
   {#each jobs as j (j.id)}
     {@const c = counts(j)}
     {@const running = j.status === 'queued' || j.status === 'running'}
-    <div class="job card">
+    <div class="job card" role="group" oncontextmenu={(e) => jobMenu(e, j)} use:longpress={() => jobMenu(null, j)}>
       <div class="jrow">
         <button class="plain toggle" onclick={() => toggle(j.id)} aria-expanded={open.has(j.id)}>
           <Icon name={open.has(j.id) ? 'chevron-down' : 'chevron-right'} size={16} />
@@ -119,6 +135,10 @@
     </div>
   {/each}
 </section>
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
+{/if}
 
 <style>
   .convlist {

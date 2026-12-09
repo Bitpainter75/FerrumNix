@@ -5,6 +5,8 @@
   // dessen Einrichtung wieder öffnet. Entfernen erneuert bei Gruppen den Schlüssel.
   import Dialog from '../files/Dialog.svelte'
   import Icon from '../Icon.svelte'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import { onMount } from 'svelte'
   import { t, errorText } from '../../lib/i18n.js'
   import { vault, loadPeople, shareTarget, revokeShare } from '../../lib/vaultstore.svelte.js'
@@ -71,6 +73,15 @@
 
   let waiting = $derived(new Map(vault.confirmations.map((c) => [c.userId, c])))
 
+  // Kontextmenü einer Freigabe (Rechtsklick, auf dem Handy langes Drücken) mit dem Knopf der Zeile.
+  let ctx = $state(null)
+  function shareMenu(e, s) {
+    e?.preventDefault()
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : s.name, items: [
+      { icon: 'close', label: t('vault.revoke'), danger: true, disabled: busy, action: () => remove(s) },
+    ] }
+  }
+
   function stateText(m) {
     if (m.state === 'ok') return t('vault.memberOk')
     if (m.state === 'novault') return t('vault.memberNoVault')
@@ -86,7 +97,7 @@
     <ul class="shares">
       {#each shares as s (s.id)}
         <li>
-          <div class="head">
+          <div class="head" role="group" oncontextmenu={(e) => shareMenu(e, s)} use:longpress={() => shareMenu(null, s)}>
             <Icon name={s.groupId ? 'users' : 'user'} size={18} />
             <strong>{s.name}</strong>
             <span class="grow"></span>
@@ -141,6 +152,10 @@
     <p class="dim small">{t('vault.fingerprint')} <span class="mono">{fp}</span><br />{t('vault.fingerprintHint')}</p>
   {/if}
   {#if error}<p class="error">{error}</p>{/if}
+
+  {#if ctx}
+    <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
+  {/if}
 
   {#snippet actions()}
     <button onclick={onclose}>{t('vault.close')}</button>

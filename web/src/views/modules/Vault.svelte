@@ -18,6 +18,7 @@
   import ConfirmRecipientsDialog from '../vault/ConfirmRecipientsDialog.svelte'
   import TotpCode from '../vault/TotpCode.svelte'
   import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import GeneratorPanel from '../vault/GeneratorPanel.svelte'
   import ImportPage from '../vault/ImportPage.svelte'
   import ExportPage from '../vault/ExportPage.svelte'
@@ -181,13 +182,32 @@
     navigate(vaultPath(id))
   }
 
-  let ownGroupCount = $derived(ownGroup ? vault.items.filter((i) => i.groupId === ownGroup.id).length : 0)
   // Löschen geht nur bei leerer Gruppe (Patrick, 2026-12-02); sonst sagt der Eintrag, warum nicht.
-  let groupMenu = $derived(ownGroup ? [
-    { icon: 'edit', label: t('vault.groupRename'), action: () => rename(ownGroup) },
-    { icon: 'trash', label: t('vault.groupDelete'), danger: !ownGroupCount, disabled: ownGroupCount > 0,
-      hint: ownGroupCount ? t('vault.groupNotEmpty', { n: ownGroupCount }) : '', action: () => removeGroup(ownGroup) }
-  ] : [])
+  // Umbenennen und Löschen einer eigenen Gruppe; Löschen nur, solange sie leer ist.
+  function groupActions(g) {
+    const count = vault.items.filter((i) => i.groupId === g.id).length
+    return [
+      { icon: 'edit', label: t('vault.groupRename'), action: () => rename(g) },
+      { icon: 'trash', label: t('vault.groupDelete'), danger: !count, disabled: count > 0,
+        hint: count ? t('vault.groupNotEmpty', { n: count }) : '', action: () => removeGroup(g) }
+    ]
+  }
+  let groupMenu = $derived(ownGroup ? groupActions(ownGroup) : [])
+
+  // Kontextmenü einer eigenen Gruppe in der Leiste (Rechtsklick, auf dem Handy langes Drücken):
+  // Teilen wie der Knopf der Leiste, dazu Umbenennen und Löschen wie im Mehr-Menü.
+  let gctx = $state(null)
+  function groupContext(e, g) {
+    e?.preventDefault()
+    const [ren, del] = groupActions(g)
+    const items = [
+      { icon: 'share', label: t('vault.shareGroup'), action: () => (sharing = { kind: 'group', targetId: g.id, name: g.name }) },
+      ren,
+      { divider: true },
+      del,
+    ]
+    gctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : g.name, items }
+  }
 
   // --- Schnell kopieren ---
 
@@ -243,10 +263,11 @@
     }
   }
 
+  // Ohne Ereignis (langes Drücken auf dem Handy) erscheint das Menü als Blatt von unten.
   function rowMenu(e, it) {
-    e.preventDefault()
+    e?.preventDefault()
     selectedId = it.id
-    ctx = { x: e.clientX || null, y: e.clientY || null, item: it }
+    ctx = { x: e?.clientX || null, y: e?.clientY || null, item: it }
   }
 
   let ctxItems = $derived(ctx ? [
@@ -281,7 +302,7 @@
 
         <div class="section row-head"><span>{t('vault.groups')}</span><button class="mini" onclick={newGroup} title={t('vault.newGroup')} aria-label={t('vault.newGroup')}><Icon name="plus" size={14} /></button></div>
         {#each vault.groups as g (g.id)}
-          <button class="item" class:here={!page && filter.group === g.id} onclick={() => pick({ group: g.id })}>
+          <button class="item" class:here={!page && filter.group === g.id} onclick={() => pick({ group: g.id })} oncontextmenu={(e) => groupContext(e, g)} use:longpress={() => groupContext(null, g)}>
             <Icon name="folder" size={18} /><span class="grow">{g.name}</span>
             {#if sharedOf('group', g.id)}<Icon name="users" size={14} />{/if}
             <span class="count">{vault.items.filter((i) => i.groupId === g.id).length}</span>
@@ -390,7 +411,7 @@
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div class="scroll" use:listnav={{}} onkeydown={listKey}>
             {#each list as it (it.id)}
-              <div class="row-wrap" class:on={selectedId === it.id} data-id={it.id} oncontextmenu={(e) => rowMenu(e, it)}>
+              <div class="row-wrap" class:on={selectedId === it.id} data-id={it.id} oncontextmenu={(e) => rowMenu(e, it)} use:longpress={() => rowMenu(null, it)}>
                 <button class="row" data-nav data-id={it.id} onclick={() => (selectedId = it.id)} title={it.type === 'login' ? t('vault.quickKeys') : undefined}>
                   <span class="avatar" class:shared={!it.own}>{initial(it)}</span>
                   <span class="meta">
@@ -448,6 +469,10 @@
 
 {#if ctx}
   <ContextMenu x={ctx.x} y={ctx.y} title={ctx.item.entry.title || t('vault.untitled')} items={ctxItems} onclose={() => (ctx = null)} />
+{/if}
+
+{#if gctx}
+  <ContextMenu x={gctx.x} y={gctx.y} title={gctx.title} items={gctx.items} onclose={() => (gctx = null)} />
 {/if}
 
 {#if sharing}

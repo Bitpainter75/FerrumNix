@@ -3,9 +3,10 @@
   // Feld oben. Überfällige Aufgaben sind rot.
   import { t, errorText, currentLanguage } from '../../lib/i18n.js'
   import { listnav } from '../../lib/listnav.js'
+  import { longpress } from '../files/press.js'
   import { getTasks, completeObject, createObject, emptyItem, writableCalendars, parseTime, toDateKey } from '../../lib/calendar.js'
 
-  let { calendars, colors, version = 0, onopen } = $props()
+  let { calendars, colors, version = 0, onopen, oncontext } = $props()
 
   let items = $state([])
   let showDone = $state(false)
@@ -93,7 +94,7 @@
       <li class:done={it.completed}>
         <input type="checkbox" checked={it.completed} disabled={it.readOnly} onchange={() => toggle(it)} aria-label={t('calendar.completed')} />
         <span class="bar" style="--ev:{colors[it.calendarId] || 'var(--accent)'}"></span>
-        <button class="what" data-nav onclick={() => onopen?.(it)}>
+        <button class="what" data-nav onclick={() => onopen?.(it)} oncontextmenu={(e) => oncontext?.(e, it)} use:longpress={(e) => oncontext?.(e, it)}>
           <span class="s">{it.summary || t('calendar.untitled')}</span>
           {#if it.due}<span class="due" class:late={overdue(it)}>{dueText(it)}</span>{/if}
         </button>

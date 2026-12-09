@@ -10,6 +10,8 @@
   import { formatBytes, formatDateTime } from '../../lib/format.js'
   import { listVersions, getVersion, restoreVersion } from '../../lib/wiki.js'
   import { listnav } from '../../lib/listnav.js'
+  import ContextMenu from './ContextMenu.svelte'
+  import { longpress } from './press.js'
 
   let { area, path, current, etag, canWrite, onclose, onrestored } = $props()
 
@@ -51,6 +53,24 @@
     }
   }
 
+  // Kontextmenü einer Version (Rechtsklick, auf dem Handy langes Drücken): vergleichen wie ein
+  // Klick, zurückholen wie der Knopf im Fuß, vorher wird die Version gewählt.
+  let ctx = $state(null)
+  function versionMenu(e, v) {
+    if (e) e.preventDefault()
+    const items = [{ icon: 'diff', label: t('backup.diff.compare'), action: () => choose(v) }]
+    if (canWrite) {
+      items.push({ divider: true })
+      items.push({ icon: 'restore', label: t('history.restore'), disabled: busy, action: () => restoreFrom(v) })
+    }
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : when(v.createdAt), items }
+  }
+
+  async function restoreFrom(v) {
+    if (chosen?.id !== v.id) await choose(v)
+    if (chosen?.id === v.id) await restore()
+  }
+
   const when = (s) => formatDateTime(new Date(s * 1000).toISOString())
 </script>
 
@@ -59,7 +79,7 @@
   <div class="layout">
     <div class="list" use:listnav>
       {#each versions as v (v.id)}
-        <button class="ver" class:on={chosen?.id === v.id} data-nav onclick={() => choose(v)}>
+        <button class="ver" class:on={chosen?.id === v.id} data-nav onclick={() => choose(v)} oncontextmenu={(e) => versionMenu(e, v)} use:longpress={() => versionMenu(null, v)}>
           <span>{when(v.createdAt)}</span>
           <span class="dim small">{v.author || t('history.unknown')} {formatBytes(v.size)}{v.note ? ' ' + t('history.note.' + v.note) : ''}</span>
         </button>
@@ -74,6 +94,10 @@
       </div>
     {/if}
   </div>
+  <!-- Im Dialog, damit das Menü über ihm liegt (der Dialog hängt mit eigener Ebene am Ende der Seite). -->
+  {#if ctx}
+    <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
+  {/if}
   {#snippet actions()}
     <button onclick={onclose}>{t('files.close')}</button>
     {#if canWrite}<button class="accent" disabled={!chosen || busy} onclick={restore}>{t('history.restore')}</button>{/if}

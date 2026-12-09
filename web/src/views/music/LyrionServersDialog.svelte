@@ -4,6 +4,8 @@
   import { untrack } from 'svelte'
   import Dialog from '../files/Dialog.svelte'
   import Icon from '../Icon.svelte'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import { t, errorText } from '../../lib/i18n.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
   import { createServer, updateServer, deleteServer, testServer } from '../../lib/lyrion.js'
@@ -16,6 +18,22 @@
   let busy = $state(false)
   let error = $state('')
   let result = $state('')
+  let ctx = $state(null) // Kontextmenü {x, y, title, items}
+
+  // Kontextmenü eines Servers (Rechtsklick, auf dem Handy langes Drücken): Bearbeiten, Löschen.
+  function serverMenu(e, s) {
+    e?.preventDefault?.()
+    ctx = {
+      x: e ? e.clientX : null,
+      y: e ? e.clientY : null,
+      title: e ? '' : s.name,
+      items: [
+        { icon: 'edit', label: t('lyrion.edit'), action: () => startEdit(s) },
+        { divider: true },
+        { icon: 'trash', label: t('lyrion.delete'), danger: true, action: () => remove(s) },
+      ],
+    }
+  }
 
   function startNew() {
     edit = { id: 0, name: '', url: '', username: '', password: '', hasPassword: false }
@@ -100,7 +118,7 @@
   {:else}
     <p class="dim small">{t('lyrion.serversHint')}</p>
     {#each list as s (s.id)}
-      <div class="row card">
+      <div class="row card" role="group" oncontextmenu={(e) => serverMenu(e, s)} use:longpress={() => serverMenu(null, s)}>
         <Icon name="server" size={18} />
         <span class="grow"><strong>{s.name}</strong><span class="dim small">{' '}{s.url}{s.username ? ' · ' + s.username : ''}</span></span>
         <button class="plain small" onclick={() => startEdit(s)}>{t('lyrion.edit')}</button>
@@ -114,6 +132,10 @@
       <button class="accent" onclick={startNew} disabled={list.length >= MAX}><Icon name="plus" size={16} /> {t('lyrion.addServer')}</button>
       {#if list.length >= MAX}<span class="dim small">{t('lyrion.maxServers', { n: MAX })}</span>{/if}
     </div>
+  {/if}
+  <!-- Im Dialog, damit das Menü über ihm liegt (der Dialog hängt mit z-index 80 am Ende der Seite). -->
+  {#if ctx}
+    <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
   {/if}
 </Dialog>
 

@@ -6,6 +6,8 @@
   import { formatBytes, formatDateTime } from '../../lib/format.js'
   import { fileKind, needsPreview } from '../../lib/files.js'
   import { listArchive, buildArchiveTree, archiveFileUrl, extractArchive, minimalSelection } from '../../lib/archive.js'
+  import ContextMenu from './ContextMenu.svelte'
+  import { longpress } from './press.js'
 
   let { area, path, canWrite = false, onextracted } = $props()
 
@@ -86,11 +88,32 @@
       busy = false
     }
   }
+
+  // Kontextmenü eines Eintrags (Rechtsklick, auf dem Handy langes Drücken) mit den Aktionen der
+  // Zeile und der Leiste. Mit Schreibrecht wird ein nicht gewählter Eintrag zuvor allein gewählt
+  // (langes Drücken ergänzt die Auswahl), Entpacken der Auswahl gilt dann für ihn.
+  let ctx = $state(null)
+  function entryMenu(e, c) {
+    if (e) e.preventDefault()
+    if (canWrite && !picked.has(c.path)) picked = e ? new Set([c.path]) : new Set([...picked, c.path])
+    const items = []
+    if (c.isDir) items.push({ icon: 'folder', label: t('files.open'), action: () => toggleOpen(c.path) })
+    else {
+      if (viewable(c.name)) items.push({ icon: 'eye', label: t('archive.show'), action: () => show(c) })
+      items.push({ icon: 'download', label: t('files.download'), href: archiveFileUrl(area, path, c.path, true) })
+    }
+    if (canWrite) {
+      items.push({ divider: true })
+      items.push({ icon: 'folder-up', label: t('archive.extractSelected', { n: picked.size }), disabled: busy || !picked.size, action: () => extract(false) })
+      items.push({ icon: 'folder-up', label: t('archive.extract'), disabled: busy, action: () => extract(true) })
+    }
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : c.name, items }
+  }
 </script>
 
 {#snippet branch(node, depth)}
   {#each node.children as c (c.path)}
-    <div class="row" style:padding-left={depth * 18 + 'px'}>
+    <div class="row" role="group" style:padding-left={depth * 18 + 'px'} oncontextmenu={(e) => entryMenu(e, c)} use:longpress={() => entryMenu(null, c)}>
       {#if canWrite}
         <input type="checkbox" checked={picked.has(c.path)} onchange={() => togglePick(c.path)} aria-label={c.name} />
       {/if}
@@ -158,6 +181,10 @@
     {/if}
   {/if}
 </div>
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
+{/if}
 
 <style>
   .archive {

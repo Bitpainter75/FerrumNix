@@ -4,6 +4,8 @@
   import Dialog from '../files/Dialog.svelte'
   import Icon from '../Icon.svelte'
   import { t, errorText } from '../../lib/i18n.js'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
   import { docData, reloadViews } from '../../lib/docstore.svelte.js'
   import { orderViews, updateView, deleteView, moveView } from '../../lib/docviews.js'
@@ -70,6 +72,22 @@
     dragIndex = -1
     persistOrder(next)
   }
+
+  // Kontextmenü einer Ansicht (Rechtsklick, auf dem Handy langes Drücken) mit Schalter und
+  // Knöpfen der Zeile.
+  let ctx = $state(null)
+  function viewMenu(e, v, i) {
+    if (e) e.preventDefault()
+    const items = [
+      { icon: v.showInSidebar ? 'check-square' : 'sidebar', label: t('docviews.inSidebar'), action: () => toggleSidebar(v) },
+      { icon: 'chevron-up', label: t('docviews.up'), disabled: i === 0, action: () => persistOrder(moveView(list, i, -1)) },
+      { icon: 'chevron-down', label: t('docviews.down'), disabled: i === list.length - 1, action: () => persistOrder(moveView(list, i, 1)) },
+      { icon: 'edit', label: t('docviews.rename'), action: () => rename(v) },
+      { divider: true },
+      { icon: 'trash', label: t('docviews.delete'), danger: true, action: () => remove(v) },
+    ]
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : v.name, items }
+  }
 </script>
 
 <Dialog title={t('docviews.manage')} {onclose} {inline}>
@@ -84,6 +102,8 @@
         ondragend={() => (dragIndex = -1)}
         ondragover={(e) => e.preventDefault()}
         ondrop={(e) => { e.preventDefault(); drop(i) }}
+        oncontextmenu={(e) => viewMenu(e, v, i)}
+        use:longpress={() => viewMenu(null, v, i)}
       >
         <span class="grip"><Icon name="grip" size={16} /></span>
         <span class="name">{v.name}</span>
@@ -98,6 +118,10 @@
       </li>
     {/each}
   </ul>
+  <!-- Im Dialog, damit das Menü über ihm liegt (der Dialog hängt mit eigener Ebene am Ende der Seite). -->
+  {#if ctx}
+    <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
+  {/if}
 </Dialog>
 
 <style>

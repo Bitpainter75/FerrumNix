@@ -15,6 +15,7 @@
   import { useSectionViewPref } from '../../lib/sectionviews.js'
   import { listRemote, remoteCrumbs, remoteJoin, remoteParent, sortRemote, remoteErrorText } from '../../lib/remote.js'
   import { startDrag, currentDrag, endDrag, finePointer } from './dnd.js'
+  import { longpress } from './press.js'
 
   let {
     ref,
@@ -347,6 +348,7 @@
             onclick={(e) => clickRow(e, it)}
             ondblclick={() => openItem(it)}
             oncontextmenu={(e) => contextRow(e, it)}
+            use:longpress={() => oncontext?.({ clientX: null, clientY: null, preventDefault() {} }, it)}
           >
             <span class="col name"><FileBadge item={it} small /><span class="nm">{it.name}</span>{#if it.link}<Icon name="link" size={12} />{/if}</span>
             <span class="col size">{it.isDir ? '' : formatBytes(it.size)}</span>

@@ -10,6 +10,8 @@
   import { listShares, updateShare, deleteShare, shareLink, copyText, allowedExpiry, expiresAtFor, isExpired } from '../../lib/shares.js'
   import { parentPath } from '../../lib/files.js'
   import { listnav } from '../../lib/listnav.js'
+  import ContextMenu from './ContextMenu.svelte'
+  import { longpress } from './press.js'
 
   // onopendoc(id) zeigt ein geteiltes Dokument der Sicht Dokumente (ohne Ordnerrecht kommt man
   // nicht über den Ordner hin).
@@ -62,6 +64,27 @@
     update(s, pw ? { password: pw } : { clearPassword: true })
   }
 
+  // Öffnet den Ort einer Freigabe (Dokument in der Sicht Dokumente, sonst der Ordner).
+  function openShare(s) {
+    if (s.docId && onopendoc) onopendoc(s.docId)
+    else onopen(s.areaId, s.isDir ? s.path : parentPath(s.path))
+  }
+
+  // Kontextmenü (Rechtsklick, auf dem Handy langes Drücken) mit den Knöpfen der Zeile; die Wahl
+  // der Laufzeit bleibt in der Zeile.
+  let ctx = $state(null)
+  function shareMenu(e, s) {
+    if (e) e.preventDefault()
+    const items = [
+      { icon: 'eye', label: t('files.open'), action: () => openShare(s) },
+      { icon: 'copy', label: t('share.copy'), action: () => copy(s) },
+      { icon: 'lock', label: t('share.password'), action: () => setPassword(s) },
+      { divider: true },
+      { icon: 'trash', label: t('share.delete'), danger: true, action: () => remove(s) },
+    ]
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : s.docId && s.docTitle ? s.docTitle : s.name, items }
+  }
+
   const when = (s) => formatDateTime(new Date(s * 1000).toISOString())
 </script>
 
@@ -75,8 +98,8 @@
 <!-- Pfeiltasten (lib/listnav.js): nur Fokus, Enter öffnet den Ort. -->
 <div use:listnav={{ activate: false }}>
 {#each shares || [] as s (s.id)}
-  <div class="share" class:expired={isExpired(s)}>
-    <button class="what" data-nav onclick={() => (s.docId && onopendoc ? onopendoc(s.docId) : onopen(s.areaId, s.isDir ? s.path : parentPath(s.path)))}>
+  <div class="share" class:expired={isExpired(s)} role="group" oncontextmenu={(e) => shareMenu(e, s)} use:longpress={() => shareMenu(null, s)}>
+    <button class="what" data-nav onclick={() => openShare(s)}>
       <Icon name={s.docId ? 'file-text' : s.isDir ? 'folder' : 'file'} />
       <span class="text">
         <strong>{s.docId && s.docTitle ? s.docTitle : s.name}</strong>
@@ -102,6 +125,10 @@
   </div>
 {/each}
 </div>
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
+{/if}
 
 <style>
   .empty {

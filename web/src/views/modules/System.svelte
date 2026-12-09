@@ -6,6 +6,8 @@
   import { formatDateTime, formatBytes } from '../../lib/format.js'
   import { navigate } from '../../lib/router.svelte.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
 
   let { me } = $props()
   let version = $state('')
@@ -66,6 +68,27 @@
 
   const fileUrl = (name) => '/api/admin/diag/file?' + new URLSearchParams({ name })
 
+  // Kontextmenüs (Rechtsklick, auf dem Handy langes Drücken): dieselben Aktionen wie die Knöpfe
+  // eines Jobs (nur Administratoren) bzw. einer Diagnose-Datei.
+  let ctx = $state(null)
+  function showMenu(e, title, items) {
+    e?.preventDefault()
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : title, items }
+  }
+
+  function jobMenu(e, job) {
+    if (!me.isAdmin) return
+    showMenu(e, job.name, [{ icon: 'play', label: t('system.run'), disabled: job.running, action: () => run(job.name) }])
+  }
+
+  function fileMenu(e, f) {
+    showMenu(e, f.name, [
+      { icon: 'download', label: t('system.diagDownload'), href: fileUrl(f.name) },
+      { divider: true },
+      { icon: 'trash', label: t('system.diagDelete'), danger: true, action: () => removeFile(f.name) },
+    ])
+  }
+
   onMount(async () => {
     version = (await get('/m/system/info').catch(() => ({}))).version ?? ''
     await Promise.all([load(), loadDiag()])
@@ -83,7 +106,7 @@
 {#if error}<p class="error">{error}</p>{/if}
 <div class="list">
   {#each jobs as job (job.name)}
-    <div class="card job">
+    <div class="card job" role="group" oncontextmenu={(e) => jobMenu(e, job)} use:longpress={() => jobMenu(null, job)}>
       <div class="info">
         <strong>{job.name}</strong>
         <span class="dim">{t('system.every', { n: Math.round(job.intervalSec / 60) })}</span>
@@ -119,7 +142,7 @@
   {/if}
   <div class="list">
     {#each diag.files as f (f.name)}
-      <div class="card job">
+      <div class="card job" role="group" oncontextmenu={(e) => fileMenu(e, f)} use:longpress={() => fileMenu(null, f)}>
         <div class="info">
           <strong>{f.name}</strong>
           <span class="dim">{t('system.diagKind.' + f.kind)}, {formatBytes(f.size)}, {formatDateTime(f.modified)}</span>
@@ -133,6 +156,10 @@
       <p class="dim">{t('system.diagNoFiles')}</p>
     {/each}
   </div>
+{/if}
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
 {/if}
 
 <style>

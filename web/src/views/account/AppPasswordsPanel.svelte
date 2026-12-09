@@ -5,6 +5,8 @@
   // einmal; widerrufen sperrt das Gerät sofort aus.
   import { onMount } from 'svelte'
   import Icon from '../Icon.svelte'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import { t, errorText, currentLanguage } from '../../lib/i18n.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
   import { publicOrigin } from '../../lib/instance.svelte.js'
@@ -63,6 +65,15 @@
     }
   }
 
+  // Kontextmenü eines App-Kennworts (Rechtsklick, auf dem Handy langes Drücken) mit dem Knopf der Zeile.
+  let ctx = $state(null)
+  function passwordMenu(e, p) {
+    e?.preventDefault()
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : p.name, items: [
+      { icon: 'trash', label: t('apppw.revoke'), danger: true, action: () => revoke(p) },
+    ] }
+  }
+
   async function copy(text, key) {
     try {
       await navigator.clipboard.writeText(text)
@@ -98,7 +109,7 @@
   {#if list.length}
     <ul class="list">
       {#each list as p (p.id)}
-        <li>
+        <li oncontextmenu={(e) => passwordMenu(e, p)} use:longpress={() => passwordMenu(null, p)}>
           <Icon name="devices" size={18} />
           <span class="grow">
             <strong>{p.name}</strong>
@@ -146,6 +157,10 @@
 
   {#if error}<p class="error">{error}</p>{/if}
 </div>
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
+{/if}
 
 <style>
   .warn {

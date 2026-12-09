@@ -13,6 +13,8 @@
   import PageBar from '../PageBar.svelte'
   import ContactEditor from '../contacts/ContactEditor.svelte'
   import BooksPage from '../contacts/BooksPage.svelte'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import { t, errorText, currentLanguage } from '../../lib/i18n.js'
   import { navigate } from '../../lib/router.svelte.js'
   import { modulePath } from '../../lib/routes.js'
@@ -122,12 +124,28 @@
     const seq = ++openSeq
     try {
       const c = await getContact(it.id)
-      if (seq !== openSeq) return
+      if (seq !== openSeq) return false
       selected = c
       mode = 'view'
+      return true
     } catch (err) {
       error = errorText(err)
+      return false
     }
+  }
+
+  // Kontextmenü eines Kontakts (Rechtsklick, auf dem Handy langes Drücken) mit den Aktionen der
+  // Anzeige: Bearbeiten und Löschen öffnen den Kontakt zuvor (sie wirken auf den angezeigten).
+  let ctx = $state(null)
+  function contactMenu(e, it) {
+    e?.preventDefault()
+    const items = [{ icon: 'eye', label: t('files.open'), action: () => open(it) }]
+    if (bookOf(it.addressBookId)?.canWrite) {
+      items.push({ icon: 'edit', label: t('contacts.edit'), action: async () => { if (await open(it)) mode = 'edit' } })
+      items.push({ divider: true })
+      items.push({ icon: 'trash', label: t('contacts.delete'), danger: true, action: async () => { if (await open(it)) remove() } })
+    }
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : it.name, items }
   }
 
   // Pfeil hoch und runter, Bild auf und ab (um die sichtbaren Zeilen), Pos1 und Ende gehen in der Liste von Kontakt zu Kontakt und zeigen ihn
@@ -276,7 +294,7 @@
           {#each sections as s (s.letter)}
             <h3 id={'contacts-letter-' + s.letter} class="letter">{s.letter}</h3>
             {#each s.items as it (it.id)}
-              <button class="row" class:on={selected?.id === it.id} data-contact-key={it.id} onclick={() => open(it)}>
+              <button class="row" class:on={selected?.id === it.id} data-contact-key={it.id} onclick={() => open(it)} oncontextmenu={(e) => contactMenu(e, it)} use:longpress={() => contactMenu(null, it)}>
                 <span class="avatar">{#if it.hasPhoto}<img src={photoUrl(it)} alt="" loading="lazy" />{:else}{initials(it.name)}{/if}</span>
                 <span class="meta">
                   <strong>{it.name}</strong>
@@ -323,6 +341,10 @@
   </div>
   {/if}
 </AppFrame>
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
+{/if}
 
 <style>
   .side {

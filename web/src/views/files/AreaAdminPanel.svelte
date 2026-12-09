@@ -10,6 +10,8 @@
   import ServerFolderDialog from '../ServerFolderDialog.svelte'
   import { startPathFor } from '../../lib/serverfs.js'
   import Icon from '../Icon.svelte'
+  import ContextMenu from './ContextMenu.svelte'
+  import { longpress } from './press.js'
   import { get, api, post } from '../../lib/api.js'
   import { t, errorText } from '../../lib/i18n.js'
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
@@ -143,6 +145,32 @@
     loadAccess()
   }
 
+  // Kontextmenüs (Rechtsklick, auf dem Handy langes Drücken): dieselben Aktionen wie die Knöpfe
+  // eines Bereichs bzw. eines verwaisten Ordners. Bereiche ohne Knöpfe (persönliche) ohne Menü.
+  let ctx = $state(null)
+  function showMenu(e, title, items) {
+    e?.preventDefault()
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : title, items }
+  }
+
+  function areaMenu(e, a) {
+    if (!areaHasAccess(a)) return
+    showMenu(e, a.name, [
+      { icon: 'lock', label: t('files.areaAccess'), action: () => (aclArea = a) },
+      { icon: 'edit', label: t('files.rename'), action: () => rename(a) },
+      { divider: true },
+      { icon: 'trash', label: t('files.areaDelete'), danger: true, action: () => remove(a) },
+    ])
+  }
+
+  function orphanMenu(e, o) {
+    showMenu(e, o.name, [
+      { icon: 'folder-plus', label: t('files.orphanAdopt'), action: () => adopt(o) },
+      { divider: true },
+      { icon: 'trash', label: t('files.orphanDelete'), danger: true, action: () => removeOrphan(o) },
+    ])
+  }
+
   function summaryText(s) {
     if (!s) return ''
     if (!s.count) return t('files.areaAccessAdmins')
@@ -159,7 +187,7 @@
 {#if error}<p class="error">{error}</p>{/if}
 {#if info}<p class="dim">{info}</p>{/if}
 {#each areas as a (a.id)}
-  <div class="row">
+  <div class="row" role="group" oncontextmenu={(e) => areaMenu(e, a)} use:longpress={() => areaMenu(null, a)}>
     <Icon name={a.kind === 'mount' ? 'server' : a.kind === 'personal' ? 'lock' : 'folder'} size={18} />
     <div class="info">
       <span>{a.name}</span>
@@ -185,7 +213,7 @@
   <h3 class="orphans">{t('files.orphans')}</h3>
   <p class="dim small">{t('files.orphansHint')}</p>
   {#each orphans as o (o.name)}
-    <div class="row">
+    <div class="row" role="group" oncontextmenu={(e) => orphanMenu(e, o)} use:longpress={() => orphanMenu(null, o)}>
       <Icon name="folder" size={18} />
       <div class="info">
         <span>{o.name}</span>
@@ -217,6 +245,10 @@
   {/if}
   <button class="accent">{t('files.areaCreate')}</button>
 </form>
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
+{/if}
 
 {#if serverPick}
   <ServerFolderDialog start={startPathFor(root)} onpick={serverPicked} onclose={() => (serverPick = false)} />

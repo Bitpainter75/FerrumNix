@@ -17,6 +17,8 @@
   import { navigate } from '../../lib/router.svelte.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
   import { t, errorText } from '../../lib/i18n.js'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
 
   // initial: gesetzt (eine Regel oder null für neu), öffnet der Dialog gleich das Formular und
   // schließt nach Speichern oder Abbrechen (Seite "Regeln" unter Verwalten); onsaved danach.
@@ -141,6 +143,20 @@
         })
       : '',
   )
+  // Kontextmenü einer Regel (Rechtsklick, auf dem Handy langes Drücken) mit dem Schalter und den
+  // Knöpfen der Zeile; nur für Regeln, die das Konto ändern darf.
+  let ctx = $state(null)
+  function ruleMenu(e, rule) {
+    if (!canEdit(rule)) return
+    if (e) e.preventDefault()
+    const items = [
+      { icon: rule.enabled ? 'check-square' : 'check', label: t('docs.enabled'), action: () => toggle(rule) },
+      { icon: 'edit', label: t('files.rename'), action: () => edit(rule) },
+      { divider: true },
+      { icon: 'trash', label: t('files.delete'), danger: true, action: () => remove(rule) },
+    ]
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : rule.name, items }
+  }
 </script>
 
 <Dialog title={direct ? (initial?.id ? t('docs.editRule') : t('docs.newRule')) : t('docs.manageRules')} {onclose} large>
@@ -149,7 +165,7 @@
   {#if !editing}
     <p class="dim">{t('docs.rulesHint')}</p>
     {#each rules as rule (rule.id)}
-      <div class="rule">
+      <div class="rule" role="group" oncontextmenu={(e) => ruleMenu(e, rule)} use:longpress={() => ruleMenu(null, rule)}>
         <input type="checkbox" checked={rule.enabled} disabled={!canEdit(rule)} onchange={() => toggle(rule)} aria-label={t('docs.enabled')} />
         <div class="info">
           <strong>{rule.name}</strong>
@@ -259,6 +275,10 @@
     </form>
   {/if}
 
+  <!-- Im Dialog, damit das Menü über ihm liegt (der Dialog hängt mit eigener Ebene am Ende der Seite). -->
+  {#if ctx}
+    <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
+  {/if}
   {#snippet actions()}
     {#if editing}
       <button onclick={() => (direct ? onclose?.() : (editing = null))}>{t('files.cancel')}</button>

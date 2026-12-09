@@ -6,6 +6,8 @@
   import Icon from '../Icon.svelte'
   import BackupBar from './BackupBar.svelte'
   import Dialog from '../files/Dialog.svelte'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import { listKeys, createKey, importKey, deleteKey, when } from '../../lib/backup.js'
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
   import { t, errorText } from '../../lib/i18n.js'
@@ -80,6 +82,24 @@
       error = err?.code === 'in_use' ? t('backup.key.inUse') : errorText(err)
     }
   }
+
+  // Kontextmenü eines Schlüssels (Rechtsklick, auf dem Handy langes Drücken): dieselben Aktionen
+  // wie die Knöpfe der Zeile.
+  let ctx = $state(null)
+  function keyMenu(e, k) {
+    e?.preventDefault()
+    ctx = {
+      x: e ? e.clientX : null,
+      y: e ? e.clientY : null,
+      title: e ? '' : k.name,
+      items: [
+        { icon: 'info', label: t('backup.key.show'), action: () => (shown = shown === k.id ? 0 : k.id) },
+        { icon: 'copy', label: t('backup.key.copy'), action: () => copy(k) },
+        { divider: true },
+        { icon: 'trash', label: t('backup.delete'), danger: true, action: () => remove(k) },
+      ],
+    }
+  }
 </script>
 
 <BackupBar
@@ -101,7 +121,7 @@
   <div class="bk-list">
     {#each keys as k (k.id)}
       <div class="card">
-        <div class="bk-row" style="padding: 0">
+        <div class="bk-row" style="padding: 0" role="group" oncontextmenu={(e) => keyMenu(e, k)} use:longpress={() => keyMenu(null, k)}>
           <Icon name="key" size={20} />
           <div class="bk-row-text">
             <strong>{k.name}</strong>
@@ -139,6 +159,10 @@
   <p class="dim bk-small">{t('backup.key.guideUrl')}</p>
   <pre class="bk-mono">ssh://u123456@u123456.your-storagebox.de:23/./borg/nas</pre>
 </div>
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
+{/if}
 
 {#if importing}
   <Dialog title={t('backup.key.import')} onclose={() => (importing = null)} wide>

@@ -10,6 +10,8 @@
   import PageBar from '../PageBar.svelte'
   import Icon from '../Icon.svelte'
   import AccountSectionsPage from '../AccountSectionsPage.svelte'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import { navigate } from '../../lib/router.svelte.js'
   import { sections as allSections } from '../../lib/sections.js'
 
@@ -188,6 +190,33 @@
     run(() => post(`/m/accounts/groups/${g.id}/members`, { userId: u.id, member }))
   }
 
+  // Kontextmenüs (Rechtsklick, auf dem Handy langes Drücken): dieselben Aktionen und Bedingungen
+  // wie die Knöpfe eines Kontos bzw. einer Gruppe.
+  let ctx = $state(null)
+  function showMenu(e, title, items) {
+    e?.preventDefault()
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : title, items }
+  }
+
+  function userMenu(e, u) {
+    const self = u.id === me.id
+    const items = [
+      { icon: 'layers', label: t('sections.title'), disabled: busy, action: () => navigate('/m/accounts/sections/' + u.id) },
+      { icon: 'key', label: t('accounts.setPassword'), disabled: busy, action: () => openPassword(u) },
+    ]
+    if (!self) items.push({ icon: 'shield', label: u.isAdmin ? t('accounts.revokeAdmin') : t('accounts.makeAdmin'), disabled: busy, action: () => toggleAdmin(u) })
+    if (u.totpEnabled) items.push({ icon: 'lock-open', label: t('accounts.resetTotp'), disabled: busy, action: () => resetTotp(u) })
+    const danger = []
+    if (u.hasVault && !self) danger.push({ icon: 'lock-key', label: t('accounts.vaultReset'), danger: true, disabled: busy, action: () => (vaultResetting = u) })
+    if (!self) danger.push({ icon: 'trash', label: t('accounts.delete'), danger: true, disabled: busy, action: () => deleteUser(u) })
+    if (danger.length) items.push({ divider: true }, ...danger)
+    showMenu(e, u.username, items)
+  }
+
+  function groupMenu(e, g) {
+    showMenu(e, g.name, [{ icon: 'trash', label: t('accounts.delete'), danger: true, disabled: busy, action: () => deleteGroup(g) }])
+  }
+
   // Liste laden, auch beim Zurückkehren von der Seite Bereiche (Zahl der Bereiche je Konto).
   $effect(() => {
     if (!sectionsFor) untrack(load)
@@ -226,7 +255,7 @@
   <div class="list">
     {#each users as u (u.id)}
       <div class="card item">
-        <div class="row">
+        <div class="row" role="group" oncontextmenu={(e) => userMenu(e, u)} use:longpress={() => userMenu(null, u)}>
           <div class="info">
             <strong>{u.username}{#if u.id === me.id}<span class="dim"> ({t('accounts.you')})</span>{/if}</strong>
             <span class="dim">
@@ -283,7 +312,7 @@
   <div class="list">
     {#each groups as g (g.id)}
       <div class="card item">
-        <div class="row">
+        <div class="row" role="group" oncontextmenu={(e) => groupMenu(e, g)} use:longpress={() => groupMenu(null, g)}>
           <strong>{g.name}</strong>
           <button class="danger" onclick={() => deleteGroup(g)} disabled={busy}>{t('accounts.delete')}</button>
         </div>
@@ -307,6 +336,10 @@
 
 <LibraryRootsAdmin {users} {groups} />
 
+{/if}
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
 {/if}
 
 {#if deleting}

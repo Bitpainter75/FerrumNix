@@ -8,6 +8,8 @@
   import BackupBar from './BackupBar.svelte'
   import MoveDialog from '../files/MoveDialog.svelte'
   import RunDialog from './RunDialog.svelte'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import { listRepositories, listArchives, listArchive, deleteArchive, restoreArchive, minimalSelection, childName, when, backupPath, relativeTime, archiveMemo, memoKey, remember, forgetRepo } from '../../lib/backup.js'
   import { get } from '../../lib/api.js'
   import { formatBytes } from '../../lib/format.js'
@@ -224,6 +226,45 @@
     navigate(diffPath(repoId, o.name, n.name))
   }
 
+  // Kontextmenüs (Rechtsklick, auf dem Handy langes Drücken): dieselben Aktionen wie die Knöpfe
+  // einer Archivzeile bzw. das Kästchen eines Eintrags im geöffneten Archiv.
+  let ctx = $state(null)
+  function showMenu(e, title, items) {
+    e?.preventDefault()
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : title, items }
+  }
+
+  function archiveMenu(e, a) {
+    const prev = previousArchive(archives, a)
+    showMenu(e, a.name, [
+      { icon: 'folder', label: t('backup.archive.open'), action: () => openArchive(a) },
+      { icon: 'diff', label: t('backup.diff.toPrevious'), disabled: !prev, action: () => diffPrevious(a) },
+      { icon: 'columns', label: t('backup.diff.compareWith'), disabled: archives.length < 2, action: () => compareWith(a) },
+      { divider: true },
+      { icon: 'trash', label: t('backup.archive.delete'), danger: true, action: () => remove(a) },
+    ])
+  }
+
+  // Eintrag im Archiv: wählen bzw. abwählen und nur diesen Eintrag wiederherstellen. Ist ein
+  // Elternordner gewählt, lässt sich der Eintrag wie beim Kästchen nicht einzeln abwählen.
+  function entryMenu(ev, e) {
+    const own = selected.has(e.path)
+    const inherited = isSelected(e.path) && !own
+    showMenu(ev, childName(e.path), [
+      own
+        ? { icon: 'check', label: t('select.none'), action: () => select(e.path, false) }
+        : { icon: 'check', label: t('select.item', { name: childName(e.path) }), disabled: inherited, action: () => select(e.path, true) },
+      {
+        icon: 'restore',
+        label: t('backup.restore.button', { n: 1 }),
+        action: () => {
+          selected = new Set([e.path])
+          startRestore()
+        },
+      },
+    ])
+  }
+
   const fmtStart = (s) => (typeof s === 'number' ? when(s) : s ? new Date(s).toLocaleString() : '')
   let ownArea = $derived(areas.find((a) => a.own) ?? areas[0])
 </script>
@@ -254,7 +295,7 @@
     <div class="tree" use:listnav={{ activate: false }}>
       {#each visible as { e, depth } (e.path)}
         {@const sel = isSelected(e.path)}
-        <div class="node" class:sel style:padding-left={8 + depth * 18 + 'px'}>
+        <div class="node" class:sel style:padding-left={8 + depth * 18 + 'px'} role="group" oncontextmenu={(ev) => entryMenu(ev, e)} use:longpress={() => entryMenu(null, e)}>
           <input type="checkbox" checked={sel} disabled={sel && !selected.has(e.path)} onchange={(ev) => select(e.path, ev.currentTarget.checked)} aria-label={childName(e.path)} />
           {#if e.type === 'd'}
             <button class="exp" data-nav onclick={() => toggle(e)} aria-expanded={expanded.has(e.path)}>
@@ -285,7 +326,7 @@
   <div class="bk-list" use:listnav={{ activate: false }}>
     {#each archives as a (a.name)}
       {@const prev = previousArchive(archives, a)}
-      <div class="card bk-row">
+      <div class="card bk-row" role="group" oncontextmenu={(e) => archiveMenu(e, a)} use:longpress={() => archiveMenu(null, a)}>
         <Icon name="archive" size={20} />
         <button class="bk-row-text open" data-nav onclick={() => openArchive(a)}>
           <strong class="bk-mono">{a.name}</strong>
@@ -322,6 +363,10 @@
     onclose={() => (restoring = false)}
     onconfirm={doRestore}
   />
+{/if}
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
 {/if}
 
 {#if openRun}

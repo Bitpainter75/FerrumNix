@@ -23,6 +23,9 @@
   import { iconFor } from '../files/icons.js'
   import { navigate } from '../../lib/router.svelte.js'
   import { calendarLink } from '../../lib/calendar.js'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
+  import { nativeTarget } from './ctxtarget.js'
 
   // onopenother(doc): ein anderes Dokument (das Vorhandene einer Dublette) im Betrachter zeigen.
   let { doc, areas, onfiled, onopen, onopenother, onlater, onchanged } = $props()
@@ -138,9 +141,28 @@
     if (!a) return ''
     return a.own ? t('files.myFiles') : a.kind === 'personal' ? t('files.sharedBy', { name: a.ownerName }) : a.name
   }
+
+  // Kontextmenü der Karte (Rechtsklick, auf dem Handy langes Drücken) mit den Knöpfen der Karte
+  // und denselben Bedingungen; in Eingabefeldern bleibt das Menü des Browsers.
+  let ctx = $state(null)
+  function cardMenu(e) {
+    if (e) e.preventDefault()
+    const items = [{ icon: 'eye', label: t('files.open'), action: () => onopen?.(doc) }]
+    if (pdfOk && canWrite && isPdf(doc.path)) items.push({ icon: 'pages', label: t('pdf.edit'), action: () => (editingPages = true) })
+    if (hasSection('calendar')) items.push({ icon: 'calendar', label: t('calendar.fromDocument'), action: () => navigate(calendarLink({ doc: { area: doc.areaId, path: doc.path } })) })
+    if (doc.duplicateOf) items.push({ icon: 'eye', label: t('docs.openExisting'), action: openExisting })
+    items.push({ divider: true })
+    items.push({ icon: 'clock', label: t('docs.later'), action: () => onlater?.(doc) })
+    if (canWrite) items.push({ icon: 'check', label: t('docs.file'), disabled: busy || !effectiveSP, action: file })
+    if (doc.duplicateOf && canWrite) {
+      items.push({ divider: true })
+      items.push({ icon: 'trash', label: t('docs.deleteDuplicate'), danger: true, action: deleteDuplicate })
+    }
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : title || docTitle(doc), items }
+  }
 </script>
 
-<article class="card inbox-card">
+<article class="card inbox-card" oncontextmenu={(e) => !nativeTarget(e) && cardMenu(e)} use:longpress={(ev) => !nativeTarget(ev) && cardMenu(null)}>
   <button class="preview" onclick={() => onopen?.(doc)} title={t('files.open')}>
     {#if hasThumb(doc.name) && !thumbFailed}
       {#if doc.id}
@@ -219,6 +241,10 @@
     </div>
   </div>
 </article>
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
+{/if}
 
 {#if editingPages}
   <PdfEditor

@@ -17,12 +17,17 @@
     }
   })
 
+  // Esc schließt nur das Menü: in der Einfangphase abgefangen, damit ein Dialog darunter (etwa der
+  // Versionsverlauf) oder die Seite die Taste nicht auch noch bekommt.
   function onkey(e) {
-    if (e.key === 'Escape') onclose()
+    if (e.key !== 'Escape') return
+    e.stopPropagation()
+    e.preventDefault()
+    onclose()
   }
 </script>
 
-<svelte:window onkeydown={onkey} onresize={onclose} />
+<svelte:window onkeydowncapture={onkey} onresize={onclose} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <div class="scrim" class:sheet={x === null} role="presentation" onclick={onclose} oncontextmenu={(e) => { e.preventDefault(); onclose() }}>
@@ -43,7 +48,7 @@
       {:else if it.href}
         <a class="item" class:danger={it.danger} href={it.href} role="menuitem" onclick={onclose}><Icon name={it.icon} size={18} /><span>{it.label}</span></a>
       {:else}
-        <button class="item" class:danger={it.danger} role="menuitem" disabled={it.disabled} onclick={() => { onclose(); it.action() }}><Icon name={it.icon} size={18} /><span>{it.label}</span></button>
+        <button class="item" class:danger={it.danger} role="menuitem" disabled={it.disabled} onclick={() => { onclose(); it.action() }}><Icon name={it.icon} size={18} />{#if it.hint}<span class="two-line"><span>{it.label}</span><small>{it.hint}</small></span>{:else}<span>{it.label}</span>{/if}</button>
       {/if}
     {/each}
   </div>
@@ -112,6 +117,18 @@
 
   .item:hover {
     background: var(--surface-2);
+  }
+
+  /* hint: kleine Zeile unter der Beschriftung, etwa warum ein Eintrag gesperrt ist (wie Menu). */
+  .two-line {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .two-line small {
+    color: var(--text-dim);
+    font-size: 0.78rem;
   }
 
   .item.danger {

@@ -14,6 +14,7 @@
   import Icon from '../Icon.svelte'
   import PageBar from '../PageBar.svelte'
   import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import { t, errorText } from '../../lib/i18n.js'
   import { langState as lang } from '../../lib/lang.svelte.js'
   import { DRAG_TYPE } from '../../lib/files.js'
@@ -271,11 +272,13 @@
     link.remove()
   }
 
+  // Ohne Ereignis (langes Drücken) als Blatt von unten mit Überschrift.
   function coverMenu(e) {
-    e.preventDefault()
+    e?.preventDefault()
     ctx = {
-      x: e.clientX,
-      y: e.clientY,
+      x: e ? e.clientX : null,
+      y: e ? e.clientY : null,
+      title: e ? '' : t('tags.coverColumn'),
       items: [
         { label: t('tags.coverChoose'), action: () => fileInput.click() },
         { label: t('tags.coverSearch'), action: searchCover, disabled: searchBusy },
@@ -315,7 +318,7 @@
     >
       <p class="muted center">{t('tags.coverColumn')}</p>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="coverarea" oncontextmenu={coverMenu}>
+      <div class="coverarea" oncontextmenu={coverMenu} use:longpress={() => coverMenu(null)}>
         <span class="note"><Icon name="music" size={56} /></span>
         {#key coverSrc}
           <img src={coverSrc} alt="" class:hidden={!hasCover && !chosen} onload={measure} onerror={() => !chosen && (embedded = null)} />
@@ -371,7 +374,7 @@
 </div>
 
 {#if ctx}
-  <ContextMenu x={ctx.x} y={ctx.y} items={ctx.items} onclose={() => (ctx = null)} />
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
 {/if}
 
 <style>

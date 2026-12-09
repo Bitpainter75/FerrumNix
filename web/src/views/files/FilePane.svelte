@@ -17,6 +17,7 @@
   import { resolveViewPref, cachedPrefs, loadPrefs, rememberPref } from '../../lib/viewprefs.js'
   import { moveCursor, targetsOf, toggleMark, uploadTarget } from '../../lib/dualpane.js'
   import { startDrag, currentDrag, endDrag, finePointer } from './dnd.js'
+  import { longpress } from './press.js'
 
   let {
     area,
@@ -445,6 +446,7 @@
             onclick={(e) => clickRow(e, it)}
             ondblclick={() => openItem(it)}
             oncontextmenu={(e) => contextRow(e, it)}
+            use:longpress={() => oncontext?.({ clientX: null, clientY: null, preventDefault() {} }, it)}
           >
             <span class="col name"><FileBadge item={it} small /><span class="nm">{it.name}</span></span>
             <span class="col size">{it.isDir ? '' : formatBytes(it.size)}</span>

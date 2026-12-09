@@ -6,6 +6,8 @@
   import LibraryTargetsDialog from './music/LibraryTargetsDialog.svelte'
   import MoveDialog from './files/MoveDialog.svelte'
   import Icon from './Icon.svelte'
+  import ContextMenu from './files/ContextMenu.svelte'
+  import { longpress } from './files/press.js'
   import { t, errorText } from '../lib/i18n.js'
   import { get } from '../lib/api.js'
   import { askConfirm } from '../lib/ask.svelte.js'
@@ -84,6 +86,23 @@
     }
   }
 
+  // Kontextmenü eines Ordners (Rechtsklick, auf dem Handy langes Drücken): dieselben Aktionen wie
+  // die Knöpfe der Zeile.
+  let ctx = $state(null)
+  function rootMenu(e, r) {
+    e?.preventDefault()
+    ctx = {
+      x: e ? e.clientX : null,
+      y: e ? e.clientY : null,
+      title: e ? '' : rootLabel(r, areas),
+      items: [
+        { icon: 'users', label: t('libroots.targets'), action: () => edit(r) },
+        { divider: true },
+        { icon: 'trash', label: t('libroots.remove'), danger: true, action: () => remove(r) },
+      ],
+    }
+  }
+
   function names(list) {
     return list.map((p) => p.name).join(', ')
   }
@@ -115,7 +134,7 @@
       <div class="list">
         {#each list as r (r.id)}
           {@const st = rootState(r)}
-          <div class="card item">
+          <div class="card item" role="group" oncontextmenu={(e) => rootMenu(e, r)} use:longpress={() => rootMenu(null, r)}>
             <div class="row">
               <span class="label"><Icon name="folder" size={16} /> {rootLabel(r, areas)}</span>
               <span class="buttons">
@@ -141,6 +160,10 @@
     </div>
   {/each}
 </section>
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
+{/if}
 
 {#if picking}
   <MoveDialog

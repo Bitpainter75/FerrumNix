@@ -6,6 +6,8 @@
   // dieses Gerät ab, die Ordner wählt man unter Mail, Postfächer.
   import { onMount } from 'svelte'
   import Icon from '../Icon.svelte'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import { t } from '../../lib/i18n.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
   import { formatBytes, formatDateTime } from '../../lib/format.js'
@@ -57,6 +59,17 @@
   function label(it) {
     return it.name || t('offline.kind.' + it.kind)
   }
+
+  // Kontextmenü eines Eintrags (Rechtsklick, auf dem Handy langes Drücken) mit den Knöpfen der Zeile.
+  let ctx = $state(null)
+  function itemMenu(e, it) {
+    e?.preventDefault()
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : label(it), items: [
+      { icon: 'refresh', label: t('offline.refresh'), disabled: offline.refreshing || isLoading(it.id) || offline.active, action: () => refresh(it.id) },
+      { divider: true },
+      { icon: 'trash', label: t('offline.remove'), danger: true, action: () => remove(it) },
+    ] }
+  }
 </script>
 
 <div class="panel">
@@ -83,7 +96,7 @@
     {#if offline.items.length}
       <ul class="items">
         {#each offline.items as it (it.id)}
-          <li>
+          <li oncontextmenu={(e) => itemMenu(e, it)} use:longpress={() => itemMenu(null, it)}>
             <Icon name={icons[it.kind] || 'file'} size={18} />
             <div class="info">
               <span class="name" title={it.path || ''}>{label(it)}</span>
@@ -114,6 +127,10 @@
     </div>
   {/if}
 </div>
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
+{/if}
 
 <style>
   .switch {

@@ -11,6 +11,8 @@
   import TargetDialog from '../deploy/TargetDialog.svelte'
   import PreviewDialog from '../deploy/PreviewDialog.svelte'
   import DeployRunDialog from '../deploy/DeployRunDialog.svelte'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import { get } from '../../lib/api.js'
   import {
     listTargets,
@@ -116,6 +118,25 @@
     }
   }
 
+  // Kontextmenü eines Ziels (Rechtsklick, auf dem Handy langes Drücken): dieselben Aktionen wie
+  // die Knöpfe der Zeile, mit denselben Sperren während eines Laufs.
+  let ctx = $state(null)
+  function targetMenu(e, x) {
+    e?.preventDefault()
+    const busy = !!x.runId
+    const items = []
+    if (busy) items.push({ icon: 'eye', label: t('deploy.showRun'), action: () => (openRun = { id: x.runId, title: x.name }) })
+    items.push(
+      { icon: 'search', label: t('deploy.preview.action'), disabled: busy || !data.rcloneFound, action: () => (preview = x) },
+      { icon: 'deploy', label: t('deploy.runNow'), disabled: busy || !data.rcloneFound, action: () => start(x) },
+      { icon: 'clock', label: t('deploy.runs'), action: () => showHistory(x) },
+      { icon: 'edit', label: t('backup.edit'), disabled: busy, action: () => (editing = { target: x }) },
+      { divider: true },
+      { icon: 'trash', label: t('backup.delete'), danger: true, disabled: busy, action: () => remove(x) },
+    )
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : x.name, items }
+  }
+
   let lang = $derived(currentLanguage())
   const stateOf = (x) => (x.runId ? 'running' : x.state)
 </script>
@@ -133,7 +154,7 @@
   <div class="bk-list">
     {#each data.targets as x (x.id)}
       {@const st = stateOf(x)}
-      <div class="card bk-row">
+      <div class="card bk-row" role="group" oncontextmenu={(e) => targetMenu(e, x)} use:longpress={() => targetMenu(null, x)}>
         <span class="bk-dot {stateClass(st)}" title={t('deploy.state.' + st)}></span>
         <div class="bk-row-text">
           <strong>{x.name}</strong>
@@ -203,6 +224,10 @@
       {/each}
     </div>
   </Dialog>
+{/if}
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
 {/if}
 
 {#if openRun}

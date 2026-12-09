@@ -17,6 +17,7 @@
   import CalendarDialog from '../calendar/CalendarDialog.svelte'
   import SetupPage from '../calendar/SetupPage.svelte'
   import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import { t, errorText, currentLanguage } from '../../lib/i18n.js'
   import { navigate } from '../../lib/router.svelte.js'
   import { modulePath } from '../../lib/routes.js'
@@ -257,6 +258,17 @@
     }
   }
 
+  // Kontextmenü eines Kalenders in der Leiste (Rechtsklick, auf dem Handy langes Drücken):
+  // ein- und ausblenden und die Einstellungen wie Kästchen und Zahnrad der Zeile.
+  function calendarMenu(e, c) {
+    e?.preventDefault()
+    const items = [
+      { icon: c.hidden ? 'eye' : 'eye-slash', label: c.hidden ? t('calendar.show') : t('calendar.hide'), action: () => toggleCalendar(c) },
+      { icon: 'settings', label: t('calendar.editCalendar'), action: () => (calDialog = c) },
+    ]
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : c.name, items }
+  }
+
   async function toggleBirthdays() {
     try {
       await setHidden(0, !birthdaysInfo.hidden)
@@ -300,7 +312,7 @@
     <nav class="side">
       <div class="section">{t('calendar.calendars')}</div>
       {#each calendars as c (c.id)}
-        <div class="cal">
+        <div class="cal" role="group" oncontextmenu={(e) => calendarMenu(e, c)} use:longpress={() => calendarMenu(null, c)}>
           <label class="vis" title={c.hidden ? t('calendar.show') : t('calendar.hide')}>
             <input type="checkbox" checked={!c.hidden} onchange={() => toggleCalendar(c)} style="accent-color:{c.color}" />
             <span class="name">{c.name}</span>
@@ -350,7 +362,7 @@
     {:else if mode === 'agenda'}
       <AgendaView {days} {data} {colors} {calendars} onopen={openItem} oncontext={contextItem} onbirthday={() => navigate('/contacts')} />
     {:else}
-      <TasksView {calendars} {colors} {version} onopen={(it) => openById(it.id)} />
+      <TasksView {calendars} {colors} {version} onopen={(it) => openById(it.id)} oncontext={contextItem} />
     {/if}
   </div>
   {/if}

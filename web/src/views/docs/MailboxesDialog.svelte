@@ -12,6 +12,8 @@
   import { formatDateTime } from '../../lib/format.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
   import { t, errorText } from '../../lib/i18n.js'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
 
   // inline: als Inhalt einer Seite (Postfächer unter Verwalten der Sicht Dokumente, Postfächer
   // verwalten in Mail); "Neu" kommt dann über add(). autoNew: ohne Postfach gleich das Formular.
@@ -138,6 +140,20 @@
     const i = (docData.inboxes || []).find((x) => x.id === id)
     return i ? i.name : t('mail.personalInbox')
   }
+
+  // Kontextmenü eines Postfachs (Rechtsklick, auf dem Handy langes Drücken) mit den Knöpfen der
+  // Zeile.
+  let ctx = $state(null)
+  function mailboxMenu(e, mb) {
+    if (e) e.preventDefault()
+    const items = [
+      { icon: 'download', label: t('mail.fetchNow'), disabled: busy, action: () => fetchNow(mb) },
+      { icon: 'edit', label: t('mail.edit'), action: () => edit(mb) },
+      { divider: true },
+      { icon: 'trash', label: t('mail.delete'), danger: true, action: () => remove(mb) },
+    ]
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : mb.name, items }
+  }
 </script>
 
 <Dialog title={t('mail.title')} {onclose} wide {inline}>
@@ -229,7 +245,7 @@
     <p class="dim">{t('mail.intro')}</p>
     {#each list as mb (mb.id)}
       {@const st = mailState(mb)}
-      <div class="mb">
+      <div class="mb" role="group" oncontextmenu={(e) => mailboxMenu(e, mb)} use:longpress={() => mailboxMenu(null, mb)}>
         <span class="dot {st}" title={t('mail.state.' + st)}></span>
         <div class="text">
           <strong>{mb.name}</strong>
@@ -250,6 +266,10 @@
         <button class="accent" onclick={() => edit(null)}><Icon name="plus" size={16} /> {t('mail.add')}</button>
       </div>
     {/if}
+  {/if}
+  <!-- Im Dialog, damit das Menü über ihm liegt (der Dialog hängt mit eigener Ebene am Ende der Seite). -->
+  {#if ctx}
+    <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
   {/if}
 </Dialog>
 

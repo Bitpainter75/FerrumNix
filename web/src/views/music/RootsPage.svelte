@@ -13,6 +13,8 @@
   import MoveDialog from '../files/MoveDialog.svelte'
   import LibraryTargetsDialog from './LibraryTargetsDialog.svelte'
   import Icon from '../Icon.svelte'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import { t, errorText } from '../../lib/i18n.js'
   import { get } from '../../lib/api.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
@@ -167,6 +169,39 @@
 
   // Für Administratoren: gilt eine Zuweisung auch für das eigene Konto, steht sie in assigned.
   const mine = (id) => assigned.find((a) => a.id === id)
+
+  let ctx = $state(null) // Kontextmenü {x, y, title, items}
+
+  function showMenu(e, title, items) {
+    e?.preventDefault?.()
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : title, items }
+  }
+
+  // Schalter "Anzeigen" als Menüeintrag: Kästchen gesetzt oder leer wie in der Zeile.
+  function showItem(id, hidden) {
+    return { icon: hidden ? 'box' : 'check-square', label: t('libroots.show'), action: () => setShown(id, hidden) }
+  }
+
+  // Kontextmenü eines eigenen Ordners: zuweisen (nur Administratoren) und entfernen.
+  function ownMenu(e, r, i) {
+    const items = []
+    if (admin) {
+      const shared = assignmentAt(admin, r.area, r.path)
+      items.push({ icon: 'users', label: shared ? t('libroots.targets') : t('libroots.assignOwn'), action: () => assignOwn(r) }, { divider: true })
+    }
+    items.push({ icon: 'close', label: t('roots.remove'), danger: true, action: () => save(roots.filter((_, j) => j !== i)) })
+    showMenu(e, rootLabel(r, areas), items)
+  }
+
+  // Kontextmenü einer Zuweisung in der Verwaltung: Ziele, Anzeigen (gilt sie für das eigene
+  // Konto) und entfernen.
+  function adminMenu(e, r) {
+    const own = mine(r.id)
+    const items = [{ icon: 'users', label: t('libroots.targets'), action: () => edit(r) }]
+    if (own) items.push(showItem(r.id, own.hidden))
+    items.push({ divider: true }, { icon: 'trash', label: t('libroots.remove'), danger: true, action: () => remove(r) })
+    showMenu(e, rootLabel(r, areas), items)
+  }
 </script>
 
 <PageBar icon="folder" {title} newLabel={t('roots.add')} onnew={areas.length ? () => (picking = 'own') : null}>
@@ -183,7 +218,7 @@
   <ul class="roots">
     {#each roots as r, i (r.area + ':' + r.path)}
       {@const shared = admin ? assignmentAt(admin, r.area, r.path) : null}
-      <li class:bad={!r.ok}>
+      <li class:bad={!r.ok} oncontextmenu={(e) => ownMenu(e, r, i)} use:longpress={() => ownMenu(null, r, i)}>
         <Icon name="folder" size={16} />
         <span class="grow">
           {rootLabel(r, areas)}
@@ -210,7 +245,7 @@
       {#each admin as r (r.id)}
         {@const st = rootState(r)}
         {@const own = mine(r.id)}
-        <li class="assign" class:off={own?.hidden}>
+        <li class="assign" class:off={own?.hidden} oncontextmenu={(e) => adminMenu(e, r)} use:longpress={() => adminMenu(null, r)}>
           <div class="line">
             <Icon name="folder" size={16} />
             <span class="grow">{rootLabel(r, areas)}</span>
@@ -245,7 +280,7 @@
     <p class="dim small">{t('libroots.assignedHint')}</p>
     <ul class="roots">
       {#each assigned as a (a.id)}
-        <li class:bad={!a.ok} class:off={a.hidden}>
+        <li class:bad={!a.ok} class:off={a.hidden} oncontextmenu={(e) => showMenu(e, rootLabel(a, areas), [showItem(a.id, a.hidden)])} use:longpress={() => showMenu(null, rootLabel(a, areas), [showItem(a.id, a.hidden)])}>
           <Icon name="folder" size={16} />
           <span class="grow">
             {rootLabel(a, areas)}
@@ -280,6 +315,10 @@
     onconfirm={chosen}
     onclose={() => (picking = '')}
   />
+{/if}
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
 {/if}
 
 {#if editing}

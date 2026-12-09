@@ -5,6 +5,8 @@
   // ein Administrator (Kontenverwaltung).
   import { onMount } from 'svelte'
   import Icon from '../Icon.svelte'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import RecoveryKeyBox from './RecoveryKeyBox.svelte'
   import { t, errorText } from '../../lib/i18n.js'
   import { AUTOLOCK_CHOICES } from '../../lib/vault.js'
@@ -64,6 +66,15 @@
     } finally {
       busy = false
     }
+  }
+
+  // Kontextmenü eines Passkeys (Rechtsklick, auf dem Handy langes Drücken) mit dem Knopf der Zeile.
+  let ctx = $state(null)
+  function passkeyMenu(e, p) {
+    e?.preventDefault()
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : p.label, items: [
+      { icon: 'trash', label: t('vault.passkeyRemove'), danger: true, action: () => dropPasskey(p) },
+    ] }
   }
 
   async function dropPasskey(p) {
@@ -156,7 +167,7 @@
       {#if vault.passkeys.length}
         <ul class="pk-list">
           {#each vault.passkeys as p (p.id)}
-            <li>
+            <li oncontextmenu={(e) => passkeyMenu(e, p)} use:longpress={() => passkeyMenu(null, p)}>
               <Icon name="fingerprint" size={18} />
               <span class="pk-meta">
                 <strong>{p.label}{#if mine.has(p.credentialId)} <span class="badge-here">{t('vault.passkeyThisDevice')}</span>{/if}</strong>
@@ -209,6 +220,10 @@
   {#if msg}<p class="ok-msg">{msg}</p>{/if}
   {#if error}<p class="error">{error}</p>{/if}
 </div>
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
+{/if}
 
 <style>
   .page {

@@ -12,6 +12,8 @@
   import Dialog from '../files/Dialog.svelte'
   import InviteCard from './InviteCard.svelte'
   import ToInboxDialog from './ToInboxDialog.svelte'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import { t, errorText } from '../../lib/i18n.js'
   import { formatDateTime, formatBytes } from '../../lib/format.js'
   import { findConflicts, resolveConflicts } from '../../lib/conflicts.js'
@@ -160,6 +162,16 @@
       notice = t('mailclient.offlineAttachment')
     }
   }
+
+  // Kontextmenü eines Anhangs (Rechtsklick, auf dem Handy langes Drücken) mit den Aktionen der Zeile.
+  let ctx = $state(null)
+  function attMenu(e, a) {
+    e?.preventDefault()
+    const items = [{ icon: 'eye', label: t('files.open'), action: () => openAttachment(a) }]
+    if (areas.length && hasSection('files')) items.push({ icon: 'folder', label: t('mailclient.saveToFiles'), disabled: offline.active, action: () => (saveFor = [a]) })
+    items.push({ icon: 'download', label: t('mailclient.download'), action: () => download(a) })
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : a.name, items }
+  }
 </script>
 
 <article class="msg">
@@ -243,7 +255,7 @@
   {#if atts.length}
     <div class="atts">
       {#each atts as a (a.index)}
-        <div class="att">
+        <div class="att" role="group" oncontextmenu={(e) => attMenu(e, a)} use:longpress={() => attMenu(null, a)}>
           <button class="att-main" onclick={() => openAttachment(a)} title={a.name}>
             <Icon name={a.type.startsWith('image/') ? 'image' : 'paperclip'} size={16} />
             <span class="att-name">{a.name}</span>
@@ -278,6 +290,10 @@
     {/if}
   </div>
 </article>
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
+{/if}
 
 {#if saveFor}
   <MoveDialog

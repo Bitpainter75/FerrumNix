@@ -4,6 +4,8 @@
   // Adressbücher anderer erscheinen nur zur Information. "Neu" in der Leiste der Seite ruft create().
   import { onMount } from 'svelte'
   import Icon from '../Icon.svelte'
+  import ContextMenu from '../files/ContextMenu.svelte'
+  import { longpress } from '../files/press.js'
   import { t, errorText } from '../../lib/i18n.js'
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
   import { createBook, updateBook, deleteBook, setShares, listPeople, exportUrl } from '../../lib/contacts.js'
@@ -60,6 +62,22 @@
     addUser = ''
     share(b, id, false)
   }
+
+  // Kontextmenü eines Adressbuchs (Rechtsklick, auf dem Handy langes Drücken) mit den Knöpfen der Zeile.
+  let ctx = $state(null)
+  function bookMenu(e, b) {
+    e?.preventDefault()
+    const items = [{ icon: 'download', label: t('contacts.export'), href: exportUrl(b.id) }]
+    if (b.own) {
+      items.push({ icon: 'share', label: t('contacts.share'), action: () => (sharing = sharing === b.id ? null : b.id) })
+      items.push({ icon: 'edit', label: t('contacts.rename'), action: () => rename(b) })
+      if (!b.isDefault) {
+        items.push({ divider: true })
+        items.push({ icon: 'trash', label: t('contacts.bookDelete'), danger: true, action: () => remove(b) })
+      }
+    }
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : b.name, items }
+  }
 </script>
 
 <div class="page">
@@ -67,7 +85,7 @@
   <ul class="books">
     {#each books as b (b.id)}
       <li class="card">
-        <div class="row">
+        <div class="row" role="group" oncontextmenu={(e) => bookMenu(e, b)} use:longpress={() => bookMenu(null, b)}>
           <span class="dot" style:background={b.color || 'var(--accent)'}></span>
           <span class="name">
             <strong>{b.name}</strong>
@@ -117,6 +135,10 @@
     {/each}
   </ul>
 </div>
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
+{/if}
 
 <style>
   .books {

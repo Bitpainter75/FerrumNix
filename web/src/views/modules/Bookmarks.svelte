@@ -735,7 +735,7 @@
       {#if subfolders.length}
         <div class="subfolders">
           {#each subfolders as f (f.id)}
-            <button class="subfolder" onclick={() => goFolder(f.id)} oncontextmenu={(e) => { e.preventDefault(); folderMenu(e, f) }}>
+            <button class="subfolder" onclick={() => goFolder(f.id)} oncontextmenu={(e) => { e.preventDefault(); folderMenu(e, f) }} use:longpress={() => folderMenu(null, f)}>
               <Icon name="folder" size={20} /><span class="sfname">{f.name}</span>
               {#if f.count}<span class="dim small">{f.count}</span>{/if}
             </button>

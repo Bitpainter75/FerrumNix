@@ -4,6 +4,7 @@
   // Leere legt einen Termin an. Auf dem Handy öffnet ein Tipp den Termin, Ziehen gibt es dort
   // nicht (das Raster soll scrollen).
   import { onMount } from 'svelte'
+  import { longpress } from '../files/press.js'
   import { t, currentLanguage } from '../../lib/i18n.js'
   import { toDateKey, layoutDay, snapMinutes, movedTimes, parseTime, sameDay } from '../../lib/calendar.js'
 
@@ -124,7 +125,7 @@
           <button class="pill bday" onclick={() => onbirthday?.(b)} title={b.name}>{b.name}{b.age ? ` (${b.age})` : ''}</button>
         {/each}
         {#each col.allDay as it (it.id + ':' + it.recurrence)}
-          <button class="pill" class:done={it.completed} style="--ev:{colors[it.calendarId] || 'var(--accent)'}" onclick={() => onopen?.(it)} oncontextmenu={(e) => oncontext?.(e, it)} title={it.summary}>
+          <button class="pill" class:done={it.completed} style="--ev:{colors[it.calendarId] || 'var(--accent)'}" onclick={() => onopen?.(it)} oncontextmenu={(e) => oncontext?.(e, it)} use:longpress={(e) => oncontext?.(e, it)} title={it.summary}>
             {#if it.kind === 'todo'}<span class="box" class:checked={it.completed}></span>{/if}{it.summary || t('calendar.untitled')}
           </button>
         {/each}
@@ -150,6 +151,8 @@
                 style={blockStyle(b, ci)}
                 onpointerdown={(e) => pointerDown(e, b.item)}
                 onclick={(e) => clickEvent(e, b.item)}
+                oncontextmenu={(e) => oncontext?.(e, b.item)}
+                use:longpress={(e) => oncontext?.(e, b.item)}
                 title={b.item.summary}
               >
                 <span class="t">{timeText(b.item)}</span>

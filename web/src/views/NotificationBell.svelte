@@ -6,6 +6,8 @@
   // Mitteilungen, bietet die Liste an, sie einzuschalten (oder sagt, warum es nicht geht).
   import { onMount, onDestroy } from 'svelte'
   import Icon from './Icon.svelte'
+  import ContextMenu from './files/ContextMenu.svelte'
+  import { longpress } from './files/press.js'
   import { listNotifications, markNotificationsRead, notificationText } from '../lib/docs.js'
   import { reloadInboxes } from '../lib/docstore.svelte.js'
   import { navigate } from '../lib/router.svelte.js'
@@ -102,6 +104,16 @@
     if (n.link) navigate(n.link)
   }
 
+  // Kontextmenü eines Hinweises (Rechtsklick, auf dem Handy langes Drücken): Öffnen wie ein Klick.
+  // Es hängt innerhalb der Glocke, damit ein Klick darin die Liste nicht schließt.
+  let ctx = $state(null)
+  function itemMenu(e, n) {
+    e?.preventDefault()
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : notificationText(n, t).title, items: [
+      { icon: 'eye', label: t('files.open'), action: () => choose(n) },
+    ] }
+  }
+
   async function readAll() {
     await markNotificationsRead('all').catch(() => {})
     poll()
@@ -112,7 +124,7 @@
   }
 
   function onkey(e) {
-    if (e.key === 'Escape') open = false
+    if (e.key === 'Escape' && !ctx) open = false
   }
 
   const when = (s) => formatDateTime(new Date(s * 1000).toISOString())
@@ -151,7 +163,7 @@
       {/if}
       {#each items as n (n.id)}
         {@const text = notificationText(n, t)}
-        <button class="item" class:unread={!n.read} onclick={() => choose(n)}>
+        <button class="item" class:unread={!n.read} onclick={() => choose(n)} oncontextmenu={(e) => itemMenu(e, n)} use:longpress={() => itemMenu(null, n)}>
           <span class="dot"></span>
           <span class="text">
             <span class="ttl">{text.title}</span>
@@ -168,6 +180,9 @@
         </div>
       {/if}
     </div>
+  {/if}
+  {#if ctx}
+    <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
   {/if}
 </div>
 
