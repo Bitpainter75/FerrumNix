@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.10
 
 - Image: based on Alpine 3.23 with a newer text recognition that no longer fails on some PDFs ("pikepdf.Object is not a Dictionary or Stream") and reads PDFs with an owner password directly.
 - Documents: text recognition copes with more difficult files. With PDF files left unchanged, digitally signed PDFs are recognised too (the file stays signed). A PDF with a damaged structure or with an owner password only is repaired or unlocked into a temporary copy and recognised from there, the original stays as it is. If recognition still fails but the PDF already has a text layer, that text is used and the document no longer counts as "Without text". PNG pictures with transparency are put on a white background first instead of failing.
