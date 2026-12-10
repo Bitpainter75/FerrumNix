@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.9
 
 - Documents: a date in the file name now wins over a date found in the text. A new inbox document gets its title from the file name and a date from the file name right away, and in an inbox subfolder structure (correspondent/year) also the correspondent and year, before text recognition runs. The values show in the details panel at once and stay until you change them; the date from the text and rule suggestions follow later.
 - Documents: inboxes can be filtered by correspondent, document type, tags and search term.
