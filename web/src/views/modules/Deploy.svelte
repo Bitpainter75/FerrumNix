@@ -134,7 +134,7 @@
       { divider: true },
       { icon: 'trash', label: t('backup.delete'), danger: true, disabled: busy, action: () => remove(x) },
     )
-    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : x.name, items }
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : x.name, items, key: x.id }
   }
 
   let lang = $derived(currentLanguage())
@@ -154,7 +154,7 @@
   <div class="bk-list">
     {#each data.targets as x (x.id)}
       {@const st = stateOf(x)}
-      <div class="card bk-row" role="group" oncontextmenu={(e) => targetMenu(e, x)} use:longpress={() => targetMenu(null, x)}>
+      <div class="card bk-row hover-pick" class:ctx-on={ctx?.key === x.id} role="group" oncontextmenu={(e) => targetMenu(e, x)} use:longpress={() => targetMenu(null, x)}>
         <span class="bk-dot {stateClass(st)}" title={t('deploy.state.' + st)}></span>
         <div class="bk-row-text">
           <strong>{x.name}</strong>

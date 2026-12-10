@@ -92,6 +92,7 @@
       x: e ? e.clientX : null,
       y: e ? e.clientY : null,
       title: e ? '' : r.name,
+      key: r.id,
       items: [
         { icon: 'clock', label: t('backup.nav.archives'), action: () => navigate(backupPath('archives', 'repo=' + r.id)) },
         { icon: 'refresh', label: t('backup.repo.check'), disabled: checking === r.id, action: () => check(r) },
@@ -128,7 +129,7 @@
   <div class="bk-list">
     {#each repos as r (r.id)}
       {@const st = repoState(r)}
-      <div class="card bk-row" role="group" oncontextmenu={(e) => repoMenu(e, r)} use:longpress={() => repoMenu(null, r)}>
+      <div class="card bk-row hover-pick" class:ctx-on={ctx?.key === r.id} role="group" oncontextmenu={(e) => repoMenu(e, r)} use:longpress={() => repoMenu(null, r)}>
         <span class="bk-dot {st}"></span>
         <div class="bk-row-text">
           <strong>{r.name}</strong>

@@ -589,3 +589,15 @@ img[data-img='loading'],
 img[data-img='error'] {
   visibility: hidden;
 }
+
+/* Karten mit Kontextmenü auf den Verwaltungsseiten (Repositorys, Archive, Schlüssel, Ziele, Jobs
+   und ähnliche): Akzentrahmen beim Überfahren wie bei auswählbaren Einträgen, und solange ihr
+   Kontextmenü offen ist, bleibt die Karte hervorgehoben. */
+.card.hover-pick:hover {
+  border-color: var(--accent);
+}
+
+.card.hover-pick.ctx-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}

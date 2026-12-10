@@ -95,6 +95,7 @@
       x: e ? e.clientX : null,
       y: e ? e.clientY : null,
       title: e ? '' : rootLabel(r, areas),
+      key: r.id,
       items: [
         { icon: 'users', label: t('libroots.targets'), action: () => edit(r) },
         { divider: true },
@@ -134,7 +135,7 @@
       <div class="list">
         {#each list as r (r.id)}
           {@const st = rootState(r)}
-          <div class="card item" role="group" oncontextmenu={(e) => rootMenu(e, r)} use:longpress={() => rootMenu(null, r)}>
+          <div class="card item hover-pick" class:ctx-on={ctx?.key === r.id} role="group" oncontextmenu={(e) => rootMenu(e, r)} use:longpress={() => rootMenu(null, r)}>
             <div class="row">
               <span class="label"><Icon name="folder" size={16} /> {rootLabel(r, areas)}</span>
               <span class="buttons">

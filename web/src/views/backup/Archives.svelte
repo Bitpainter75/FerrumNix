@@ -229,9 +229,9 @@
   // Kontextmenüs (Rechtsklick, auf dem Handy langes Drücken): dieselben Aktionen wie die Knöpfe
   // einer Archivzeile bzw. das Kästchen eines Eintrags im geöffneten Archiv.
   let ctx = $state(null)
-  function showMenu(e, title, items) {
+  function showMenu(e, title, items, key = title) {
     e?.preventDefault()
-    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : title, items }
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : title, items, key }
   }
 
   function archiveMenu(e, a) {
@@ -326,7 +326,7 @@
   <div class="bk-list" use:listnav={{ activate: false }}>
     {#each archives as a (a.name)}
       {@const prev = previousArchive(archives, a)}
-      <div class="card bk-row" role="group" oncontextmenu={(e) => archiveMenu(e, a)} use:longpress={() => archiveMenu(null, a)}>
+      <div class="card bk-row hover-pick" class:ctx-on={ctx?.key === a.name} role="group" oncontextmenu={(e) => archiveMenu(e, a)} use:longpress={() => archiveMenu(null, a)}>
         <Icon name="archive" size={20} />
         <button class="bk-row-text open" data-nav onclick={() => openArchive(a)}>
           <strong class="bk-mono">{a.name}</strong>

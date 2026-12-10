@@ -57,6 +57,7 @@
       x: e ? e.clientX : null,
       y: e ? e.clientY : null,
       title: e ? '' : c.name,
+      key: c.id,
       items: [
         { icon: 'columns', label: t('connections.open'), action: () => openPane(c) },
         { icon: 'edit', label: t('backup.edit'), action: () => (editing = { connection: c }) },
@@ -78,7 +79,7 @@
 {#if list}
   <div class="bk-list">
     {#each list as c (c.id)}
-      <div class="card bk-row" role="group" oncontextmenu={(e) => connMenu(e, c)} use:longpress={() => connMenu(null, c)}>
+      <div class="card bk-row hover-pick" class:ctx-on={ctx?.key === c.id} role="group" oncontextmenu={(e) => connMenu(e, c)} use:longpress={() => connMenu(null, c)}>
         <span class="bk-dot ok"></span>
         <div class="bk-row-text">
           <strong>{c.name}</strong>

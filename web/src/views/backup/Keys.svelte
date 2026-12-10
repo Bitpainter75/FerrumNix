@@ -92,6 +92,7 @@
       x: e ? e.clientX : null,
       y: e ? e.clientY : null,
       title: e ? '' : k.name,
+      key: k.id,
       items: [
         { icon: 'info', label: t('backup.key.show'), action: () => (shown = shown === k.id ? 0 : k.id) },
         { icon: 'copy', label: t('backup.key.copy'), action: () => copy(k) },
@@ -120,7 +121,7 @@
 {#if keys}
   <div class="bk-list">
     {#each keys as k (k.id)}
-      <div class="card">
+      <div class="card hover-pick" class:ctx-on={ctx?.key === k.id}>
         <div class="bk-row" style="padding: 0" role="group" oncontextmenu={(e) => keyMenu(e, k)} use:longpress={() => keyMenu(null, k)}>
           <Icon name="key" size={20} />
           <div class="bk-row-text">

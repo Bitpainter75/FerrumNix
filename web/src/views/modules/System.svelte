@@ -71,9 +71,9 @@
   // Kontextmenüs (Rechtsklick, auf dem Handy langes Drücken): dieselben Aktionen wie die Knöpfe
   // eines Jobs (nur Administratoren) bzw. einer Diagnose-Datei.
   let ctx = $state(null)
-  function showMenu(e, title, items) {
+  function showMenu(e, title, items, key = title) {
     e?.preventDefault()
-    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : title, items }
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : title, items, key }
   }
 
   function jobMenu(e, job) {
@@ -86,7 +86,7 @@
       { icon: 'download', label: t('system.diagDownload'), href: fileUrl(f.name) },
       { divider: true },
       { icon: 'trash', label: t('system.diagDelete'), danger: true, action: () => removeFile(f.name) },
-    ])
+    ], 'file:' + f.name)
   }
 
   onMount(async () => {
@@ -106,7 +106,7 @@
 {#if error}<p class="error">{error}</p>{/if}
 <div class="list">
   {#each jobs as job (job.name)}
-    <div class="card job" role="group" oncontextmenu={(e) => jobMenu(e, job)} use:longpress={() => jobMenu(null, job)}>
+    <div class="card job hover-pick" class:ctx-on={ctx?.key === job.name} role="group" oncontextmenu={(e) => jobMenu(e, job)} use:longpress={() => jobMenu(null, job)}>
       <div class="info">
         <strong>{job.name}</strong>
         <span class="dim">{t('system.every', { n: Math.round(job.intervalSec / 60) })}</span>
@@ -142,7 +142,7 @@
   {/if}
   <div class="list">
     {#each diag.files as f (f.name)}
-      <div class="card job" role="group" oncontextmenu={(e) => fileMenu(e, f)} use:longpress={() => fileMenu(null, f)}>
+      <div class="card job hover-pick" class:ctx-on={ctx?.key === 'file:' + f.name} role="group" oncontextmenu={(e) => fileMenu(e, f)} use:longpress={() => fileMenu(null, f)}>
         <div class="info">
           <strong>{f.name}</strong>
           <span class="dim">{t('system.diagKind.' + f.kind)}, {formatBytes(f.size)}, {formatDateTime(f.modified)}</span>
