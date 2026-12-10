@@ -228,6 +228,21 @@ func folderDelim(pc *pconn) (string, []Folder, error) {
 	return "/", fs, nil
 }
 
+// errFolderProtected: Systemordner (Posteingang, Gesendet, Entwürfe, Archiv, Spam, Papierkorb
+// nach SPECIAL-USE oder üblichem Namen) lassen sich weder umbenennen noch löschen, sonst legten
+// Senden, Entwürfe und Löschen sie gleich neu an oder fänden sie nicht mehr.
+var errFolderProtected = badRequest("folder_protected")
+
+// specialPath sagt, ob path ein Systemordner ist.
+func specialPath(fs []Folder, path string) bool {
+	for _, f := range fs {
+		if f.Path == path {
+			return f.Special != ""
+		}
+	}
+	return false
+}
+
 func folderExists(fs []Folder, path string) bool {
 	for _, f := range fs {
 		if f.Path == path {
@@ -303,6 +318,9 @@ func (m *Module) handleFolderRename(w http.ResponseWriter, r *http.Request) {
 		if !folderExists(fs, req.Path) {
 			return errNotFound
 		}
+		if specialPath(fs, req.Path) {
+			return errFolderProtected
+		}
 		path = req.Name
 		if i := strings.LastIndex(req.Path, delim); i >= 0 {
 			path = req.Path[:i+len(delim)] + req.Name
@@ -341,6 +359,13 @@ func (m *Module) handleFolderDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = m.withConn(r.Context(), key, func(pc *pconn) error {
+		fs, err := listFoldersOpt(pc, false)
+		if err != nil {
+			return err
+		}
+		if specialPath(fs, path) {
+			return errFolderProtected
+		}
 		pc.folder, pc.sel = "", nil
 		return pc.client.Delete(path).Wait()
 	})

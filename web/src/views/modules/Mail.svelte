@@ -825,7 +825,9 @@
       ...(node.special === 'junk' || node.special === 'trash'
         ? [{ icon: 'broom', label: t('mailclient.emptyFolder'), danger: true, action: () => doEmptyFolder(accId, node) }]
         : []),
-      ...(node.special === 'inbox' ? [] : [
+      // Systemordner (Posteingang, Gesendet, Entwürfe, Archiv, Spam, Papierkorb) lassen sich
+      // weder umbenennen noch löschen; der Server weist es ebenso ab (folder_protected).
+      ...(node.special ? [] : [
         { icon: 'edit', label: t('mailclient.renameFolder'), action: () => doRename(accId, node) },
         { divider: true },
         { icon: 'trash', label: t('mailclient.deleteFolder'), danger: true, action: () => doDeleteFolder(accId, node) },

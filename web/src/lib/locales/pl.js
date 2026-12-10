@@ -2430,6 +2430,7 @@ export default {
   'mailclient.emptyJunk': "Opróżnij spam",
   'mailclient.emptyFolderConfirm': "Trwale usunąć wszystkie wiadomości w „{name}” u dostawcy poczty? Tej operacji nie można cofnąć.",
   'error.folder_not_emptiable': "Opróżnić można tylko foldery Spam i Kosz.",
+  'error.folder_protected': "Folderów systemowych, takich jak Wysłane, Wersje robocze, Archiwum, Spam i Kosz, nie można zmieniać nazwy ani usuwać.",
   'mailclient.deleteFolder': "Usuń folder",
   'mailclient.deleteFolderConfirm': "Usunąć folder „{name}” wraz ze wszystkimi wiadomościami u dostawcy poczty?",
   'mailclient.deleteForever': "Trwale usunąć wiadomości (liczba: {n})? Tej operacji nie można cofnąć.",

@@ -2430,6 +2430,7 @@ export default {
   'mailclient.emptyJunk': "Vaciar spam",
   'mailclient.emptyFolderConfirm': "¿Eliminar definitivamente todos los correos de \"{name}\" en el proveedor de correo? No se puede deshacer.",
   'error.folder_not_emptiable': "Solo se pueden vaciar las carpetas de spam y papelera.",
+  'error.folder_protected': "Las carpetas del sistema como Enviados, Borradores, Archivo, Spam y Papelera no se pueden renombrar ni eliminar.",
   'mailclient.deleteFolder': "Eliminar carpeta",
   'mailclient.deleteFolderConfirm': "¿Eliminar la carpeta \"{name}\" con todos sus correos en el proveedor de correo?",
   'mailclient.deleteForever': "¿Eliminar definitivamente {n} correo(s)? No se puede deshacer.",

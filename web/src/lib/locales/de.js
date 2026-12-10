@@ -2457,6 +2457,7 @@ export default {
   'mailclient.emptyJunk': "Spam leeren",
   'mailclient.emptyFolderConfirm': "Alle Mails in \"{name}\" beim Mailanbieter endgültig löschen? Das lässt sich nicht rückgängig machen.",
   'error.folder_not_emptiable': "Nur der Spam- und der Papierkorb-Ordner lassen sich leeren.",
+  'error.folder_protected': "Systemordner wie Gesendet, Entwürfe, Archiv, Spam und Papierkorb lassen sich nicht umbenennen oder löschen.",
   'mailclient.deleteFolder': "Ordner löschen",
   'mailclient.deleteFolderConfirm': "Den Ordner \"{name}\" samt allen Mails darin beim Mailanbieter löschen?",
   'mailclient.deleteForever': "{n} Mail(s) endgültig löschen? Das lässt sich nicht rückgängig machen.",

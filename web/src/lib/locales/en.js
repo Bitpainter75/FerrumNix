@@ -2458,6 +2458,7 @@ export default {
   'mailclient.emptyJunk': "Empty spam",
   'mailclient.emptyFolderConfirm': "Permanently delete all mails in \"{name}\" at the mail provider? This cannot be undone.",
   'error.folder_not_emptiable': "Only the spam and trash folders can be emptied.",
+  'error.folder_protected': "System folders such as Sent, Drafts, Archive, Spam and Trash cannot be renamed or deleted.",
   'mailclient.deleteFolder': "Delete folder",
   'mailclient.deleteFolderConfirm': "Delete the folder \"{name}\" with all mails in it at the mail provider?",
   'mailclient.deleteForever': "Delete {n} mail(s) for good? This cannot be undone.",

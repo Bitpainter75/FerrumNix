@@ -2430,6 +2430,7 @@ export default {
   'mailclient.emptyJunk': "Töm skräpposten",
   'mailclient.emptyFolderConfirm': "Ta bort all e-post i \"{name}\" permanent hos e-postleverantören? Det går inte att ångra.",
   'error.folder_not_emptiable': "Bara skräppost- och papperskorgsmapparna kan tömmas.",
+  'error.folder_protected': "Systemmappar som Skickat, Utkast, Arkiv, Skräppost och Papperskorgen kan inte byta namn eller tas bort.",
   'mailclient.deleteFolder': "Ta bort mapp",
   'mailclient.deleteFolderConfirm': "Ta bort mappen \"{name}\" med all e-post i den hos e-postleverantören?",
   'mailclient.deleteForever': "Ta bort {n} meddelande(n) permanent? Det går inte att ångra.",

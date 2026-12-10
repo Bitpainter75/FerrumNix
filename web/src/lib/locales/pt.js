@@ -2430,6 +2430,7 @@ export default {
   'mailclient.emptyJunk': "Esvaziar spam",
   'mailclient.emptyFolderConfirm': "Excluir definitivamente todos os e-mails em \"{name}\" no provedor de e-mail? Isso não pode ser desfeito.",
   'error.folder_not_emptiable': "Só as pastas de spam e lixeira podem ser esvaziadas.",
+  'error.folder_protected': "Pastas do sistema como Enviados, Rascunhos, Arquivo, Spam e Lixeira não podem ser renomeadas nem excluídas.",
   'mailclient.deleteFolder': "Excluir pasta",
   'mailclient.deleteFolderConfirm': "Excluir a pasta \"{name}\" com todos os e-mails nela no provedor de e-mail?",
   'mailclient.deleteForever': "Excluir {n} e-mail(s) definitivamente? Isso não pode ser desfeito.",

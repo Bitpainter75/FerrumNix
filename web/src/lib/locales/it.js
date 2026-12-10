@@ -2430,6 +2430,7 @@ export default {
   'mailclient.emptyJunk': "Svuota spam",
   'mailclient.emptyFolderConfirm': "Eliminare definitivamente tutte le email in \"{name}\" presso il provider di posta? L'operazione non può essere annullata.",
   'error.folder_not_emptiable': "Si possono svuotare solo le cartelle Spam e Cestino.",
+  'error.folder_protected': "Le cartelle di sistema come Inviati, Bozze, Archivio, Spam e Cestino non possono essere rinominate né eliminate.",
   'mailclient.deleteFolder': "Elimina cartella",
   'mailclient.deleteFolderConfirm': "Eliminare la cartella \"{name}\" con tutte le email che contiene presso il provider di posta?",
   'mailclient.deleteForever': "Eliminare definitivamente {n} email? L'operazione non può essere annullata.",

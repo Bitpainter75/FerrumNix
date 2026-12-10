@@ -589,6 +589,15 @@ func TestFolderAdmin(t *testing.T) {
 	if r := e.do(1, "DELETE", "/accounts/10/folders?path="+url.QueryEscape("Alt"), nil); r.code != 200 {
 		t.Fatalf("delete: %d %s", r.code, r.body)
 	}
+	// Systemordner (hier nach üblichem Namen erkannt) lassen sich weder umbenennen noch löschen.
+	e.put("Trash")
+	e.put("Junk")
+	if r := e.do(1, "DELETE", "/accounts/10/folders?path=Trash", nil); r.code != 400 || !strings.Contains(string(r.body), "folder_protected") {
+		t.Fatalf("delete trash: %d %s", r.code, r.body)
+	}
+	if r := e.do(1, "PUT", "/accounts/10/folders", map[string]string{"path": "Junk", "name": "Weg"}); r.code != 400 || !strings.Contains(string(r.body), "folder_protected") {
+		t.Fatalf("rename junk: %d %s", r.code, r.body)
+	}
 }
 
 func TestPoolLimitsAndReuse(t *testing.T) {

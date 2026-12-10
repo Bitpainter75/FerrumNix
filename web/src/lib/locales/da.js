@@ -2430,6 +2430,7 @@ export default {
   'mailclient.emptyJunk': "Tøm spam",
   'mailclient.emptyFolderConfirm': "Slet alle mails i \"{name}\" permanent hos mailudbyderen? Det kan ikke fortrydes.",
   'error.folder_not_emptiable': "Kun spam- og papirkurvsmappen kan tømmes.",
+  'error.folder_protected': "Systemmapper som Sendt, Kladder, Arkiv, Spam og Papirkurv kan ikke omdøbes eller slettes.",
   'mailclient.deleteFolder': "Slet mappe",
   'mailclient.deleteFolderConfirm': "Slet mappen \"{name}\" med alle mails i den hos mailudbyderen?",
   'mailclient.deleteForever': "Slet {n} mail(s) permanent? Det kan ikke fortrydes.",

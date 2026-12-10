@@ -2430,6 +2430,7 @@ export default {
   'mailclient.emptyJunk': "Spam legen",
   'mailclient.emptyFolderConfirm': "Alle mails in \"{name}\" definitief verwijderen bij de mailprovider? Dit kan niet ongedaan worden gemaakt.",
   'error.folder_not_emptiable': "Alleen de spam- en prullenbakmappen kunnen worden geleegd.",
+  'error.folder_protected': "Systeemmappen zoals Verzonden, Concepten, Archief, Spam en Prullenbak kunnen niet worden hernoemd of verwijderd.",
   'mailclient.deleteFolder': "Map verwijderen",
   'mailclient.deleteFolderConfirm': "De map \"{name}\" met alle mails erin verwijderen bij de mailprovider?",
   'mailclient.deleteForever': "{n} mail(s) definitief verwijderen? Dit kan niet ongedaan worden gemaakt.",

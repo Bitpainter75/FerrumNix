@@ -2430,6 +2430,7 @@ export default {
   'mailclient.emptyJunk': "Vider les indésirables",
   'mailclient.emptyFolderConfirm': "Supprimer définitivement tous les e-mails de \"{name}\" chez le fournisseur de messagerie ? Cette action est irréversible.",
   'error.folder_not_emptiable': "Seuls les dossiers des indésirables et de la corbeille peuvent être vidés.",
+  'error.folder_protected': "Les dossiers système comme Envoyés, Brouillons, Archives, Spam et Corbeille ne peuvent pas être renommés ni supprimés.",
   'mailclient.deleteFolder': "Supprimer le dossier",
   'mailclient.deleteFolderConfirm': "Supprimer le dossier \"{name}\" avec tous ses e-mails chez le fournisseur de messagerie ?",
   'mailclient.deleteForever': "Supprimer définitivement {n} e-mail(s) ? Cette action est irréversible.",
