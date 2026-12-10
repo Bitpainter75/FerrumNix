@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- E-books: opening a book again offers Continue reading at the saved place again, and the saved place is no longer overwritten with the start of the book when the reader applies your account settings (issue 7).
+- E-books: in the Sepia and Dark colors, books that set their own text color (often black) or white boxes are now readable; pictures stay unchanged (issue 8).
+
 ## 0.9.5
 
 - Context menus everywhere: right click, or a long press on phones, now works on almost every entry in a list, with the same commands as its buttons, the selection bar and the detail panel. New are documents, inbox cards, books, backup plans, repositories, archives and SSH keys, transfer targets and connections, accounts, groups, areas, jobs, trash, shares, versions, archive contents, tags, correspondents, rules, storage paths, saved views, mailboxes, mail attachments, contacts, address books, calendars, tasks, vault groups and attachments, passkeys, app passwords, offline entries, notifications, playlists, artists, Lyrion albums and tracks, conversions, music and book folders and book highlights. Mail, folders, wiki pages and vault entries now also open their menu with a long press. Escape closes only the menu, not the dialog behind it.
@@ -7,6 +12,8 @@
 - F2 renames the selected file or folder in the normal file view too, not only with two panes.
 - New > New diagram now creates a .drawio file that opens straight in the diagram editor with a double click. Type .drawio.svg or .drawio.png into the name to get a picture with the diagram inside instead.
 - Repositories, archives, SSH keys, transfer targets, connections, jobs, diagnostic files and library folders show the accent frame when the pointer is over them, and keep it while their context menu is open.
+- Mail: system folders (Sent, Drafts, Archive, Spam, Trash) no longer offer Rename and Delete in their context menu, and the server refuses both.
+- Calendar: the birthday symbol in the side bar now lines up with the settings symbols above it.
 
 ## 0.9.4
 
