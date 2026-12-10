@@ -30,6 +30,9 @@
   }
 
   let info = $state(null)
+  // Fotos, Videos und Tondateien sind erst nach "Als Dokument behandeln" Dokumente (Issue 11).
+  let isMedia = $derived(!!item && ['image', 'video', 'audio'].includes(fileKind(item.name)))
+  let docShown = $state(false)
   let thumbFailed = $state(false)
 
   $effect(() => {
@@ -120,10 +123,12 @@
     </dl>
 
     {#if !item.isDir && hasSection('docs')}
-      {#key item.area + ':' + item.path}<DocMeta area={item.area} path={item.path} {isAdmin} optIn={['image', 'video', 'audio'].includes(fileKind(item.name))} />{/key}
+      {#key item.area + ':' + item.path}<DocMeta area={item.area} path={item.path} {isAdmin} optIn={isMedia} bind:shown={docShown} />{/key}
     {/if}
 
-    {#if !item.isDir && hasSection('calendar')}
+    <!-- Termin zu einem Dokument nur, wenn die Dokumentfelder zu sehen sind (Issue 11); ohne die
+         Sicht Dokumente wie bisher bei jeder Datei außer Fotos, Videos und Tondateien. -->
+    {#if !item.isDir && hasSection('calendar') && (hasSection('docs') ? docShown : !isMedia)}
       <button class="offline-btn" onclick={() => navigate(calendarLink({ doc: { area: item.area, path: item.path } }))}>
         <Icon name="calendar" size={16} />{t('calendar.fromDocument')}
       </button>

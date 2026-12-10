@@ -19,11 +19,15 @@
   // id: Nummer des Dokuments (Detailleiste der Sicht Dokumente); dann gilt sie statt Bereich und
   // Pfad, weil ein Recht nur an einer Kategorie kein Ordnerrecht gibt. onchanged(doc) meldet
   // jeden gespeicherten Stand; heading: false lässt die Überschrift weg.
-  let { area = 0, path = '', id = 0, isAdmin = false, onchanged, heading = true, optIn = false } = $props()
+  let { area = 0, path = '', id = 0, isAdmin = false, onchanged, heading = true, optIn = false, shown = $bindable(false) } = $props()
   // optIn (Issue 11): bei gewöhnlichen Fotos, Videos und Tondateien stehen die Dokumentfelder erst
   // nach "Als Dokument behandeln" da; Dateien, die schon ein Dokument sind, zeigen sie immer.
   let expanded = $state(false)
   let collapsed = $derived(optIn && !expanded && doc && !doc.id)
+  // shown: die Dokumentfelder stehen da (für Knöpfe außerhalb, etwa "Termin zu diesem Dokument").
+  $effect(() => {
+    shown = !!doc && !collapsed
+  })
 
   let doc = $state(null)
   let title = $state('')
