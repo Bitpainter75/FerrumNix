@@ -856,7 +856,7 @@
 
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(var(--tile, 140px), 100%), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(var(--tile, 140px), 100%), minmax(0, 1fr)));
     gap: 18px var(--gap-edge, 14px);
   }
 
@@ -1060,7 +1060,7 @@
 
   @media (max-width: 600px) {
     .grid {
-      grid-template-columns: repeat(auto-fill, minmax(min(calc(var(--tile, 140px) * 0.78), 100%), 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(calc(var(--tile, 140px) * 0.78), 100%), minmax(0, 1fr)));
     }
   }
 </style>

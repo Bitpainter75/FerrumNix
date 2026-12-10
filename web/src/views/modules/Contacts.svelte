@@ -565,7 +565,7 @@
 
   @media (max-width: 860px) {
     .layout {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .list {

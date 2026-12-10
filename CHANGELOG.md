@@ -2,8 +2,7 @@
 
 ## Unreleased
 
-- Documents: the document date now comes first from the text (also with month names such as "30 November 2026"), then from the file name. A year folder in an inbox safeguards it: only dates in that year count, otherwise January 1 of that year; a date of birth or an old contract date in the text no longer becomes the document date.
-
+- Phone layout: drop-down fields and form columns no longer grow wider than the screen when a correspondent, document type or other entry has a long name (document filters, inbox cards and all other forms).
 ## 0.9.10
 
 - Image: based on Alpine 3.23 with a newer text recognition that no longer fails on some PDFs ("pikepdf.Object is not a Dictionary or Stream") and reads PDFs with an owner password directly.
@@ -11,6 +10,7 @@
 - Documents: every 15 minutes the inbox run also removes filed documents whose file was deleted outside FerrumNix; they showed up as "Without text" and could not be opened.
 - Documents: inbox documents whose file no longer exists (deleted or moved outside FerrumNix) are removed by the next inbox run instead of failing text recognition again and again, even if their inbox is gone; filed documents without a file stop waiting for text recognition. Nothing is removed while an area is empty, for example an unmounted share.
 - Documents: when the server may not write in an inbox folder (for example a NAS share with other permissions), text recognition now reads the text of pictures without turning them into a PDF next to them, so search, rules and date still work. Such failures show "access denied" with the cause instead of a bare failure, and the log names the cause (without the path).
+- Documents: the document date now comes first from the text (also with month names such as "30 November 2026"), then from the file name. A year folder in an inbox safeguards it: only dates in that year count, otherwise January 1 of that year; a date of birth or an old contract date in the text no longer becomes the document date.
 
 ## 0.9.9
 

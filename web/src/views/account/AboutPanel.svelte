@@ -111,7 +111,7 @@
 
   .row {
     display: grid;
-    grid-template-columns: 1fr auto 32px 32px;
+    grid-template-columns: minmax(0, 1fr) auto 32px 32px;
     align-items: center;
     gap: 8px;
     padding: 7px 0;

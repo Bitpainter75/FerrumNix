@@ -136,7 +136,7 @@
 
   .cards {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 18px;
   }
 
@@ -176,7 +176,7 @@
 
   dl {
     display: grid;
-    grid-template-columns: max-content 1fr;
+    grid-template-columns: max-content minmax(0, 1fr);
     gap: 6px 12px;
     margin: 12px 0 0;
     font-size: 0.9rem;
@@ -233,7 +233,7 @@
 
   @media (max-width: 720px) {
     .cards {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       gap: 10px;
     }
 

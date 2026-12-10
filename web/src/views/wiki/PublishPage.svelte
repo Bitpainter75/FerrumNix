@@ -324,7 +324,7 @@
 
   .cols {
     display: grid;
-    grid-template-columns: 110px 1fr 1fr;
+    grid-template-columns: 110px minmax(0, 1fr) minmax(0, 1fr);
     gap: 10px;
   }
 
@@ -445,7 +445,7 @@
 
   @media (max-width: 720px) {
     .cols {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 </style>

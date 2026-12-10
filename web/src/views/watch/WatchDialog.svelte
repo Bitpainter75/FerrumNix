@@ -342,7 +342,7 @@
 
   .kinds {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 10px;
     margin-bottom: 4px;
   }
@@ -456,7 +456,7 @@
 
   .assets li {
     display: grid;
-    grid-template-columns: 18px 1fr auto;
+    grid-template-columns: 18px minmax(0, 1fr) auto;
     align-items: center;
     gap: 6px;
     padding: 3px 0;
@@ -538,7 +538,7 @@
 
   .grid2 {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 12px;
     margin-top: 4px;
   }
@@ -557,7 +557,7 @@
   @media (max-width: 600px) {
     .kinds,
     .grid2 {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 </style>

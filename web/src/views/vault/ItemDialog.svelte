@@ -191,7 +191,7 @@
 
   .two {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 10px;
   }
 
@@ -203,7 +203,7 @@
 
   .cf {
     display: grid;
-    grid-template-columns: 1fr 1.4fr auto auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto auto;
     align-items: center;
     gap: 6px;
   }
@@ -227,11 +227,11 @@
 
   @media (max-width: 600px) {
     .two {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .cf {
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
   }
 

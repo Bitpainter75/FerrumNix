@@ -1049,7 +1049,7 @@
   /* Liste */
   .row {
     display: grid;
-    grid-template-columns: 20px 22px 1fr auto auto 32px;
+    grid-template-columns: 20px 22px minmax(0, 1fr) auto auto 32px;
     align-items: center;
     gap: 12px;
     min-height: 54px;
@@ -1276,7 +1276,7 @@
     }
 
     .row {
-      grid-template-columns: 20px 22px 1fr 32px;
+      grid-template-columns: 20px 22px minmax(0, 1fr) 32px;
     }
 
     .date {

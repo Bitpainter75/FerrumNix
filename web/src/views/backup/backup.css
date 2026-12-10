@@ -86,7 +86,7 @@
 
 .bk-facts {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 2px 12px;
   margin: 0;
   font-size: 0.88rem;
@@ -325,7 +325,7 @@
 
 .bk-cols {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 0 10px;
 }
 
@@ -407,7 +407,7 @@
   .bk-cols,
   .bk-cols4,
   .bk-cols5 {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .bk-row {

@@ -298,7 +298,7 @@
 
   @media (max-width: 900px) {
     .fsp {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       min-height: 0;
     }
 

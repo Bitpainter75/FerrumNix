@@ -465,7 +465,7 @@
 
     tr {
       display: grid;
-      grid-template-columns: 1fr auto;
+      grid-template-columns: minmax(0, 1fr) auto;
       gap: 6px 8px;
       padding: 10px 2px;
       border-bottom: 1px solid var(--border);

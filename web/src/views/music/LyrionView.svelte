@@ -506,7 +506,7 @@
 
   .trow {
     display: grid;
-    grid-template-columns: 36px 1fr auto 56px 30px;
+    grid-template-columns: 36px minmax(0, 1fr) auto 56px 30px;
     align-items: center;
     gap: 8px;
     padding: 4px 6px;
@@ -582,7 +582,7 @@
     }
 
     .trow {
-      grid-template-columns: 30px 1fr 50px 30px;
+      grid-template-columns: 30px minmax(0, 1fr) 50px 30px;
     }
   }
 </style>

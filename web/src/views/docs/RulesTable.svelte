@@ -273,7 +273,7 @@
 
     tr {
       display: grid;
-      grid-template-columns: auto 1fr auto;
+      grid-template-columns: auto minmax(0, 1fr) auto;
       gap: 4px 10px;
       align-items: center;
       padding: 10px 2px;

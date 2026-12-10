@@ -1062,7 +1062,10 @@
     .filters select,
     .q,
     .tagfilter {
-      max-width: none;
+      /* Nie breiter als die Reihe: sonst bestimmt der längste Name (Korrespondent, Typ) die
+         Breite des Auswahlfelds, und es ragt über den Rand (Patrick, 2026-12-10). */
+      max-width: 100%;
+      min-width: 0;
       flex: 1 1 140px;
     }
 
@@ -1095,7 +1098,7 @@
 
     tr {
       display: grid;
-      grid-template-columns: 1fr auto;
+      grid-template-columns: minmax(0, 1fr) auto;
       padding: 10px 4px;
       border-bottom: 1px solid var(--border);
     }
@@ -1200,7 +1203,7 @@
 
   .tiles {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(var(--tile), 100%), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(var(--tile), 100%), minmax(0, 1fr)));
     gap: 14px;
   }
 

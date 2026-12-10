@@ -1542,7 +1542,7 @@
        zu kurz oder zu lang war. */
     .layout {
       flex: 1 1 0;
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       grid-template-rows: minmax(0, 1fr);
       height: auto;
       min-height: 240px;

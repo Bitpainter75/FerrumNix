@@ -73,7 +73,7 @@
 
   .row {
     display: grid;
-    grid-template-columns: 4px 120px 1fr auto;
+    grid-template-columns: 4px 120px minmax(0, 1fr) auto;
     gap: 10px;
     align-items: center;
     width: 100%;
@@ -132,7 +132,7 @@
 
   @media (max-width: 720px) {
     .row {
-      grid-template-columns: 4px 90px 1fr;
+      grid-template-columns: 4px 90px minmax(0, 1fr);
     }
 
     .cal {

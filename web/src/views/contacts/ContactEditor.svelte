@@ -415,7 +415,7 @@
   @media (max-width: 640px) {
     .row2,
     .row3 {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .indent {

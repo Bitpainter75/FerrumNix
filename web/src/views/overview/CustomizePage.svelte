@@ -322,7 +322,7 @@
 
   @media (max-width: 760px) {
     .sections.multi {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 

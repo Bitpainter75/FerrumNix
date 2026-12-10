@@ -107,7 +107,7 @@
 <style>
   .layout {
     display: grid;
-    grid-template-columns: 220px 1fr;
+    grid-template-columns: 220px minmax(0, 1fr);
     gap: 14px;
     min-height: 300px;
   }
@@ -180,7 +180,7 @@
 
   @media (max-width: 720px) {
     .layout {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .list {

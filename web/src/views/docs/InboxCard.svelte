@@ -268,7 +268,7 @@
 <style>
   .inbox-card {
     display: grid;
-    grid-template-columns: 180px 1fr;
+    grid-template-columns: 180px minmax(0, 1fr);
     gap: 16px;
     padding: 14px;
   }
@@ -348,7 +348,7 @@
 
   .grid {
     display: grid;
-    grid-template-columns: 1fr 170px;
+    grid-template-columns: minmax(0, 1fr) 170px;
     gap: 10px;
   }
 
@@ -387,7 +387,7 @@
 
   @media (max-width: 720px) {
     .inbox-card {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .preview {
@@ -396,7 +396,7 @@
     }
 
     .grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 

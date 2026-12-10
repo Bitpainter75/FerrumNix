@@ -486,7 +486,7 @@
   }
 
   .body.mode-split {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .body.mode-edit .preview,
@@ -545,7 +545,7 @@
     }
 
     .body.mode-split {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .body.mode-split .preview {

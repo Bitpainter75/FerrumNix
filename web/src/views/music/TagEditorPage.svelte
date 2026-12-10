@@ -391,7 +391,7 @@
 
   @media (max-width: 900px) {
     .tagpage {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .coverarea {
@@ -533,23 +533,23 @@
 
   .two {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 14px;
   }
 
   .four {
     display: grid;
-    grid-template-columns: 100px 1fr 1fr 100px;
+    grid-template-columns: 100px minmax(0, 1fr) minmax(0, 1fr) 100px;
     gap: 14px;
   }
 
   @media (max-width: 600px) {
     .two {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .four {
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
   }
 

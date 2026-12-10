@@ -129,7 +129,7 @@
 <style>
   .row {
     display: grid;
-    grid-template-columns: 1fr 110px 160px 40px;
+    grid-template-columns: minmax(0, 1fr) 110px 160px 40px;
     align-items: center;
     gap: 8px;
     padding: 0 8px;
@@ -138,7 +138,7 @@
   }
 
   .checks .row {
-    grid-template-columns: 24px 1fr 110px 160px 40px;
+    grid-template-columns: 24px minmax(0, 1fr) 110px 160px 40px;
   }
 
   .head {
@@ -278,11 +278,11 @@
     }
 
     .row {
-      grid-template-columns: 1fr 40px;
+      grid-template-columns: minmax(0, 1fr) 40px;
     }
 
     .checks .row {
-      grid-template-columns: 24px 1fr 40px;
+      grid-template-columns: 24px minmax(0, 1fr) 40px;
     }
 
     .head,

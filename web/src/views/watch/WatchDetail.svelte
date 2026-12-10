@@ -397,7 +397,7 @@
 
   dl {
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto minmax(0, 1fr);
     gap: 4px 12px;
     margin: 6px 0 0;
     font-size: 0.88rem;
@@ -535,7 +535,7 @@
 
   .assets li {
     display: grid;
-    grid-template-columns: 18px 1fr auto;
+    grid-template-columns: 18px minmax(0, 1fr) auto;
     align-items: center;
     gap: 6px;
     padding: 2px 0;
@@ -613,7 +613,7 @@
 
   .compare {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 8px;
     padding: 0 14px;
   }

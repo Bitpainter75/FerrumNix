@@ -193,6 +193,10 @@ select {
   background-repeat: no-repeat;
   color: var(--text);
   font: inherit;
+  /* Nie breiter als der Platz (Patrick, 2026-12-10): sonst bestimmt der längste Eintrag die
+     Breite, und auf dem Handy ragte etwa der Korrespondentenfilter über den Rand. */
+  max-width: 100%;
+  text-overflow: ellipsis;
 }
 
 /* Einheitliche Höhe für Textfelder, Zahlen, Datum, Uhrzeit und Auswahlfelder (ohne Mehrfachauswahl):

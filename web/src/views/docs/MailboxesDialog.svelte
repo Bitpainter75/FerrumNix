@@ -286,7 +286,7 @@
 
   .row2 {
     display: grid;
-    grid-template-columns: 1fr 110px;
+    grid-template-columns: minmax(0, 1fr) 110px;
     gap: 10px;
   }
 
@@ -418,7 +418,7 @@
 
   @media (max-width: 520px) {
     .row2 {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 </style>

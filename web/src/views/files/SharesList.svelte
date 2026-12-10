@@ -141,7 +141,7 @@
 
   .share {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: 'what controls' 'meta controls';
     gap: 4px 12px;
     align-items: center;
@@ -234,7 +234,7 @@
 
   @media (max-width: 900px) {
     .share {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       grid-template-areas: 'what' 'meta' 'controls';
     }
 

@@ -104,7 +104,7 @@
 <style>
   dl {
     display: grid;
-    grid-template-columns: max-content 1fr;
+    grid-template-columns: max-content minmax(0, 1fr);
     gap: 6px 12px;
     align-items: center;
   }

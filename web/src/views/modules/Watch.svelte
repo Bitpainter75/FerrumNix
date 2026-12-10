@@ -569,7 +569,7 @@
 
   .row {
     display: grid;
-    grid-template-columns: 24px 1fr auto 10px auto 32px;
+    grid-template-columns: 24px minmax(0, 1fr) auto 10px auto 32px;
     align-items: center;
     gap: 12px;
     min-height: 60px;
@@ -716,7 +716,7 @@
     }
 
     .row {
-      grid-template-columns: 22px 1fr 10px 32px;
+      grid-template-columns: 22px minmax(0, 1fr) 10px 32px;
     }
 
     .times {

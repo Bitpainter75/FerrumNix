@@ -260,7 +260,7 @@
 
   dl {
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto minmax(0, 1fr);
     gap: 6px 12px;
     margin: 0;
     padding: 0 14px;
