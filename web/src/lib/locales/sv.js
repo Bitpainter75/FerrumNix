@@ -449,6 +449,8 @@ export default {
   'docs.all': "Alla dokument",
   'docs.inbox': "Inkorg",
   'docs.document': "Dokument",
+  'docs.treatAsDocument': "Behandla som dokument",
+  'docs.treatAsDocumentHint': "Foton, videor och ljudfiler är inte dokument förrän du gör dem till ett: då får de titel, korrespondent, datum och taggar.",
   'docs.title': "Titel",
   'docs.titleHint': "Dokumentets titel",
   'docs.correspondent': "Korrespondent",

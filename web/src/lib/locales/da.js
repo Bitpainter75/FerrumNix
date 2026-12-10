@@ -449,6 +449,8 @@ export default {
   'docs.all': "Alle dokumenter",
   'docs.inbox': "Indbakke",
   'docs.document': "Dokument",
+  'docs.treatAsDocument': "Behandl som dokument",
+  'docs.treatAsDocumentHint': "Fotos, videoer og lydfiler er ikke dokumenter, før du gør dem til et: så får de titel, korrespondent, dato og tags.",
   'docs.title': "Titel",
   'docs.titleHint': "Dokumentets titel",
   'docs.correspondent': "Korrespondent",

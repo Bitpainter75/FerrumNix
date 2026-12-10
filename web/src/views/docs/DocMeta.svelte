@@ -19,7 +19,11 @@
   // id: Nummer des Dokuments (Detailleiste der Sicht Dokumente); dann gilt sie statt Bereich und
   // Pfad, weil ein Recht nur an einer Kategorie kein Ordnerrecht gibt. onchanged(doc) meldet
   // jeden gespeicherten Stand; heading: false lässt die Überschrift weg.
-  let { area = 0, path = '', id = 0, isAdmin = false, onchanged, heading = true } = $props()
+  let { area = 0, path = '', id = 0, isAdmin = false, onchanged, heading = true, optIn = false } = $props()
+  // optIn (Issue 11): bei gewöhnlichen Fotos, Videos und Tondateien stehen die Dokumentfelder erst
+  // nach "Als Dokument behandeln" da; Dateien, die schon ein Dokument sind, zeigen sie immer.
+  let expanded = $state(false)
+  let collapsed = $derived(optIn && !expanded && doc && !doc.id)
 
   let doc = $state(null)
   let title = $state('')
@@ -34,6 +38,7 @@
   $effect(() => {
     doc = null
     error = ''
+    expanded = false
     const key = id ? 'id:' + id : area + ':' + path
     const current = () => (id ? 'id:' + id : area + ':' + path)
     // Listen laden, ohne dass ihr Fertigwerden diese Abfrage noch einmal auslöst.
@@ -85,7 +90,14 @@
   }
 </script>
 
-{#if doc}
+{#if collapsed}
+  {#if canWrite}
+    <div class="optin">
+      <button onclick={() => (expanded = true)}><Icon name="file-text" size={16} />{t('docs.treatAsDocument')}</button>
+      <p class="dim">{t('docs.treatAsDocumentHint')}</p>
+    </div>
+  {/if}
+{:else if doc}
   {#if heading}<h4>
     {t('docs.document')}
     {#if doc.status === 'inbox'}<span class="badge">{t('docs.statusInbox')}</span>{/if}
@@ -145,6 +157,21 @@
 {/if}
 
 <style>
+  .optin {
+    margin-top: 14px;
+  }
+
+  .optin button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .optin p {
+    margin: 6px 0 0;
+    font-size: 0.85rem;
+  }
+
   h4 {
     display: flex;
     align-items: center;

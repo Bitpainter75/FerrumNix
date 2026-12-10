@@ -449,6 +449,8 @@ export default {
   'docs.all': "Alle documenten",
   'docs.inbox': "Inbox",
   'docs.document': "Document",
+  'docs.treatAsDocument': "Als document behandelen",
+  'docs.treatAsDocumentHint': "Foto's, video's en audiobestanden zijn geen documenten totdat je ze er een maakt: dan krijgen ze een titel, correspondent, datum en labels.",
   'docs.title': "Titel",
   'docs.titleHint': "Titel van het document",
   'docs.correspondent': "Correspondent",

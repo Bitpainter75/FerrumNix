@@ -8,7 +8,7 @@
   import { get } from '../../lib/api.js'
   import { t } from '../../lib/i18n.js'
   import { formatBytes, formatDateTime } from '../../lib/format.js'
-  import { hasThumb, thumbUrl, parentPath } from '../../lib/files.js'
+  import { hasThumb, thumbUrl, parentPath, fileKind } from '../../lib/files.js'
   import { iconFor } from './icons.js'
   import { navigate } from '../../lib/router.svelte.js'
   import { calendarLink } from '../../lib/calendar.js'
@@ -120,7 +120,7 @@
     </dl>
 
     {#if !item.isDir && hasSection('docs')}
-      {#key item.area + ':' + item.path}<DocMeta area={item.area} path={item.path} {isAdmin} />{/key}
+      {#key item.area + ':' + item.path}<DocMeta area={item.area} path={item.path} {isAdmin} optIn={['image', 'video', 'audio'].includes(fileKind(item.name))} />{/key}
     {/if}
 
     {#if !item.isDir && hasSection('calendar')}

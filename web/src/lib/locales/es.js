@@ -449,6 +449,8 @@ export default {
   'docs.all': "Todos los documentos",
   'docs.inbox': "Bandeja de entrada",
   'docs.document': "Documento",
+  'docs.treatAsDocument': "Tratar como documento",
+  'docs.treatAsDocumentHint': "Las fotos, los vídeos y los archivos de audio no son documentos hasta que los conviertes en uno: entonces reciben título, remitente, fecha y etiquetas.",
   'docs.title': "Título",
   'docs.titleHint': "Título del documento",
   'docs.correspondent': "Correspondiente",
