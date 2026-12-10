@@ -3868,7 +3868,7 @@ export default {
   "office.newSlide": "Neue Präsentation",
   "office.newSlideName": "Präsentation.pptx",
   "office.newDiagram": "Neues Diagramm",
-  "office.newDiagramName": "Diagramm.drawio.svg",
+  "office.newDiagramName": "Diagramm.drawio",
   "office.viewDoc": "Im Editor für Textdokumente ansehen",
   "error.doc_export_failed": "Der Editor kann diese Datei nicht speichern. Sie lässt sich herunterladen.",
   "error.doc_load_failed": "Der Editor konnte die Datei nicht öffnen.",

@@ -3837,7 +3837,7 @@ export default {
   'office.newSlide': "Ny præsentation",
   'office.newSlideName': "Præsentation.pptx",
   'office.newDiagram': "Nyt diagram",
-  'office.newDiagramName': "Diagram.drawio.svg",
+  'office.newDiagramName': "Diagram.drawio",
   'office.viewDoc': "Vis i dokumenteditoren",
   'error.doc_export_failed': "Editoren kan ikke gemme denne fil. Du kan hente den.",
   'error.doc_load_failed': "Editoren kunne ikke åbne filen.",

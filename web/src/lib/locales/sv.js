@@ -3837,7 +3837,7 @@ export default {
   'office.newSlide': "Ny presentation",
   'office.newSlideName': "Presentation.pptx",
   'office.newDiagram': "Nytt diagram",
-  'office.newDiagramName': "Diagram.drawio.svg",
+  'office.newDiagramName': "Diagram.drawio",
   'office.viewDoc': "Visa i dokumentredigeraren",
   'error.doc_export_failed': "Redigeraren kan inte spara den här filen. Du kan hämta den.",
   'error.doc_load_failed': "Redigeraren kunde inte öppna filen.",

@@ -3837,7 +3837,7 @@ export default {
   'office.newSlide': "Nueva presentación",
   'office.newSlideName': "Presentación.pptx",
   'office.newDiagram': "Nuevo diagrama",
-  'office.newDiagramName': "Diagrama.drawio.svg",
+  'office.newDiagramName': "Diagrama.drawio",
   'office.viewDoc': "Ver en el editor de documentos de texto",
   'error.doc_export_failed': "El editor no puede guardar este archivo. Puedes descargarlo.",
   'error.doc_load_failed': "El editor no pudo abrir el archivo.",
