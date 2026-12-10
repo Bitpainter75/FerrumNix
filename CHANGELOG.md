@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.6
 
 - Calendar: invitations can include a share link to the linked document (Include a share link to the document). Attendees can view and download it without an account; the link lasts until 30 days after the event, shows up under My shares and is reused when the event changes. Cancellations do not carry it.
 - New > New diagram now really suggests a .drawio name; the name in the dialog still ended in .drawio.svg.
