@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Documents: drag documents (or the selection) from the table or tiles onto a correspondent or document type in the side bar to assign it, or onto a tag to add it.
 - Trash: the page now shows the trash of all areas together (choose one area in the bar). Deleted documents stay in the trash of the area they came from and were not visible from your own files before.
 - Documents: an inbox with more than 200 documents loads the rest ("load more"), the message after a bulk change disappears when the list reloads, and in the correspondent and tag fields Enter takes the highlighted entry (arrow keys reach "create").
 - Phone layout: drop-down fields and form columns no longer grow wider than the screen when a correspondent, document type or other entry has a long name (document filters, inbox cards and all other forms).

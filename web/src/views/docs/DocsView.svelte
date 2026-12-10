@@ -35,6 +35,8 @@
   import SelectionBar from '../SelectionBar.svelte'
   import { setHeaderActions } from '../../lib/headerbar.svelte.js'
   import { coarsePointer, longpress } from '../files/press.js'
+  import { finePointer } from '../files/dnd.js'
+  import { startDocDrag, endDocDrag, setDocDropHandler, docDropAction } from '../../lib/docdrag.svelte.js'
   import ContextMenu from '../files/ContextMenu.svelte'
   import { hasSection } from '../../lib/navstate.svelte.js'
   import { calendarLink } from '../../lib/calendar.js'
@@ -116,7 +118,14 @@
     // Auswahl und Leiste stehen bleiben (ein Neuladen leerte die Auswahl).
     const updated = (e) => patchDoc(e.detail)
     window.addEventListener('fnx-doc-updated', updated)
+    // Auf einen Korrespondenten, ein Schlagwort oder einen Typ der linken Leiste gezogene
+    // Dokumente (die Auswahl) bekommen ihn über die Massenbearbeitung.
+    const offDrop = setDocDropHandler((kind, id) => {
+      const a = docDropAction(kind, id)
+      if (a && selected.size) runBulk(a.action, a.fields)
+    })
     return () => {
+      offDrop()
       window.removeEventListener('fnx-docs-changed', changed)
       window.removeEventListener('fnx-doc-updated', updated)
     }
@@ -546,6 +555,21 @@
     }
   }
 
+  // Ziehen (nur mit Maus): ein nicht gewähltes Dokument wird allein gewählt, sonst geht die ganze
+  // Auswahl mit.
+  const canDrag = finePointer()
+  function dragDoc(e, d) {
+    if (!d.id) {
+      e.preventDefault()
+      return
+    }
+    if (!selected.has(d.id)) {
+      selected = new Set([d.id])
+      anchor = d.id
+    }
+    startDocDrag(e, [...selected])
+  }
+
   async function bulkDelete() {
     if (!(await askConfirm(t('docbulk.confirmDelete', { n: selected.size })))) return
     runBulk('delete')
@@ -765,7 +789,7 @@
         </thead>
         <tbody>
           {#each items as d (d.areaId + ':' + d.path)}
-            <tr tabindex="-1" data-doc-key={d.id || undefined} onclick={(e) => clickDoc(e, d, items)} ondblclick={() => onopen?.(d, items)} oncontextmenu={(e) => contextDoc(e, d)} use:longpress={() => longpressDoc(d)} class:picked={selected.has(d.id)}>
+            <tr tabindex="-1" draggable={canDrag && !!d.id} ondragstart={(e) => dragDoc(e, d)} ondragend={endDocDrag} data-doc-key={d.id || undefined} onclick={(e) => clickDoc(e, d, items)} ondblclick={() => onopen?.(d, items)} oncontextmenu={(e) => contextDoc(e, d)} use:longpress={() => longpressDoc(d)} class:picked={selected.has(d.id)}>
               <td class="sel">
                 {#if d.id}<input type="checkbox" checked={selected.has(d.id)} onclick={(e) => e.stopPropagation()} onchange={() => toggle(d)} aria-label={t('docbulk.select', { name: docTitle(d) })} />{/if}
               </td>
@@ -823,13 +847,13 @@
 {#snippet tiles(list)}
   <div class="tiles" style="--tile: {tileWidth(tileSize)}px">
     {#each list as d (d.areaId + ':' + d.path)}
-      <div class="tile card sel-host" class:picked={selected.has(d.id)} role="group" oncontextmenu={(e) => contextDoc(e, d)} use:longpress={() => longpressDoc(d)}>
+      <div class="tile card sel-host" class:picked={selected.has(d.id)} role="group" draggable={canDrag && !!d.id} ondragstart={(e) => dragDoc(e, d)} ondragend={endDocDrag} oncontextmenu={(e) => contextDoc(e, d)} use:longpress={() => longpressDoc(d)}>
         <button class="thumb" data-doc-key={d.id || undefined} onclick={(e) => clickDoc(e, d, list)} ondblclick={() => onopen?.(d, list)} title={docTitle(d)}>
           {#if hasThumb(d.path) && !failedThumbs.has(d.areaId + ':' + d.path)}
             {#if d.id}
-              <img use:imgready src={docThumbUrl(d.id, 512, d.mtime)} srcset={docThumbSrcset(d.id, d.mtime, { aspect: 0.71, max: edgeMax(offline.active) })} sizes={tileSizesAttr} alt="" loading="lazy" onerror={() => thumbFailed(d)} />
+              <img draggable="false" use:imgready src={docThumbUrl(d.id, 512, d.mtime)} srcset={docThumbSrcset(d.id, d.mtime, { aspect: 0.71, max: edgeMax(offline.active) })} sizes={tileSizesAttr} alt="" loading="lazy" onerror={() => thumbFailed(d)} />
             {:else}
-              <img use:imgready src={thumbUrl(d.areaId, d.path, 512)} srcset={thumbSrcset(d.areaId, d.path, 0, { aspect: 0.71, max: edgeMax(offline.active) })} sizes={tileSizesAttr} alt="" loading="lazy" onerror={() => thumbFailed(d)} />
+              <img draggable="false" use:imgready src={thumbUrl(d.areaId, d.path, 512)} srcset={thumbSrcset(d.areaId, d.path, 0, { aspect: 0.71, max: edgeMax(offline.active) })} sizes={tileSizesAttr} alt="" loading="lazy" onerror={() => thumbFailed(d)} />
             {/if}
           {:else}
             <Icon name={iconFor(d.path.split('/').pop())} size={48} />

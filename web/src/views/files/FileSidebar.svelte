@@ -12,6 +12,7 @@
   import { formatBytes } from '../../lib/format.js'
   import { baseName, manageKinds } from '../../lib/files.js'
   import { docData, ensureDocData } from '../../lib/docstore.svelte.js'
+  import { docDrag, isDocDrag, dropDocs } from '../../lib/docdrag.svelte.js'
 
   // dropTarget: Ablageziel für gezogene Einträge, an jeden Knoten des Ordnerbaums weitergereicht.
   let { areas, current, kind, version, onnavigate, ontrash, onshares, sharesActive = false, trashActive = false, isAdmin, dropTarget = null,
@@ -48,15 +49,30 @@
   const manageIcons = { correspondents: 'users', tags: 'tag', types: 'file', storagepaths: 'folder', rules: 'wand', inboxes: 'inbox', mailboxes: 'mail', views: 'filter' }
 
   // Nur Schlagworte, Korrespondenten und Dokumententypen mit lesbaren Dokumenten, nach Namen.
-  let tagFacets = $derived(
-    docData.tags.filter((x) => docData.facets.tags[x.id] > 0).sort((a, b) => a.name.localeCompare(b.name)),
-  )
-  let corrFacets = $derived(
-    docData.correspondents.filter((x) => docData.facets.correspondents[x.id] > 0).sort((a, b) => a.name.localeCompare(b.name)),
-  )
-  let typeFacets = $derived(
-    docData.types.filter((x) => docData.facets.types?.[x.id] > 0).sort((a, b) => a.name.localeCompare(b.name)),
-  )
+  // Während Dokumente gezogen werden, alle (als Ablageziel) und die Gruppen aufgeklappt.
+  let dragging = $derived(docDrag.active)
+  const withDocs = (list, counts) => (dragging ? [...list] : list.filter((x) => counts?.[x.id] > 0)).sort((a, b) => a.name.localeCompare(b.name))
+  let tagFacets = $derived(withDocs(docData.tags, docData.facets.tags))
+  let corrFacets = $derived(withDocs(docData.correspondents, docData.facets.correspondents))
+  let typeFacets = $derived(withDocs(docData.types, docData.facets.types))
+
+  // Ablageziel für gezogene Dokumente: Korrespondent setzen, Schlagwort ergänzen, Typ setzen.
+  let dropHere = $state('')
+  function docOver(e, key) {
+    if (!isDocDrag(e)) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'link'
+    dropHere = key
+  }
+  function docLeave(key) {
+    if (dropHere === key) dropHere = ''
+  }
+  function docDrop(e, kind, id) {
+    if (!isDocDrag(e)) return
+    e.preventDefault()
+    dropHere = ''
+    dropDocs(kind, id)
+  }
   // Ist eine Seite unter "Verwalten" offen, bleibt die Gruppe aufgeklappt.
   let manageOpen = $derived(openGroups.manage || !!docs?.manage)
 
@@ -114,11 +130,11 @@
     <button class="item group" aria-expanded={openGroups.tags} onclick={() => toggleGroup('tags')}>
       <Icon name={openGroups.tags ? 'chevron-down' : 'chevron-right'} size={16} /><span class="grow">{t('docs.tags')}</span>
     </button>
-    {#if openGroups.tags}
+    {#if openGroups.tags || dragging}
       {#each tagFacets as tag (tag.id)}
-        <button class="item sub" class:here={docs?.tag === tag.id} onclick={() => ondocs?.(null, null, { tag: tag.id })}>
+        <button class="item sub" class:here={docs?.tag === tag.id} class:drop={dropHere === 't' + tag.id} ondragover={(e) => docOver(e, 't' + tag.id)} ondragleave={() => docLeave('t' + tag.id)} ondrop={(e) => docDrop(e, 'tag', tag.id)} onclick={() => ondocs?.(null, null, { tag: tag.id })}>
           <span class="swatch" style="background: {tag.color || 'var(--accent)'}"></span><span class="grow">{tag.name}</span>
-          <span class="count-dim">{docData.facets.tags[tag.id]}</span>
+          <span class="count-dim">{docData.facets.tags[tag.id] || ''}</span>
         </button>
       {/each}
     {/if}
@@ -127,11 +143,11 @@
     <button class="item group" aria-expanded={openGroups.correspondents} onclick={() => toggleGroup('correspondents')}>
       <Icon name={openGroups.correspondents ? 'chevron-down' : 'chevron-right'} size={16} /><span class="grow">{t('docs.correspondents')}</span>
     </button>
-    {#if openGroups.correspondents}
+    {#if openGroups.correspondents || dragging}
       {#each corrFacets as c (c.id)}
-        <button class="item sub" class:here={docs?.correspondent === c.id} onclick={() => ondocs?.(null, null, { correspondent: c.id })}>
+        <button class="item sub" class:here={docs?.correspondent === c.id} class:drop={dropHere === 'c' + c.id} ondragover={(e) => docOver(e, 'c' + c.id)} ondragleave={() => docLeave('c' + c.id)} ondrop={(e) => docDrop(e, 'correspondent', c.id)} onclick={() => ondocs?.(null, null, { correspondent: c.id })}>
           <Icon name="users" size={14} /><span class="grow">{c.name}</span>
-          <span class="count-dim">{docData.facets.correspondents[c.id]}</span>
+          <span class="count-dim">{docData.facets.correspondents[c.id] || ''}</span>
         </button>
       {/each}
     {/if}
@@ -140,11 +156,11 @@
     <button class="item group" aria-expanded={openGroups.types} onclick={() => toggleGroup('types')}>
       <Icon name={openGroups.types ? 'chevron-down' : 'chevron-right'} size={16} /><span class="grow">{t('doctypes.title')}</span>
     </button>
-    {#if openGroups.types}
+    {#if openGroups.types || dragging}
       {#each typeFacets as x (x.id)}
-        <button class="item sub" class:here={docs?.type === x.id} onclick={() => ondocs?.(null, null, { type: x.id })}>
+        <button class="item sub" class:here={docs?.type === x.id} class:drop={dropHere === 'y' + x.id} ondragover={(e) => docOver(e, 'y' + x.id)} ondragleave={() => docLeave('y' + x.id)} ondrop={(e) => docDrop(e, 'type', x.id)} onclick={() => ondocs?.(null, null, { type: x.id })}>
           <Icon name="file" size={14} /><span class="grow">{x.name}</span>
-          <span class="count-dim">{docData.facets.types[x.id]}</span>
+          <span class="count-dim">{docData.facets.types?.[x.id] || ''}</span>
         </button>
       {/each}
     {/if}
@@ -232,6 +248,12 @@
 
   .item:hover {
     background: var(--surface-2);
+  }
+
+  .item.drop {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+    background: var(--accent-soft);
   }
 
   .item.here {
