@@ -528,6 +528,7 @@ func (m *Module) ocrDocRun(ctx context.Context, root *os.Root, a Area, d docRow)
 			return "", err
 		}
 		if err := root.Rename(tmp, d.Path); err != nil {
+			m.logRenameFailure(root, d, tmp, d.Path)
 			root.Remove(tmp)
 			return "", err
 		}
@@ -538,6 +539,7 @@ func (m *Module) ocrDocRun(ctx context.Context, root *os.Root, a Area, d docRow)
 	name := uniqueName(baseTitle(lastSegment(d.Path))+".pdf", func(n string) bool { return exists(root, join(parent, n)) })
 	dst := join(parent, name)
 	if err := root.Rename(tmp, dst); err != nil {
+		m.logRenameFailure(root, d, tmp, dst)
 		root.Remove(tmp)
 		return "", err
 	}
@@ -638,6 +640,22 @@ func pngHasAlpha(root *os.Root, p string) bool {
 		}
 	}
 	return false
+}
+
+// logRenameFailure hält fest, welche Seite beim Umbenennen des Ergebnisses fehlte (2026-12-10:
+// "renameat: no such file or directory" auf dem NAS ohne erkennbaren Grund). Nur Ja/Nein, nie
+// Pfade.
+func (m *Module) logRenameFailure(root *os.Root, d docRow, tmp, dst string) {
+	has := func(p string) bool {
+		if p == "" {
+			p = "."
+		}
+		_, err := root.Lstat(p)
+		return err == nil
+	}
+	m.log.Warn("ocr rename", "document", d.ID, "image", isImageDoc(d.Path),
+		"tmp", has(tmp), "tmpDir", has(parentOf(tmp)), "source", has(d.Path),
+		"targetDir", has(parentOf(dst)), "target", has(dst))
 }
 
 // checkPDF prüft, ob das Ergebnis der Texterkennung ein PDF ist.
