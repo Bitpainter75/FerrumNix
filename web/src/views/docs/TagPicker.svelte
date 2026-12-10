@@ -6,6 +6,7 @@
   import { textOn } from '../../lib/docs.js'
   import { t, errorText } from '../../lib/i18n.js'
   import { floating } from '../../lib/floating.js'
+  import { initialActive, stepActive } from '../../lib/pickeropts.js'
 
   let { value = [], onchange, disabled = false } = $props()
 
@@ -22,6 +23,21 @@
       .slice(0, 12),
   )
   let exact = $derived(docData.tags.some((x) => x.name.toLowerCase() === query.trim().toLowerCase()))
+  // Einträge der Liste in Reihenfolge; Enter nimmt den hervorgehobenen.
+  let opts = $derived([
+    ...matches.map((x) => ({ id: x.id, name: x.name })),
+    ...(query.trim() && !exact ? [{ create: true }, { create: true, private: true }] : []),
+  ])
+  let active = $state(-1)
+  $effect(() => {
+    active = initialActive(opts, query)
+  })
+
+  function pick(o) {
+    if (!o) return
+    if (o.create) create(!!o.private)
+    else add(o.id)
+  }
 
   function add(id) {
     onchange([...value, id])
@@ -43,10 +59,13 @@
   }
 
   function onkey(e) {
-    if (e.key === 'Enter') {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
-      if (matches.length) add(matches[0].id)
-      else if (query.trim() && !exact) create(false)
+      open = true
+      active = stepActive(active, opts.length, e.key === 'ArrowDown' ? 1 : -1)
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      if (query.trim()) pick(opts[active])
     } else if (e.key === 'Backspace' && !query && value.length) {
       remove(value[value.length - 1])
     } else if (e.key === 'Escape' && open) {
@@ -82,16 +101,16 @@
   {#if open && !disabled && (matches.length || (query.trim() && !exact))}
     <!-- Ein Druck auf eine Zeile nimmt dem Feld den Fokus nicht: weitertippen geht sofort. -->
     <div class="drop card" bind:this={drop} use:floating={field} role="listbox" tabindex="-1" onmousedown={(e) => e.preventDefault()}>
-      {#each matches as tag (tag.id)}
-        <button type="button" class="opt" onclick={() => add(tag.id)}>
+      {#each matches as tag, i (tag.id)}
+        <button type="button" class="opt" class:act={i === active} onclick={() => add(tag.id)}>
           <span class="dot" style:background={tag.color} style:color={textOn(tag.color)}></span>
           {tag.name}
           {#if tag.private}<span class="dim small">{t('docs.private')}</span>{/if}
         </button>
       {/each}
       {#if query.trim() && !exact}
-        <button type="button" class="opt new" onclick={() => create(false)}>{t('docs.createTag', { name: query.trim() })}</button>
-        <button type="button" class="opt new" onclick={() => create(true)}>{t('docs.createPrivateTag', { name: query.trim() })}</button>
+        <button type="button" class="opt new" class:act={active === matches.length} onclick={() => create(false)}>{t('docs.createTag', { name: query.trim() })}</button>
+        <button type="button" class="opt new" class:act={active === matches.length + 1} onclick={() => create(true)}>{t('docs.createPrivateTag', { name: query.trim() })}</button>
       {/if}
     </div>
   {/if}
@@ -154,7 +173,8 @@
     text-align: left;
   }
 
-  .opt:hover {
+  .opt:hover,
+  .opt.act {
     background: var(--surface-2);
   }
 

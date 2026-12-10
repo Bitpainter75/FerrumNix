@@ -352,6 +352,8 @@
     const prev = keep ? selected : null
     loading = true
     error = ''
+    // Die Meldung einer Massenbearbeitung gilt nur bis zum nächsten Laden (Filter, Sortierung).
+    if (reset) bulkResult = ''
     try {
       // Im Eingang gelten nur die Filter, die er zeigt (Korrespondent, Typ, Schlagworte, Suche;
       // Patrick, 2026-12-10: etwa erst die Dokumente eines Korrespondenten ablegen).
@@ -527,17 +529,18 @@
     bulkMode = null
     try {
       const res = await bulkDocs([...selected], action, fields)
-      bulkResult = res.errors?.length
+      let msg = res.errors?.length
         ? t('docbulk.partial', { done: res.done, failed: res.errors.length })
         : t('docbulk.done', { n: res.done })
       // Nachziehen nach Speicherpfad, das nicht ging (etwa ohne Schreibrecht im Ziel).
-      if (res.warnings?.length) bulkResult += ' ' + t('storage.refileWarnings', { n: res.warnings.length })
+      if (res.warnings?.length) msg += ' ' + t('storage.refileWarnings', { n: res.warnings.length })
       reloadFacets()
       reloadViews()
       const removes = action === 'file' || action === 'delete'
       if (removes || action === 'reprocess') reloadInboxes()
       // Nach dem Zuweisen bleibt die Auswahl, damit weitere Angaben an dieselben Dokumente gehen.
       await load(true, !removes)
+      bulkResult = msg
     } catch (err) {
       error = errorText(err)
     }
@@ -723,6 +726,9 @@
         />
       {/each}
     </div>
+    {/if}
+    {#if items.length < total}
+      <div class="more" use:nearEnd={{ onmore: () => !loading && load(false), key: items.length, enabled: !loading }}><button disabled={loading} onclick={() => load(false)}>{t('docs.loadMore', { n: total - items.length })}</button></div>
     {/if}
   {:else}
     {#if !loading && items.length === 0}

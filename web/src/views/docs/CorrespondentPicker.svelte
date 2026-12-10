@@ -3,6 +3,7 @@
   import { docData, addCorrespondent } from '../../lib/docstore.svelte.js'
   import { t, errorText } from '../../lib/i18n.js'
   import { floating } from '../../lib/floating.js'
+  import { initialActive, stepActive } from '../../lib/pickeropts.js'
 
   let { value = 0, onchange, disabled = false } = $props()
 
@@ -18,6 +19,22 @@
     docData.correspondents.filter((c) => c.name.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 12),
   )
   let exact = $derived(docData.correspondents.some((c) => c.name.toLowerCase() === query.trim().toLowerCase()))
+  // Einträge der Liste in Reihenfolge; Enter nimmt den hervorgehobenen.
+  let opts = $derived([
+    ...(value && !query.trim() ? [{ none: true }] : []),
+    ...matches.map((c) => ({ id: c.id, name: c.name })),
+    ...(query.trim() && !exact ? [{ create: true }] : []),
+  ])
+  let active = $state(-1)
+  $effect(() => {
+    active = initialActive(opts, query)
+  })
+
+  function pick(o) {
+    if (!o) return
+    if (o.create) create()
+    else choose(o.none ? 0 : o.id)
+  }
 
   function choose(id) {
     onchange(id)
@@ -36,10 +53,13 @@
   }
 
   function onkey(e) {
-    if (e.key === 'Enter') {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
-      if (matches.length && query.trim()) choose(matches[0].id)
-      else if (query.trim() && !exact) create()
+      open = true
+      active = stepActive(active, opts.length, e.key === 'ArrowDown' ? 1 : -1)
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      if (open && query.trim()) pick(opts[active])
     } else if (e.key === 'Escape' && open) {
       // Nur die Liste schließen, nicht den Dialog darum.
       e.stopPropagation()
@@ -72,15 +92,15 @@
     />
     {#if open}
       <div class="drop card" bind:this={drop} use:floating={input} role="listbox" tabindex="-1" onmousedown={(e) => e.preventDefault()}>
-        {#if value}
-          <button type="button" class="opt dim" onclick={() => choose(0)}>{t('docs.noCorrespondent')}</button>
-        {/if}
-        {#each matches as c (c.id)}
-          <button type="button" class="opt" class:on={c.id === value} onclick={() => choose(c.id)}>{c.name}</button>
+        {#each opts as o, i (o.create ? 'new' : o.none ? 'none' : o.id)}
+          {#if o.none}
+            <button type="button" class="opt dim" class:act={i === active} onclick={() => choose(0)}>{t('docs.noCorrespondent')}</button>
+          {:else if o.create}
+            <button type="button" class="opt new" class:act={i === active} onclick={create}>{t('docs.createCorrespondent', { name: query.trim() })}</button>
+          {:else}
+            <button type="button" class="opt" class:on={o.id === value} class:act={i === active} onclick={() => choose(o.id)}>{o.name}</button>
+          {/if}
         {/each}
-        {#if query.trim() && !exact}
-          <button type="button" class="opt new" onclick={create}>{t('docs.createCorrespondent', { name: query.trim() })}</button>
-        {/if}
       </div>
     {/if}
   {/if}
@@ -124,7 +144,8 @@
     text-align: left;
   }
 
-  .opt:hover {
+  .opt:hover,
+  .opt.act {
     background: var(--surface-2);
   }
 
