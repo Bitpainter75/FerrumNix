@@ -304,9 +304,21 @@ export function bookCSS(settings, appDark) {
     p, li, blockquote, dd { line-height: ${s.lineHeight} !important; }
     a:link, a:visited { color: ${c.link} !important; }
     pre { white-space: pre-wrap !important; }
-    img, svg { max-width: 100%; height: auto; }
+    img, svg { max-width: 100%; height: auto; }${c.bg === '#ffffff' ? '' : themeOverride}
   `
 }
+
+// themeOverride (Issue 8): manche Bücher geben Absätzen oder Spannen selbst eine Textfarbe
+// (meist Schwarz) oder einen weißen Hintergrund; im dunklen und im Sepia-Thema bliebe der Text
+// dann unlesbar. Außer im hellen Thema erben deshalb alle Elemente die Farbe des Themas und
+// verlieren eigene Hintergrundfarben. Bilder, SVG und Videos bleiben unberührt, Links behalten
+// ihre Farbe (die Regel für a:link ist spezifischer).
+const themeOverride = `
+    body *:not(img):not(svg):not(svg *):not(video):not(canvas) {
+      color: inherit !important;
+      background-color: transparent !important;
+      border-color: currentColor !important;
+    }`
 
 // tocFlat macht aus dem verschachtelten Inhaltsverzeichnis von foliate-js eine flache Liste mit
 // Ebene, für die Anzeige als eingerückte Liste.

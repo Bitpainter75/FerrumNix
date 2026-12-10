@@ -59,7 +59,13 @@
 
   let view = null
   let Overlayer = null
-  let skipSave = true
+  // Lesestand (Issue 7): gespeichert wird erst, wenn der Leser sich selbst bewegt hat (Blättern,
+  // Scrollen, Wischen, Sprung über Inhalt, Suche oder Weiterlesen). Ein Neuumbruch der Seite
+  // (Grund "anchor" im Renderer, etwa nach dem Laden der Einstellungen des Kontos oder einer
+  // Größenänderung) zählt nicht; vorher meldete er den Buchanfang, blendete "Weiterlesen" aus und
+  // überschrieb den gespeicherten Stand.
+  let started = false
+  let userMoved = false
 
   const STORE = 'fnx-reader'
 
@@ -176,6 +182,9 @@
       // Ränder neben der Seite; Svelte hängt onwheel passiv an, preventDefault ginge dann nicht.
       frame.addEventListener('wheel', onWheel, { passive: false })
       await view.open(book)
+      // Die Ansicht reicht den Grund einer Ortsmeldung nicht weiter; der Renderer schon. Dieser
+      // Zuhörer läuft nach dem der Ansicht, location und fraction sind dann schon gesetzt.
+      view.renderer?.addEventListener('relocate', (e) => onRendererRelocate(e.detail?.reason || ''))
       applySettings()
 
       const [progress, notes] = await Promise.all([
@@ -186,6 +195,7 @@
       status = 'ready'
       if (shouldOfferResume(progress)) resume = progress
       await view.init({ showTextStart: false })
+      started = true
     } catch (err) {
       status = 'error'
       error = err?.message === 'not_found' ? t('error.not_found') : t('books.loadFailed')
@@ -214,14 +224,15 @@
     fraction = d.fraction ?? 0
     location = d.cfi || ''
     chapter = d.tocItem?.label?.trim() || ''
-    // Der erste Ort nach dem Öffnen ist der Anfang des Buchs, nicht die Wahl des Lesers; er darf
-    // einen gespeicherten Lesestand nicht überschreiben.
-    if (skipSave) {
-      skipSave = false
-      return
+  }
+
+  function onRendererRelocate(reason) {
+    if (!started) return
+    if (reason !== 'anchor') {
+      userMoved = true
+      if (resume && !resumeTaken) resume = null
     }
-    if (resume && !resumeTaken) resume = null
-    if (location) saveProgress(location, fraction)
+    if (userMoved && location) saveProgress(location, fraction)
   }
 
   let resumeTaken = false
@@ -229,7 +240,6 @@
     const r = resume
     resume = null
     resumeTaken = true
-    skipSave = true
     await view?.goTo(r.location)
   }
 

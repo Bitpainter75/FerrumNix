@@ -119,6 +119,14 @@ describe('reader settings', () => {
     expect(bookCSS({ theme: 'auto' }, true)).toContain('#121518')
   })
 
+  it('overrides colors set by the book in dark and sepia, not in light (issue 8)', () => {
+    expect(bookCSS({ theme: 'dark' }, false)).toContain('color: inherit !important')
+    expect(bookCSS({ theme: 'sepia' }, false)).toContain('background-color: transparent !important')
+    expect(bookCSS({ theme: 'auto' }, true)).toContain('color: inherit !important')
+    expect(bookCSS({ theme: 'light' }, true)).not.toContain('color: inherit')
+    expect(bookCSS({ theme: 'auto' }, false)).not.toContain('color: inherit')
+  })
+
   it('has a value for every highlight color', () => {
     expect(colorValue('green')).toBe('#22c55e')
     expect(colorValue('')).toBe('#facc15')
