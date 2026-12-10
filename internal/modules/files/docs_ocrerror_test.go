@@ -153,6 +153,10 @@ func TestOCRRetryFiledDocument(t *testing.T) {
 	if d.OCRError != ocrErrTool {
 		t.Fatalf("doc: %+v", d)
 	}
+	// Abgelegt heißt: nicht mehr im Eingangsordner (dort gilt es sonst wieder als im Eingang).
+	if r := e.do(e.anna, "POST", "/move", moveReq{Area: a.ID, Paths: []string{personalInboxName + "/scan.pdf"}, ToArea: a.ID, ToPath: ""}); r.code != 200 {
+		t.Fatalf("move out of inbox: %d %s", r.code, r.body)
+	}
 	if _, err := e.db.Exec("UPDATE documents SET status = 'filed', sug_title = 'Vorschlag' WHERE id = ?", d.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -164,12 +168,12 @@ func TestOCRRetryFiledDocument(t *testing.T) {
 		t.Fatalf("bulk reprocess: %d %s", r.code, r.body)
 	}
 	e.intake()
-	_, d = e.doc(e.anna, a.ID, personalInboxName+"/scan.pdf")
-	if d.OCR != "done" || d.Status != "filed" || d.Suggestion.Title != "Vorschlag" || e.readDisk(a, personalInboxName+"/scan.pdf") != "%PDF-1.7 ok" {
+	_, d = e.doc(e.anna, a.ID, "scan.pdf")
+	if d.OCR != "done" || d.Status != "filed" || d.Suggestion.Title != "Vorschlag" || e.readDisk(a, "scan.pdf") != "%PDF-1.7 ok" {
 		t.Fatalf("filed retry: %+v", d)
 	}
 	// Ein abgelegtes Dokument ohne Fehlschlag wird nicht neu verarbeitet.
-	if r := e.do(e.anna, "POST", "/docs/reprocess", locReq{Area: a.ID, Path: personalInboxName + "/scan.pdf"}); r.code == 200 {
+	if r := e.do(e.anna, "POST", "/docs/reprocess", locReq{Area: a.ID, Path: "scan.pdf"}); r.code == 200 {
 		t.Fatalf("filed done doc reprocessed: %s", r.body)
 	}
 }
