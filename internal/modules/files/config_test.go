@@ -167,7 +167,7 @@ func TestOCRSwitchAndLanguages(t *testing.T) {
 	e.inboxes(e.anna)
 	e.m.ocrPath = "fake"
 	calls := 0
-	e.m.runOCR = func(_ context.Context, in, out *os.File, image bool) error {
+	e.m.runOCR = func(_ context.Context, in, out *os.File, o ocrOpts) error {
 		calls++
 		_, err := out.WriteString("%PDF-1.7 OCR")
 		return err

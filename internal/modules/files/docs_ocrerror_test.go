@@ -74,7 +74,7 @@ func TestOCRFailureReasonAndRetry(t *testing.T) {
 	e.inboxes(e.anna)
 	e.m.ocrPath = "fake"
 	fail := true
-	e.m.runOCR = func(_ context.Context, in, out *os.File, image bool) error {
+	e.m.runOCR = func(_ context.Context, in, out *os.File, o ocrOpts) error {
 		if fail {
 			return &ocrFailure{Exit: 8, Line: "ERROR - Input PDF is encrypted: /tmp/ocrmypdf.io.k3j/origin.pdf"}
 		}
@@ -144,7 +144,7 @@ func TestOCRRetryFiledDocument(t *testing.T) {
 	a := e.personal(e.anna)
 	e.inboxes(e.anna)
 	e.m.ocrPath = "fake"
-	e.m.runOCR = func(context.Context, *os.File, *os.File, bool) error {
+	e.m.runOCR = func(context.Context, *os.File, *os.File, ocrOpts) error {
 		return &ocrFailure{Exit: 7, Line: "Ghostscript rasterizing failed"}
 	}
 	e.upload(e.anna, a.ID, personalInboxName, "scan.pdf", "%PDF-1.4 scan")
@@ -160,7 +160,7 @@ func TestOCRRetryFiledDocument(t *testing.T) {
 	if _, err := e.db.Exec("UPDATE documents SET status = 'filed', sug_title = 'Vorschlag' WHERE id = ?", d.ID); err != nil {
 		t.Fatal(err)
 	}
-	e.m.runOCR = func(_ context.Context, in, out *os.File, _ bool) error {
+	e.m.runOCR = func(_ context.Context, in, out *os.File, _ ocrOpts) error {
 		_, err := out.WriteString("%PDF-1.7 ok")
 		return err
 	}
@@ -186,7 +186,7 @@ func TestOCRTimeout(t *testing.T) {
 	old := ocrTimeout
 	ocrTimeout = 50 * time.Millisecond
 	t.Cleanup(func() { ocrTimeout = old })
-	e.m.runOCR = func(ctx context.Context, _, _ *os.File, _ bool) error {
+	e.m.runOCR = func(ctx context.Context, _, _ *os.File, _ ocrOpts) error {
 		<-ctx.Done()
 		return &ocrFailure{Exit: -1}
 	}
@@ -204,7 +204,7 @@ func TestOCRCancelledStaysPending(t *testing.T) {
 	e.inboxes(e.anna)
 	e.m.ocrPath = "fake"
 	ctx, cancel := context.WithCancel(context.Background())
-	e.m.runOCR = func(context.Context, *os.File, *os.File, bool) error {
+	e.m.runOCR = func(context.Context, *os.File, *os.File, ocrOpts) error {
 		cancel()
 		return &ocrFailure{Exit: -1}
 	}

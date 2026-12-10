@@ -72,10 +72,12 @@ type Module struct {
 	// Eingangslauf zur Zeit und sein Anstoß.
 	notifier Notifier
 	ocrPath  string
-	runOCR   func(ctx context.Context, in, out *os.File, image bool) error
+	runOCR   func(ctx context.Context, in, out *os.File, o ocrOpts) error
 	docText  func(ctx context.Context, a Area, p string) (string, bool)
 	// ocrText liest den Text aus dem Ergebnis der Texterkennung (nil: pdftotext).
 	ocrText func(ctx context.Context, f *os.File) string
+	// layerText liest die vorhandene Textebene einer PDF (nil: pdftotext).
+	layerText func(ctx context.Context, f *os.File) string
 	// emlFailed: Stände von .eml-Dateien im Eingang, deren Umwandlung scheiterte (docs_eml.go).
 	emlMu     sync.Mutex
 	emlFailed map[string]bool

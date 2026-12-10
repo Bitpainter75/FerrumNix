@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -441,22 +442,50 @@ func (m *Module) processDoc(ctx context.Context, d docRow) error {
 // Datenbank (cfg.docs.ocrPdfMode); mit pdfLayer wird sie an ihrem Platz ersetzt; aus einem Bild entsteht ein neues PDF mit
 // freiem Namen daneben, das Bild geht in den Papierkorb.
 func (m *Module) ocrDoc(ctx context.Context, root *os.Root, a Area, d docRow) (string, error) {
+	p, err := m.ocrDocRun(ctx, root, a, d)
+	if err != nil && ctx.Err() == nil && !isImageDoc(d.Path) && m.hasTextLayer(ctx, root, d.Path) {
+		// Die Texterkennung scheiterte (verschlüsselt, kaputte Struktur), die PDF hat aber schon
+		// eine Textebene: die reicht für Suche, Datum und Regeln, die Datei bleibt, wie sie ist.
+		code, _ := classifyOCRError(err, false)
+		m.log.Info("ocr fallback to text layer", "area", a.ID, "document", d.ID, "reason", code)
+		return d.Path, nil
+	}
+	return p, err
+}
+
+// hasTextLayer sagt, ob die PDF p schon Text trägt (pdftotext).
+func (m *Module) hasTextLayer(ctx context.Context, root *os.Root, p string) bool {
+	f, err := openForTool(root, p)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if m.layerText != nil {
+		return strings.TrimSpace(m.layerText(ctx, f)) != ""
+	}
+	return strings.TrimSpace(m.index.pdfText(ctx, f)) != ""
+}
+
+func (m *Module) ocrDocRun(ctx context.Context, root *os.Root, a Area, d docRow) (string, error) {
 	if !isImageDoc(d.Path) && m.ocrKeepPDF(ctx) {
 		return m.ocrKeep(ctx, root, a, d, false)
 	}
+	// PNG mit Transparenz nimmt ocrmypdf (img2pdf) nicht: wie WebP und Co. erst auf weißen
+	// Grund setzen.
+	conv := needsConversion(d.Path) || pngHasAlpha(root, d.Path)
 	tmpDir := internalDir + "/tmp"
 	if err := root.MkdirAll(tmpDir, 0o750); err != nil {
 		// Darf der Server im Bereich nicht schreiben (etwa eine Freigabe des NAS mit anderen
 		// Rechten), entsteht aus einem Bild keine PDF daneben; dann wenigstens den Text erkennen
 		// und das Bild lassen, wie es ist.
-		if _, code, ok := fsErrorCode(err); ok && code == "fs_denied" && !needsConversion(d.Path) {
+		if _, code, ok := fsErrorCode(err); ok && code == "fs_denied" && !conv {
 			return m.ocrKeep(ctx, root, a, d, true)
 		}
 		return "", err
 	}
 	var in *os.File
 	var err error
-	if needsConversion(d.Path) {
+	if conv {
 		// HEIC, WebP und Co. nimmt ocrmypdf nicht: erst in JPEG oder PNG umwandeln, die
 		// Zwischendatei liegt in .ferrumnix/tmp und geht danach weg.
 		conv, cerr := m.convertForOCR(ctx, root, d.Path)
@@ -479,7 +508,11 @@ func (m *Module) ocrDoc(ctx context.Context, root *os.Root, a Area, d docRow) (s
 	}
 	octx, cancel := context.WithTimeout(ctx, ocrTimeout)
 	defer cancel()
-	err = m.runOCR(octx, in, out, isImageDoc(d.Path))
+	if isImageDoc(d.Path) {
+		err = m.runOCR(octx, in, out, ocrOpts{Image: true})
+	} else {
+		err = m.runOCRRepair(octx, in, out, ocrOpts{})
+	}
 	if err != nil && errors.Is(octx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
 		// Die Frist der Texterkennung ist abgelaufen (nicht das Beenden des Programms).
 		err = fmt.Errorf("%w: %w", context.DeadlineExceeded, err)
@@ -525,6 +558,94 @@ func (m *Module) ocrDoc(ctx context.Context, root *os.Root, a Area, d docRow) (s
 	return dst, nil
 }
 
+// ocrOpts steuert einen Aufruf der Texterkennung.
+type ocrOpts struct {
+	// Image: die Eingabe ist ein Bild (JPEG, PNG, TIFF).
+	Image bool
+	// Discard: nur der Text wird gebraucht, das Ergebnis verworfen (pdfKeep). Dann darf
+	// ocrmypdf auch signierte PDF bearbeiten.
+	Discard bool
+}
+
+// runOCRRepair ruft die Texterkennung für eine PDF auf. Scheitert sie an der Datei selbst
+// (kaputte Struktur, Verschlüsselung nur mit Besitzerkennwort), schreibt qpdf eine reparierte,
+// entschlüsselte Kopie in den Zwischenspeicher und die Texterkennung läuft damit noch einmal.
+// Das Original bleibt unberührt.
+func (m *Module) runOCRRepair(ctx context.Context, in, out *os.File, o ocrOpts) error {
+	err := m.runOCR(ctx, in, out, o)
+	var f *ocrFailure
+	if err == nil || m.qpdfPath == "" || ctx.Err() != nil || !errors.As(err, &f) {
+		return err
+	}
+	dir := filepath.Join(m.dataDir(), "cache", "ocr")
+	if mkErr := os.MkdirAll(dir, 0o700); mkErr != nil {
+		return err
+	}
+	fixed, cErr := os.CreateTemp(dir, "repair-*.pdf")
+	if cErr != nil {
+		return err
+	}
+	defer os.Remove(fixed.Name())
+	defer fixed.Close()
+	if _, sErr := in.Seek(0, io.SeekStart); sErr != nil {
+		return err
+	}
+	if qErr := m.execQPDF(ctx, []string{"--decrypt", fdPath(0), "-"}, []*os.File{in}, fixed); qErr != nil {
+		return err
+	}
+	if _, sErr := fixed.Seek(0, io.SeekStart); sErr != nil {
+		return err
+	}
+	if tErr := out.Truncate(0); tErr != nil {
+		return err
+	}
+	if _, sErr := out.Seek(0, io.SeekStart); sErr != nil {
+		return err
+	}
+	if rErr := m.runOCR(ctx, fixed, out, o); rErr != nil {
+		return rErr
+	}
+	return nil
+}
+
+// pngHasAlpha sagt, ob p eine PNG mit Transparenz ist (Farbtyp mit Alpha oder tRNS vor den
+// Bilddaten).
+func pngHasAlpha(root *os.Root, p string) bool {
+	if strings.ToLower(path.Ext(p)) != ".png" {
+		return false
+	}
+	f, err := openForTool(root, p)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	head := make([]byte, 33)
+	if _, err := io.ReadFull(f, head); err != nil || string(head[1:4]) != "PNG" {
+		return false
+	}
+	if ct := head[25]; ct == 4 || ct == 6 {
+		return true
+	}
+	// Weitere Abschnitte bis zu den Bilddaten nach tRNS absuchen.
+	hdr := make([]byte, 8)
+	for i := 0; i < 64; i++ {
+		if _, err := io.ReadFull(f, hdr); err != nil {
+			return false
+		}
+		n := int64(binary.BigEndian.Uint32(hdr[:4]))
+		switch string(hdr[4:8]) {
+		case "tRNS":
+			return true
+		case "IDAT", "IEND":
+			return false
+		}
+		if _, err := f.Seek(n+4, io.SeekCurrent); err != nil {
+			return false
+		}
+	}
+	return false
+}
+
 // checkPDF prüft, ob das Ergebnis der Texterkennung ein PDF ist.
 func checkPDF(root *os.Root, p string) error {
 	f, err := root.Open(p)
@@ -544,10 +665,13 @@ func checkPDF(root *os.Root, p string) error {
 // Symlink auf /proc/self/fd/3 an, und Ghostscript als eigener Prozess findet ihn dann nicht
 // (Fehler /undefinedfilename bei Seiten ohne Text). --skip-text lässt Seiten mit Textebene
 // unangetastet; --output-type pdf erspart Ghostscript für PDF/A.
-func (m *Module) execOCR(ctx context.Context, in, out *os.File, image bool) error {
+func (m *Module) execOCR(ctx context.Context, in, out *os.File, o ocrOpts) error {
 	args := []string{"--skip-text", "-l", m.ocrLanguages(ctx), "--output-type", "pdf", "--quiet"}
-	if image {
+	if o.Image {
 		args = append(args, "--image-dpi", "300")
+	}
+	if o.Discard {
+		args = append(args, "--invalidate-digital-signatures")
 	}
 	args = append(args, "-", "-")
 	cmd := exec.CommandContext(ctx, m.ocrPath, args...)
@@ -869,7 +993,13 @@ func (m *Module) ocrKeep(ctx context.Context, root *os.Root, a Area, d docRow, i
 	defer os.Remove(tmp)
 	octx, cancel := context.WithTimeout(ctx, ocrTimeout)
 	defer cancel()
-	err = m.runOCR(octx, in, out, image)
+	// Das Ergebnis wird verworfen: eine Signatur darf die Texterkennung deshalb ungültig
+	// machen, die Datei selbst bleibt signiert.
+	if image {
+		err = m.runOCR(octx, in, out, ocrOpts{Image: true, Discard: true})
+	} else {
+		err = m.runOCRRepair(octx, in, out, ocrOpts{Discard: true})
+	}
 	if err != nil && errors.Is(octx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
 		err = fmt.Errorf("%w: %w", context.DeadlineExceeded, err)
 	}

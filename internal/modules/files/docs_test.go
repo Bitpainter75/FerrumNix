@@ -260,7 +260,8 @@ func TestOCRReplacesPDFAndConvertsImages(t *testing.T) {
 	e.inboxes(e.anna)
 	e.m.ocrPath = "fake"
 	var calls []bool
-	e.m.runOCR = func(_ context.Context, in, out *os.File, image bool) error {
+	e.m.runOCR = func(_ context.Context, in, out *os.File, o ocrOpts) error {
+		image := o.Image
 		calls = append(calls, image)
 		data, _ := io.ReadAll(in)
 		if strings.Contains(string(data), "kaputt") {
@@ -328,7 +329,7 @@ func TestOCRReplacesPDFAndConvertsImages(t *testing.T) {
 	}
 
 	// Kein PDF als Ergebnis gilt als gescheitert.
-	e.m.runOCR = func(_ context.Context, in, out *os.File, image bool) error {
+	e.m.runOCR = func(_ context.Context, in, out *os.File, o ocrOpts) error {
 		_, err := out.WriteString("kein pdf")
 		return err
 	}
@@ -980,7 +981,7 @@ func TestOCRImageWithoutWriteAccess(t *testing.T) {
 	a := e.personal(e.anna)
 	e.inboxes(e.anna)
 	e.m.ocrPath = "fake"
-	e.m.runOCR = func(_ context.Context, in, out *os.File, image bool) error {
+	e.m.runOCR = func(_ context.Context, in, out *os.File, o ocrOpts) error {
 		_, err := out.WriteString("%PDF-1.7 Text aus dem Bild")
 		return err
 	}
@@ -1014,7 +1015,7 @@ func TestOCRMissingFile(t *testing.T) {
 	a := e.personal(e.anna)
 	e.inboxes(e.anna)
 	e.m.ocrPath = "fake"
-	e.m.runOCR = func(_ context.Context, in, out *os.File, image bool) error {
+	e.m.runOCR = func(_ context.Context, in, out *os.File, o ocrOpts) error {
 		_, err := out.WriteString("%PDF-1.7 x")
 		return err
 	}

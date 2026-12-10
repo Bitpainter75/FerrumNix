@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Documents: text recognition copes with more difficult files. With PDF files left unchanged, digitally signed PDFs are recognised too (the file stays signed). A PDF with a damaged structure or with an owner password only is repaired or unlocked into a temporary copy and recognised from there, the original stays as it is. If recognition still fails but the PDF already has a text layer, that text is used and the document no longer counts as "Without text". PNG pictures with transparency are put on a white background first instead of failing.
 - Documents: every 15 minutes the inbox run also removes filed documents whose file was deleted outside FerrumNix; they showed up as "Without text" and could not be opened.
 - Documents: inbox documents whose file no longer exists (deleted or moved outside FerrumNix) are removed by the next inbox run instead of failing text recognition again and again, even if their inbox is gone; filed documents without a file stop waiting for text recognition. Nothing is removed while an area is empty, for example an unmounted share.
 - Documents: when the server may not write in an inbox folder (for example a NAS share with other permissions), text recognition now reads the text of pictures without turning them into a PDF next to them, so search, rules and date still work. Such failures show "access denied" with the cause instead of a bare failure, and the log names the cause (without the path).

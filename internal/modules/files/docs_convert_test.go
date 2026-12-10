@@ -43,7 +43,8 @@ type ocrRecorder struct {
 	heads []string
 }
 
-func (o *ocrRecorder) run(_ context.Context, in, out *os.File, image bool) error {
+func (o *ocrRecorder) run(_ context.Context, in, out *os.File, opts ocrOpts) error {
+	image := opts.Image
 	data, _ := io.ReadAll(in)
 	o.mu.Lock()
 	o.heads = append(o.heads, string(data[:min(len(data), 8)]))
@@ -134,7 +135,7 @@ func TestIntakeConvertsHEIC(t *testing.T) {
 	e.inboxes(e.anna)
 	e.m.ocrPath = "fake"
 	var got image.Config
-	e.m.runOCR = func(_ context.Context, in, out *os.File, image bool) error {
+	e.m.runOCR = func(_ context.Context, in, out *os.File, o ocrOpts) error {
 		data, _ := io.ReadAll(in)
 		cfg, format, err := imageDecodeConfig(data)
 		if err != nil || format != "jpeg" {
@@ -182,7 +183,7 @@ func TestIntakeTextDocuments(t *testing.T) {
 	e.m.ocrPath = "fake"
 	e.m.docText = e.m.index.extract
 	called := false
-	e.m.runOCR = func(context.Context, *os.File, *os.File, bool) error {
+	e.m.runOCR = func(context.Context, *os.File, *os.File, ocrOpts) error {
 		called = true
 		return errors.New("no ocr for text documents")
 	}
