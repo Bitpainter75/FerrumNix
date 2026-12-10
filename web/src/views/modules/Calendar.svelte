@@ -327,7 +327,8 @@
             <input type="checkbox" checked={!birthdaysInfo.hidden} onchange={toggleBirthdays} style="accent-color:#F03B88" />
             <span class="name">{t('calendar.birthdays')}</span>
           </label>
-          <Icon name="cake" size={16} />
+          <!-- Gleiche Fläche wie der Zahnrad-Knopf darüber, damit die Symbole übereinander stehen. -->
+          <span class="icon" aria-hidden="true"><Icon name="cake" size={16} /></span>
         </div>
       {/if}
       <button class="item small" onclick={() => (calDialog = 'new')}><Icon name="plus" size={16} /><span>{t('calendar.newCalendar')}</span></button>
