@@ -657,3 +657,28 @@ func TestDeleteAccountCleansDocsData(t *testing.T) {
 		}
 	}
 }
+
+// Ein abgelegtes Dokument, das von Hand zurück in den Eingangsordner wandert, ist wieder im
+// Eingang (Patrick, 2026-12-10); vorher behielt es den Zustand "abgelegt" und fehlte im Eingang.
+func TestFiledDocMovedBackIntoInbox(t *testing.T) {
+	e, _ := docsEnv(t)
+	a := e.personal(e.anna)
+	e.inboxes(e.anna)
+	e.upload(e.anna, a.ID, personalInboxName, "brief.pdf", "%PDF-1.4 Brief")
+	e.intake()
+	sp := e.storagePath(e.anna, "Ablage", "Ablage/{{ original_name }}")
+	if r := e.do(e.anna, "POST", "/docs/file", docFileReq{Area: a.ID, Path: personalInboxName + "/brief.pdf", StoragePathID: &sp}); r.code != 200 {
+		t.Fatalf("file: %d %s", r.code, r.body)
+	}
+	if r := e.do(e.anna, "POST", "/move", moveReq{Area: a.ID, Paths: []string{"Ablage/brief.pdf"}, ToArea: a.ID, ToPath: personalInboxName}); r.code != 200 {
+		t.Fatalf("move back: %d %s", r.code, r.body)
+	}
+	e.intake()
+	r, d := e.doc(e.anna, a.ID, personalInboxName+"/brief.pdf")
+	if r.code != 200 || d.Status != "inbox" {
+		t.Fatalf("moved back: %d %+v", r.code, d)
+	}
+	if in := e.inboxes(e.anna); in[0].Count != 1 {
+		t.Fatalf("inbox count: %+v", in)
+	}
+}

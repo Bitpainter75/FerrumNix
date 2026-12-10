@@ -215,6 +215,16 @@ func (m *Module) collectInbox(ctx context.Context, in Inbox) error {
 			a.ID, p, in.ID, m.now().Unix(), a.ID, p, e.Name, nullID(in.ownerID), a.ID, p, a.ID, p); err != nil {
 			return err
 		}
+		// Liegt hier schon ein Dokument (Patrick, 2026-12-10): was direkt in einem Eingangsordner
+		// liegt, ist im Eingang, und zwar in diesem. Sonst verschwand ein abgelegtes Dokument, das
+		// jemand von Hand zurück in den Eingang schob, aus allen Eingängen (Zustand "abgelegt"),
+		// und ein aus einem anderen Eingang herübergeschobenes blieb beim alten. Der Ort gilt
+		// danach nicht mehr als von einer Vorlage bestimmt.
+		if _, err := m.db.ExecContext(ctx, `UPDATE documents SET status = 'inbox', inbox_id = ?, path_managed = 0
+			WHERE trash_id IS NULL AND area_id = ? AND path = ? AND (status <> 'inbox' OR inbox_id IS NULL OR inbox_id <> ?)`,
+			in.ID, a.ID, p, in.ID); err != nil {
+			return err
+		}
 	}
 	// Gemerkte Absender sind übernommen; was nach einer Woche nicht Dokument wurde (Anhänge, die
 	// keine Dokumente sind), fällt weg.
