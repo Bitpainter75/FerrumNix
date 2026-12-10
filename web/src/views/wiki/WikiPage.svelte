@@ -992,7 +992,7 @@
 
   .wbody.with-toc {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, var(--md-width, 860px)) minmax(var(--panel-wiki-toc, 240px), minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) minmax(0, var(--md-width, 860px)) minmax(var(--panel-wiki-toc, 240px), 1fr);
     gap: 32px;
   }
 

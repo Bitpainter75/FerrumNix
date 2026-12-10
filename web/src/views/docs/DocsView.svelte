@@ -1203,7 +1203,7 @@
 
   .tiles {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(var(--tile), 100%), minmax(0, 1fr)));
+    grid-template-columns: repeat(auto-fill, minmax(min(var(--tile), 100%), 1fr));
     gap: 14px;
   }
 

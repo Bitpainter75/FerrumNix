@@ -189,7 +189,7 @@
 
   .groups {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), minmax(0, 1fr)));
+    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
     gap: 8px 18px;
   }
 

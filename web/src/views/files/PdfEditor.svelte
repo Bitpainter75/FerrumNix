@@ -730,7 +730,7 @@
 
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(var(--tile, 150px), minmax(0, 1fr)));
+    grid-template-columns: repeat(auto-fill, minmax(var(--tile, 150px), 1fr));
     gap: 12px;
   }
 

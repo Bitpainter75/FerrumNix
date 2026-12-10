@@ -1230,7 +1230,7 @@
 
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(var(--tile, 160px), 100%), minmax(0, 1fr)));
+    grid-template-columns: repeat(auto-fill, minmax(min(var(--tile, 160px), 100%), 1fr));
     gap: 18px;
   }
 
@@ -1391,7 +1391,7 @@
 
   .decades {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), minmax(0, 1fr)));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
     gap: 12px;
   }
 
