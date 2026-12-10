@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Repositories, archives, SSH keys, transfer targets, connections, jobs, diagnostic files and library folders show the accent frame when the pointer is over them, and stay highlighted while their context menu is open.
+- Repositories, archives, SSH keys, transfer targets, connections, jobs, diagnostic files and library folders show the accent frame when the pointer is over them, and keep it while their context menu is open.
 
 ## 0.9.5
 

@@ -591,13 +591,9 @@ img[data-img='error'] {
 }
 
 /* Karten mit Kontextmenü auf den Verwaltungsseiten (Repositorys, Archive, Schlüssel, Ziele, Jobs
-   und ähnliche): Akzentrahmen beim Überfahren wie bei auswählbaren Einträgen, und solange ihr
-   Kontextmenü offen ist, bleibt die Karte hervorgehoben. */
-.card.hover-pick:hover {
-  border-color: var(--accent);
-}
-
+   und ähnliche): Akzentrahmen beim Überfahren, und solange ihr Kontextmenü offen ist, bleibt der
+   Rahmen stehen. Nur der Rahmen, keine Füllung (Patrick, 2026-12-10). */
+.card.hover-pick:hover,
 .card.hover-pick.ctx-on {
   border-color: var(--accent);
-  background: var(--accent-soft);
 }
