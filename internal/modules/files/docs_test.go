@@ -682,3 +682,73 @@ func TestFiledDocMovedBackIntoInbox(t *testing.T) {
 		t.Fatalf("inbox count: %+v", in)
 	}
 }
+
+// Dokumente in Unterordnern eines Eingangs (Patrick, 2026-12-10) werden erfasst; der erste
+// Ordner nennt den Korrespondenten (wird angelegt bzw. ohne Groß/Klein gefunden), der
+// Jahresordner das Jahr, ein erkanntes Datum in diesem Jahr bleibt.
+func TestInboxSubfolders(t *testing.T) {
+	e, _ := docsEnv(t)
+	a := e.personal(e.anna)
+	e.inboxes(e.anna)
+	dir := filepath.Join(e.m.areas.AbsRoot(a), personalInboxName)
+	write := func(rel, content string) {
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("Stadtwerke/2021/rechnung.pdf", "%PDF-1.4 Rechnung vom 15.03.2021")
+	write("stadtwerke/2020/alt.pdf", "%PDF-1.4 Brief vom 02.05.2024")
+	write("2019/Versicherung/police.pdf", "%PDF-1.4 Police")
+	write(".versteckt/x.pdf", "%PDF-1.4 x")
+	e.intake()
+
+	_, d1 := e.doc(e.anna, a.ID, personalInboxName+"/Stadtwerke/2021/rechnung.pdf")
+	_, d2 := e.doc(e.anna, a.ID, personalInboxName+"/stadtwerke/2020/alt.pdf")
+	_, d3 := e.doc(e.anna, a.ID, personalInboxName+"/2019/Versicherung/police.pdf")
+	if d1.Status != "inbox" || d1.Suggestion.Date != "2021-03-15" || d1.Suggestion.CorrespondentID == 0 {
+		t.Fatalf("rechnung: %+v", d1)
+	}
+	if d2.Suggestion.CorrespondentID != d1.Suggestion.CorrespondentID || d2.Suggestion.Date != "2020-01-01" {
+		t.Fatalf("alt: %+v", d2)
+	}
+	if d3.Suggestion.CorrespondentID == 0 || d3.Suggestion.CorrespondentID == d1.Suggestion.CorrespondentID || d3.Suggestion.Date != "2019-01-01" {
+		t.Fatalf("police: %+v", d3)
+	}
+	var n int
+	e.m.db.QueryRow("SELECT count(*) FROM correspondents").Scan(&n)
+	if n != 2 {
+		t.Fatalf("correspondents: %d", n)
+	}
+	if in := e.inboxes(e.anna); in[0].Count != 3 {
+		t.Fatalf("inbox count: %+v", in)
+	}
+}
+
+func TestFolderHints(t *testing.T) {
+	now := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	cases := []struct {
+		in, p, corr string
+		year        int
+	}{
+		{"Eingang", "Eingang/x.pdf", "", 0},
+		{"Eingang", "Eingang/Stadtwerke/2021/x.pdf", "Stadtwerke", 2021},
+		{"Eingang", "Eingang/2021/Stadtwerke/Rechnungen/x.pdf", "Stadtwerke", 2021},
+		{"Eingang", "Eingang/Firma 3000/x.pdf", "Firma 3000", 0},
+		{"Eingang", "Eingang/2099/x.pdf", "2099", 0},
+		{"", "Bank/2024/x.pdf", "Bank", 2024},
+		{"Eingang", "Anders/x.pdf", "", 0},
+	}
+	for _, c := range cases {
+		corr, year := folderHints(c.in, c.p, now)
+		if corr != c.corr || year != c.year {
+			t.Errorf("%s: %q %d", c.p, corr, year)
+		}
+	}
+	if dateInYear("2021-03-15", 2021) != "2021-03-15" || dateInYear("2024-05-02", 2020) != "2020-01-01" || dateInYear("", 0) != "" {
+		t.Error("dateInYear")
+	}
+}

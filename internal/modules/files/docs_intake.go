@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -93,7 +94,7 @@ func (m *Module) noteInboxOrigin(ctx context.Context, areaID int64, p string, us
 	if userID == 0 {
 		return
 	}
-	if _, err := m.inboxAt(ctx, areaID, parentOf(p)); err != nil {
+	if _, err := m.inboxContaining(ctx, areaID, parentOf(p)); err != nil {
 		return
 	}
 	if _, err := m.db.ExecContext(ctx, `INSERT INTO doc_origins(area_id, path, sender, created_at, owner_id) VALUES(?, ?, '', ?, ?)
@@ -102,11 +103,19 @@ func (m *Module) noteInboxOrigin(ctx context.Context, areaID int64, p string, us
 	}
 }
 
-// kickIfInbox stößt den Eingangslauf an, wenn dir ein Eingang ist.
+// kickIfInbox stößt den Eingangslauf an, wenn dir ein Eingang ist oder in einem liegt.
 func (m *Module) kickIfInbox(ctx context.Context, areaID int64, dir string) {
-	if _, err := m.inboxAt(ctx, areaID, dir); err == nil {
+	if _, err := m.inboxContaining(ctx, areaID, dir); err == nil {
 		m.kickDocs()
 	}
+}
+
+// inboxContaining liefert den Eingang, in dem der Ordner dir liegt (dir selbst oder ein
+// Unterordner davon); bei verschachtelten Eingängen den innersten.
+func (m *Module) inboxContaining(ctx context.Context, areaID int64, dir string) (Inbox, error) {
+	return scanInbox(m.db.QueryRowContext(ctx, inboxSelect+` WHERE i.area_id = ?
+		AND (i.path = '' OR i.path = ? OR substr(?, 1, length(i.path) + 1) = i.path || '/')
+		ORDER BY length(i.path) DESC LIMIT 1`, areaID, dir, dir))
 }
 
 // runIntake ist der Eingangslauf: neue Dateien in Eingängen werden Dokumente, wartende
@@ -181,7 +190,9 @@ func (m *Module) runIntake(ctx context.Context) (int, error) {
 	return done, errors.Join(errs...)
 }
 
-// collectInbox erfasst neue Dateien direkt im Ordner eines Eingangs als Dokumente.
+// collectInbox erfasst neue Dateien im Ordner eines Eingangs und in seinen Unterordnern
+// (Patrick, 2026-12-10: etwa schon nach Korrespondent und Jahr sortierte Dokumente) als
+// Dokumente.
 func (m *Module) collectInbox(ctx context.Context, in Inbox) error {
 	a, err := m.areas.Get(ctx, in.AreaID)
 	if err != nil {
@@ -195,15 +206,23 @@ func (m *Module) collectInbox(ctx context.Context, in Inbox) error {
 	if err := checkNoSymlink(root, in.Path); err != nil {
 		return err
 	}
-	entries, err := listDir(root, in.Path)
+	// Verschachtelte Eingänge gehören sich selbst: ihr Ordner wird hier übersprungen.
+	nested := map[string]bool{}
+	if rows, err := m.db.QueryContext(ctx, "SELECT path FROM inboxes WHERE area_id = ? AND id <> ?", in.AreaID, in.ID); err == nil {
+		for rows.Next() {
+			var p string
+			if rows.Scan(&p) == nil {
+				nested[p] = true
+			}
+		}
+		rows.Close()
+	}
+	files, err := inboxFiles(root, in.Path, nested)
 	if err != nil {
 		return err
 	}
-	for _, e := range entries {
-		if e.IsDir || !isDocCandidate(e.Name) {
-			continue
-		}
-		p := join(in.Path, e.Name)
+	for _, f := range files {
+		p, name := f, lastSegment(f)
 		// Besitzer (wer das Dokument hereingebracht hat): beim persönlichen Eingang dessen
 		// Besitzer, sonst das Konto, das die Datei gebracht hat (doc_origins), soweit bekannt.
 		if _, err := m.db.ExecContext(ctx, `INSERT INTO documents(area_id, path, status, inbox_id, ocr_state, added_at, sender,
@@ -212,11 +231,11 @@ func (m *Module) collectInbox(ctx context.Context, in Inbox) error {
 				ifnull((SELECT sender FROM doc_origins WHERE area_id = ? AND path = ?), ''), ?,
 				ifnull(?, (SELECT owner_id FROM doc_origins WHERE area_id = ? AND path = ?))
 			WHERE NOT EXISTS (SELECT 1 FROM documents WHERE trash_id IS NULL AND area_id = ? AND path = ?)`,
-			a.ID, p, in.ID, m.now().Unix(), a.ID, p, e.Name, nullID(in.ownerID), a.ID, p, a.ID, p); err != nil {
+			a.ID, p, in.ID, m.now().Unix(), a.ID, p, name, nullID(in.ownerID), a.ID, p, a.ID, p); err != nil {
 			return err
 		}
-		// Liegt hier schon ein Dokument (Patrick, 2026-12-10): was direkt in einem Eingangsordner
-		// liegt, ist im Eingang, und zwar in diesem. Sonst verschwand ein abgelegtes Dokument, das
+		// Liegt hier schon ein Dokument (Patrick, 2026-12-10): was in einem Eingangsordner (auch in
+		// einem Unterordner) liegt, ist im Eingang, und zwar in diesem. Sonst verschwand ein abgelegtes Dokument, das
 		// jemand von Hand zurück in den Eingang schob, aus allen Eingängen (Zustand "abgelegt"),
 		// und ein aus einem anderen Eingang herübergeschobenes blieb beim alten. Der Ort gilt
 		// danach nicht mehr als von einer Vorlage bestimmt.
@@ -299,12 +318,28 @@ func (m *Module) processDoc(ctx context.Context, d docRow) error {
 
 	text, _ := m.docText(ctx, a, p)
 	date := detectDate(text, m.now(), m.dateOptions(ctx, ownerID))
+	// Liegt das Dokument in einem Unterordner des Eingangs, sagen die Ordner etwas: der erste,
+	// der keine Jahreszahl ist, nennt den Korrespondenten, eine Jahreszahl das Jahr.
+	var hintCorr string
+	if inboxPath, ok := m.inboxPathOf(ctx, d.InboxID); ok {
+		var year int
+		hintCorr, year = folderHints(inboxPath, p, m.now())
+		date = dateInYear(date, year)
+	}
 	rules, err := m.rulesFor(ctx, ownerID)
 	if err != nil {
 		return err
 	}
 	sug := suggest(rules, text, lastSegment(p), d.Sender, date, time.Unix(d.AddedAt, 0), a.ID,
 		func(id int64) string { return m.correspondentName(ctx, id) })
+	// Der Ordner geht einer Regel vor: er ist ausdrücklich so sortiert.
+	if hintCorr != "" {
+		if id, err := m.ensureCorrespondent(ctx, hintCorr); err == nil {
+			sug.CorrespondentID = id
+		} else {
+			m.log.Warn("inbox correspondent", "document", d.ID, "error", err)
+		}
+	}
 	// Nennt keine Regel einen Zielordner, gilt die Vorlage aus den Einstellungen, im Bereich des
 	// Eingangs.
 	if sug.TargetPath == "" {
@@ -524,4 +559,121 @@ func (m *Module) allUsers(ctx context.Context) ([]auth.User, error) {
 // nullID macht aus 0 ein SQL-NULL, etwa für "gelöscht vom System".
 func nullID(id int64) sql.NullInt64 {
 	return sql.NullInt64{Int64: id, Valid: id != 0}
+}
+
+// inboxFiles sammelt die Dateien, die Dokumente werden können, im Ordner dir und seinen
+// Unterordnern. Ordner mit Punkt am Anfang und verschachtelte Eingänge (skip) bleiben außen
+// vor, Symlinks und Systemordner ohnehin (listDir).
+func inboxFiles(root *os.Root, dir string, skip map[string]bool) ([]string, error) {
+	const maxDepth, maxFiles = 32, 50_000
+	var out []string
+	var walk func(d string, depth int) error
+	walk = func(d string, depth int) error {
+		entries, err := listDir(root, d)
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			p := join(d, e.Name)
+			if e.IsDir {
+				if depth >= maxDepth || strings.HasPrefix(e.Name, ".") || isInternalName(e.Name) || skip[p] {
+					continue
+				}
+				// Ein Unterordner, der nicht lesbar ist, hält den Rest nicht auf.
+				_ = walk(p, depth+1)
+				continue
+			}
+			if isDocCandidate(e.Name) && len(out) < maxFiles {
+				out = append(out, p)
+			}
+		}
+		return nil
+	}
+	err := walk(dir, 0)
+	return out, err
+}
+
+// inboxPathOf liefert den Ordner eines Eingangs.
+func (m *Module) inboxPathOf(ctx context.Context, id int64) (string, bool) {
+	if id == 0 {
+		return "", false
+	}
+	in, err := m.inboxByID(ctx, id)
+	if err != nil {
+		return "", false
+	}
+	return in.Path, true
+}
+
+// folderHints liest aus den Ordnern zwischen Eingang und Datei Korrespondent und Jahr:
+// "Stadtwerke/2021/Rechnung.pdf" ergibt "Stadtwerke" und 2021. Jahreszahlen zählen von 1900
+// bis zum nächsten Jahr; der erste Ordner, der keine ist, nennt den Korrespondenten.
+func folderHints(inboxPath, p string, now time.Time) (corr string, year int) {
+	rel := p
+	if inboxPath != "" {
+		if !strings.HasPrefix(p, inboxPath+"/") {
+			return "", 0
+		}
+		rel = p[len(inboxPath)+1:]
+	}
+	parts := strings.Split(rel, "/")
+	for _, seg := range parts[:len(parts)-1] {
+		seg = strings.TrimSpace(seg)
+		if y, ok := yearFolder(seg, now); ok {
+			if year == 0 {
+				year = y
+			}
+			continue
+		}
+		if corr == "" && validLabel(seg) {
+			corr = seg
+		}
+	}
+	return corr, year
+}
+
+func yearFolder(s string, now time.Time) (int, bool) {
+	if len(s) != 4 {
+		return 0, false
+	}
+	y, err := strconv.Atoi(s)
+	if err != nil || y < 1900 || y > now.Year()+1 {
+		return 0, false
+	}
+	return y, true
+}
+
+// dateInYear behält ein erkanntes Datum, wenn es im Jahr des Ordners liegt, sonst gilt der
+// 1. Januar dieses Jahres. Ohne Jahr bleibt das Datum.
+func dateInYear(date string, year int) string {
+	if year == 0 {
+		return date
+	}
+	y := fmt.Sprintf("%04d", year)
+	if strings.HasPrefix(date, y+"-") {
+		return date
+	}
+	return y + "-01-01"
+}
+
+// ensureCorrespondent liefert den gemeinsamen Korrespondenten dieses Namens (ohne Groß/Klein)
+// und legt ihn an, wenn es ihn noch nicht gibt.
+func (m *Module) ensureCorrespondent(ctx context.Context, name string) (int64, error) {
+	var id int64
+	err := m.db.QueryRowContext(ctx, "SELECT id FROM correspondents WHERE name = ? COLLATE NOCASE ORDER BY id LIMIT 1", name).Scan(&id)
+	if err == nil {
+		return id, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return 0, err
+	}
+	res, err := m.db.ExecContext(ctx, "INSERT INTO correspondents(name, created_at) VALUES(?, ?)", name, m.now().Unix())
+	if err != nil {
+		// Gleichzeitig angelegt: dann gibt es ihn jetzt.
+		if m.db.QueryRowContext(ctx, "SELECT id FROM correspondents WHERE name = ? COLLATE NOCASE ORDER BY id LIMIT 1", name).Scan(&id) == nil {
+			return id, nil
+		}
+		return 0, err
+	}
+	return res.LastInsertId()
 }

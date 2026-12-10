@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Documents: a document lying directly in an inbox folder now always shows up in that inbox. Before, a document that had been filed and was then moved back into an inbox by hand kept its filed state and could not be filed again.
+- Documents: files in subfolders of an inbox become documents as well, at any depth. An archive already sorted by correspondent and year (Inbox/Utility/2021/Invoice.pdf) gets the correspondent suggested from the first folder (created if it does not exist yet) and the year from the year folder: a date found in the text stays if it lies in that year, otherwise January 1. Empty folders stay after filing.
 
 ## 0.9.6
 
