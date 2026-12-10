@@ -846,6 +846,14 @@ func (m *Module) fileDoc(ctx context.Context, v *Viewer, req docFileReq) (Area, 
 	if err != nil {
 		return Area{}, "", err
 	}
+	// Eine Dublette wird nicht abgelegt (Patrick, 2026-12-10): es gibt den Inhalt schon, solange
+	// das vorhandene Dokument noch da ist (nicht im Papierkorb). Bleibt nur löschen.
+	if d0, err := m.docAt(ctx, src.area.ID, src.path); err == nil && d0.DuplicateOf != 0 {
+		var n int
+		if m.db.QueryRowContext(ctx, "SELECT count(*) FROM documents WHERE id = ? AND trash_id IS NULL", d0.DuplicateOf).Scan(&n) == nil && n > 0 {
+			return Area{}, "", errDuplicateDoc
+		}
+	}
 
 	// Speicherpfad: ausdrücklich gewählt, am Dokument, aus dem Vorschlag oder (nach dem Setzen
 	// der Angaben) als Vorgabe an Korrespondent oder Schlagwort. Ohne einen wird nicht abgelegt.

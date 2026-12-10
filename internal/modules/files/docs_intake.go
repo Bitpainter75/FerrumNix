@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -232,14 +233,20 @@ func (m *Module) collectInbox(ctx context.Context, in Inbox) error {
 		p, name := f, lastSegment(f)
 		// Besitzer (wer das Dokument hereingebracht hat): beim persönlichen Eingang dessen
 		// Besitzer, sonst das Konto, das die Datei gebracht hat (doc_origins), soweit bekannt.
-		if _, err := m.db.ExecContext(ctx, `INSERT INTO documents(area_id, path, status, inbox_id, ocr_state, added_at, sender,
+		res, err := m.db.ExecContext(ctx, `INSERT INTO documents(area_id, path, status, inbox_id, ocr_state, added_at, sender,
 				original_name, owner_id)
 			SELECT ?, ?, 'inbox', ?, 'pending', ?,
 				ifnull((SELECT sender FROM doc_origins WHERE area_id = ? AND path = ?), ''), ?,
 				ifnull(?, (SELECT owner_id FROM doc_origins WHERE area_id = ? AND path = ?))
 			WHERE NOT EXISTS (SELECT 1 FROM documents WHERE trash_id IS NULL AND area_id = ? AND path = ?)`,
-			a.ID, p, in.ID, m.now().Unix(), a.ID, p, name, nullID(in.ownerID), a.ID, p, a.ID, p); err != nil {
+			a.ID, p, in.ID, m.now().Unix(), a.ID, p, name, nullID(in.ownerID), a.ID, p, a.ID, p)
+		if err != nil {
 			return err
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			if id, err := res.LastInsertId(); err == nil {
+				m.presetFromPath(ctx, id, in.Path, p, in.ownerID)
+			}
 		}
 		// Liegt hier schon ein Dokument (Patrick, 2026-12-10): was in einem Eingangsordner (auch in
 		// einem Unterordner) liegt, ist im Eingang, und zwar in diesem. Sonst verschwand ein abgelegtes Dokument, das
@@ -330,7 +337,12 @@ func (m *Module) processDoc(ctx context.Context, d docRow) error {
 	}
 
 	text, _ := m.docText(ctx, a, p)
-	date := detectDate(text, m.now(), m.dateOptions(ctx, ownerID))
+	// Ein Datum im Dateinamen hat jemand bewusst so genannt: es geht dem Text vor (Patrick,
+	// 2026-12-10); sonst das Datum aus dem Text.
+	date := detectDate(baseTitle(lastSegment(p)), m.now(), m.dateOptions(ctx, ownerID))
+	if date == "" {
+		date = detectDate(text, m.now(), m.dateOptions(ctx, ownerID))
+	}
 	// Liegt das Dokument in einem Unterordner des Eingangs, sagen die Ordner etwas: der erste,
 	// der keine Jahreszahl ist, nennt den Korrespondenten, eine Jahreszahl das Jahr.
 	var hintCorr string
@@ -399,6 +411,9 @@ func (m *Module) processDoc(ctx context.Context, d docRow) error {
 // Datenbank (cfg.docs.ocrPdfMode); mit pdfLayer wird sie an ihrem Platz ersetzt; aus einem Bild entsteht ein neues PDF mit
 // freiem Namen daneben, das Bild geht in den Papierkorb.
 func (m *Module) ocrDoc(ctx context.Context, root *os.Root, a Area, d docRow) (string, error) {
+	if !isImageDoc(d.Path) && m.ocrKeepPDF(ctx) {
+		return m.ocrKeep(ctx, root, a, d)
+	}
 	tmpDir := internalDir + "/tmp"
 	if err := root.MkdirAll(tmpDir, 0o750); err != nil {
 		return "", err
@@ -442,30 +457,6 @@ func (m *Module) ocrDoc(ctx context.Context, root *os.Root, a Area, d docRow) (s
 	if err != nil {
 		root.Remove(tmp)
 		return "", err
-	}
-
-	if !isImageDoc(d.Path) && m.ocrKeepPDF(ctx) {
-		// Die PDF bleibt, wie sie ist (Patrick, 2026-12-10): nur der Text des Ergebnisses kommt
-		// in die Datenbank, das Ergebnis selbst geht weg.
-		defer root.Remove(tmp)
-		st, err := root.Lstat(d.Path)
-		if err != nil {
-			return "", err
-		}
-		f, err := openForTool(root, tmp)
-		if err != nil {
-			return "", err
-		}
-		text := m.ocrTextOf(ctx, f)
-		f.Close()
-		if _, err := m.db.ExecContext(ctx, "UPDATE documents SET ocr_text = ?, ocr_sig = ? WHERE id = ?", text, fileSig(st), d.ID); err != nil {
-			return "", err
-		}
-		// Die Datei ist dieselbe; damit die Suche den neuen Text bekommt, liest der Index ihn neu.
-		if _, err := m.db.ExecContext(ctx, "UPDATE files SET text_state = ? WHERE area_id = ? AND path = ?", textPending, a.ID, d.Path); err != nil {
-			return "", err
-		}
-		return d.Path, nil
 	}
 
 	if !isImageDoc(d.Path) {
@@ -623,6 +614,10 @@ func nullID(id int64) sql.NullInt64 {
 // inboxFiles sammelt die Dateien, die Dokumente werden können, und die .eml-Dateien im Ordner
 // dir und seinen Unterordnern. Ordner mit Punkt am Anfang und verschachtelte Eingänge (skip) bleiben außen
 // vor, Symlinks und Systemordner ohnehin (listDir).
+// maxEMLPerRun begrenzt die .eml je Eingangslauf: ihre Umwandlung dauert, und die übrigen
+// Dokumente sollen nicht dahinter warten (der nächste Lauf nimmt die nächsten).
+const maxEMLPerRun = 20
+
 func inboxFiles(root *os.Root, dir string, skip map[string]bool) ([]string, []string, error) {
 	const maxDepth, maxFiles = 32, 50_000
 	var out, emls []string
@@ -645,7 +640,7 @@ func inboxFiles(root *os.Root, dir string, skip map[string]bool) ([]string, []st
 			if isDocCandidate(e.Name) && len(out) < maxFiles {
 				out = append(out, p)
 			}
-			if isEML(e.Name) && len(emls) < 1000 {
+			if isEML(e.Name) && len(emls) < maxEMLPerRun {
 				emls = append(emls, p)
 			}
 		}
@@ -779,4 +774,91 @@ func (m *Module) ocrTextOf(ctx context.Context, f *os.File) string {
 		return m.ocrText(ctx, f)
 	}
 	return m.index.pdfText(ctx, f)
+}
+
+// presetFromPath belegt ein neues Dokument gleich beim Erfassen aus seinem Pfad vor (Patrick,
+// 2026-12-10): Titel aus dem Dateinamen, Datum aus dem Dateinamen, Korrespondent aus dem ersten
+// Unterordner des Eingangs, Jahr aus einem Jahresordner (ohne passendes Datum der 1. Januar). So stehen die Angaben sofort in der
+// Detailleiste, auch solange die Texterkennung noch wartet; der Eingangslauf verfeinert sie
+// danach (Datum aus dem Text, Regeln) und überschreibt nur, was noch dem Vorschlag entspricht.
+func (m *Module) presetFromPath(ctx context.Context, id int64, inboxPath, p string, ownerID int64) {
+	title := baseTitle(lastSegment(p))
+	corrName, year := folderHints(inboxPath, p, m.now())
+	// Ein Datum im Dateinamen ("2021-03-15 Rechnung.pdf") gilt gleich; ein Jahresordner nur,
+	// wenn es in dieses Jahr fällt.
+	nameDate := detectDate(title, m.now(), m.dateOptions(ctx, ownerID))
+	var corrID int64
+	if corrName != "" {
+		if c, err := m.ensureCorrespondent(ctx, corrName); err == nil {
+			corrID = c
+		}
+	}
+	date := nameDate
+	if year != 0 {
+		date = dateInYear(nameDate, year)
+	}
+	if _, err := m.db.ExecContext(ctx, `UPDATE documents SET title = ?, sug_title = ?, correspondent_id = ?,
+		sug_correspondent_id = ?, doc_date = ?, sug_date = ? WHERE id = ?`,
+		title, title, nullID(corrID), corrID, date, date, id); err != nil {
+		m.log.Warn("inbox preset", "document", id, "error", err)
+	}
+}
+
+// ocrKeep erkennt den Text einer PDF, ohne sie zu ändern (cfg.docs.ocrPdfMode pdfKeep): das
+// Ergebnis von ocrmypdf geht in eine Zwischendatei unter data/cache, nicht in den Bereich, damit
+// die Texterkennung auch in Ordnern ohne Schreibrecht des Servers klappt (etwa Freigaben des NAS).
+// Nur der Text kommt in die Datenbank.
+func (m *Module) ocrKeep(ctx context.Context, root *os.Root, a Area, d docRow) (string, error) {
+	in, err := openForTool(root, d.Path)
+	if err != nil {
+		return "", err
+	}
+	defer in.Close()
+	st, err := in.Stat()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(m.dataDir(), "cache", "ocr")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	out, err := os.CreateTemp(dir, "ocr-*.pdf")
+	if err != nil {
+		return "", err
+	}
+	tmp := out.Name()
+	defer os.Remove(tmp)
+	octx, cancel := context.WithTimeout(ctx, ocrTimeout)
+	defer cancel()
+	err = m.runOCR(octx, in, out, false)
+	if err != nil && errors.Is(octx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+		err = fmt.Errorf("%w: %w", context.DeadlineExceeded, err)
+	}
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return "", err
+	}
+	res, err := os.Open(tmp)
+	if err != nil {
+		return "", err
+	}
+	defer res.Close()
+	head := make([]byte, 5)
+	if _, err := io.ReadFull(res, head); err != nil || !bytes.Equal(head, []byte("%PDF-")) {
+		return "", errOCRNotPDF
+	}
+	if _, err := res.Seek(0, io.SeekStart); err != nil {
+		return "", err
+	}
+	text := m.ocrTextOf(ctx, res)
+	if _, err := m.db.ExecContext(ctx, "UPDATE documents SET ocr_text = ?, ocr_sig = ? WHERE id = ?", text, fileSig(st), d.ID); err != nil {
+		return "", err
+	}
+	// Die Datei ist dieselbe; damit die Suche den neuen Text bekommt, liest der Index ihn neu.
+	if _, err := m.db.ExecContext(ctx, "UPDATE files SET text_state = ? WHERE area_id = ? AND path = ?", textPending, a.ID, d.Path); err != nil {
+		return "", err
+	}
+	return d.Path, nil
 }

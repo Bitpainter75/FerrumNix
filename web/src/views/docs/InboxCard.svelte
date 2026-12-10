@@ -97,7 +97,8 @@
   pdfTools().then((r) => (pdfOk = !!r.available))
 
   async function file() {
-    if (doc.duplicateOf && !(await askConfirm(t('docs.fileDuplicateConfirm', { name: doc.duplicateOf.title || doc.duplicateOf.path })))) return
+    // Eine Dublette wird nicht abgelegt (der Server weist es ab, Knopf und Menü fehlen dann).
+    if (doc.duplicateOf) return
     busy = true
     error = ''
     try {
@@ -156,7 +157,7 @@
     if (doc.duplicateOf) items.push({ icon: 'eye', label: t('docs.openExisting'), action: openExisting })
     items.push({ divider: true })
     items.push({ icon: 'clock', label: t('docs.later'), action: () => onlater?.(doc) })
-    if (canWrite) items.push({ icon: 'check', label: t('docs.file'), disabled: busy || !effectiveSP, action: file })
+    if (canWrite && !doc.duplicateOf) items.push({ icon: 'check', label: t('docs.file'), disabled: busy || !effectiveSP, action: file })
     if (canWrite) {
       items.push({ divider: true })
       items.push({ icon: 'trash', label: doc.duplicateOf ? t('docs.deleteDuplicate') : t('files.delete'), danger: true, action: deleteDoc })
@@ -241,7 +242,7 @@
       {#if hasSection('calendar')}<button onclick={() => navigate(calendarLink({ doc: { area: doc.areaId, path: doc.path } }))} title={t('calendar.fromDocument')}><Icon name="calendar" size={16} /> {t('calendar.fromDocumentShort')}</button>{/if}
       {#if canWrite && !doc.duplicateOf}<button class="danger-text del" onclick={deleteDoc}><Icon name="trash" size={16} /> {t('files.delete')}</button>{/if}
       <button onclick={() => onlater?.(doc)}>{t('docs.later')}</button>
-      {#if canWrite}<button class="accent" disabled={busy || !effectiveSP} onclick={file}><Icon name="check" size={16} /> {t('docs.file')}</button>{/if}
+      {#if canWrite && !doc.duplicateOf}<button class="accent" disabled={busy || !effectiveSP} onclick={file}><Icon name="check" size={16} /> {t('docs.file')}</button>{/if}
     </div>
   </div>
 </article>

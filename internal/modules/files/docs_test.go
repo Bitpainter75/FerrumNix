@@ -904,3 +904,69 @@ func TestInboxEML(t *testing.T) {
 		t.Fatalf("broken eml retried: %d -> %d", before, calls)
 	}
 }
+
+// Die Vorbelegung aus dem Pfad steht schon beim Erfassen am Dokument (Titel, Korrespondent,
+// Jahr), bevor Texterkennung und Regeln gelaufen sind.
+func TestInboxPresetBeforeOCR(t *testing.T) {
+	e, _ := docsEnv(t)
+	a := e.personal(e.anna)
+	e.inboxes(e.anna)
+	dir := filepath.Join(e.m.areas.AbsRoot(a), personalInboxName, "Stadtwerke", "2021")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "Rechnung März.pdf"), []byte("%PDF-1.4 x"), 0o644)
+	ins, err := e.m.allInboxes(context.Background())
+	if err != nil || len(ins) != 1 {
+		t.Fatalf("inboxes: %v %d", err, len(ins))
+	}
+	if err := e.m.collectInbox(context.Background(), ins[0]); err != nil {
+		t.Fatal(err)
+	}
+	_, d := e.doc(e.anna, a.ID, personalInboxName+"/Stadtwerke/2021/Rechnung März.pdf")
+	if d.OCR != "pending" || d.Title != "Rechnung März" || d.Date != "2021-01-01" || d.CorrespondentID == 0 {
+		t.Fatalf("preset: %+v", d)
+	}
+}
+
+// Ohne Ordnerstruktur: Titel und Datum aus dem Dateinamen gleich beim Erfassen.
+func TestInboxPresetFromFileName(t *testing.T) {
+	e, _ := docsEnv(t)
+	a := e.personal(e.anna)
+	e.inboxes(e.anna)
+	dir := filepath.Join(e.m.areas.AbsRoot(a), personalInboxName)
+	os.WriteFile(filepath.Join(dir, "2024-05-17 Kontoauszug.pdf"), []byte("%PDF-1.4 Datum im Text 03.02.2020"), 0o644)
+	ins, _ := e.m.allInboxes(context.Background())
+	if err := e.m.collectInbox(context.Background(), ins[0]); err != nil {
+		t.Fatal(err)
+	}
+	p := personalInboxName + "/2024-05-17 Kontoauszug.pdf"
+	if _, d := e.doc(e.anna, a.ID, p); d.Title != "2024-05-17 Kontoauszug" || d.Date != "2024-05-17" {
+		t.Fatalf("preset: %+v", d)
+	}
+	e.intake()
+	if _, d := e.doc(e.anna, a.ID, p); d.Date != "2024-05-17" {
+		t.Fatalf("after intake: %+v", d)
+	}
+}
+
+// Eine erkannte Dublette lässt sich nicht ablegen (Patrick, 2026-12-10), nur löschen.
+func TestDuplicateCannotBeFiled(t *testing.T) {
+	e, _ := docsEnv(t)
+	a := e.personal(e.anna)
+	e.inboxes(e.anna)
+	e.upload(e.anna, a.ID, personalInboxName, "a.pdf", "%PDF-1.4 gleich")
+	e.intake()
+	e.upload(e.anna, a.ID, personalInboxName, "b.pdf", "%PDF-1.4 gleich")
+	e.intake()
+	_, d := e.doc(e.anna, a.ID, personalInboxName+"/b.pdf")
+	if d.DuplicateOf == nil {
+		t.Fatalf("not a duplicate: %+v", d)
+	}
+	sp := e.storagePath(e.anna, "Ablage", "Ablage/{{ original_name }}")
+	if r := e.do(e.anna, "POST", "/docs/file", docFileReq{Area: a.ID, Path: personalInboxName + "/b.pdf", StoragePathID: &sp}); r.code != 409 || !strings.Contains(string(r.body), "duplicate_doc") {
+		t.Fatalf("filed duplicate: %d %s", r.code, r.body)
+	}
+	// Das Original lässt sich ablegen.
+	if r := e.do(e.anna, "POST", "/docs/file", docFileReq{Area: a.ID, Path: personalInboxName + "/a.pdf", StoragePathID: &sp}); r.code != 200 {
+		t.Fatalf("file original: %d %s", r.code, r.body)
+	}
+}

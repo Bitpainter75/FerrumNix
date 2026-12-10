@@ -27,6 +27,7 @@ var (
 	errInvalidRule   = apiError{400, "invalid_rule"}
 	errInvalidRegex  = apiError{400, "invalid_regex"}
 	errNotInInbox    = apiError{409, "not_in_inbox"}
+	errDuplicateDoc  = apiError{409, "duplicate_doc"}
 	errInvalidType   = apiError{400, "invalid_doc_type"}
 	errTypeNameTaken = apiError{409, "doc_type_name_taken"}
 )

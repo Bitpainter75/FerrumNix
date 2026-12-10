@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Documents: a date in the file name now wins over a date found in the text. A new inbox document gets its title from the file name and a date from the file name right away, and in an inbox subfolder structure (correspondent/year) also the correspondent and year, before text recognition runs. The values show in the details panel at once and stay until you change them; the date from the text and rule suggestions follow later.
+- Documents: inboxes can be filtered by correspondent, document type, tags and search term.
+- Documents: the document list and inboxes load 200 documents at a time instead of 50.
+- Documents: a document recognised as a duplicate can no longer be filed (single or in bulk) while the existing document is still there; it can only be deleted.
+- Documents: after assigning tags, correspondent, type, date or storage path to several documents, the selection stays.
+- Documents: with PDF files left unchanged, text recognition no longer needs write access in the folder (its temporary file goes to the data folder), so it also works on NAS shares the server cannot write to. At most 20 .eml files are converted per inbox run, so other documents no longer wait behind a large batch of mails.
+
 ## 0.9.8
 
 - Documents: .eml files in an inbox become a PDF with header plus the attachments as separate files, like fetched mail, in the folder of the .eml; the sender counts for rules and sender addresses. The .eml goes to the trash afterwards.

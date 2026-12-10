@@ -57,7 +57,7 @@
     return () => ontools?.(toolsOwner, null)
   })
 
-  const pageSize = 50
+  const pageSize = 200
 
   let status = $state('')
   let tagFilter = $state([])
@@ -230,6 +230,7 @@
     docType = presetType || 0
   })
 
+  let inboxFiltersSet = $derived(!!correspondent || !!docType || tagFilter.length > 0 || !!query.trim())
   let filtersSet = $derived(hasDocFilters({ status, correspondent, type: docType, tags: tagFilter, query, range, from, to, duplicates, ocrFailed }))
 
   // clearFilters setzt alle Filter auf einmal zurück. Kam der Filter aus der linken Leiste
@@ -345,13 +346,18 @@
     untrack(() => load(true))
   })
 
-  async function load(reset) {
+  // keep: Auswahl nach dem Neuladen behalten (nach dem Zuweisen von Angaben an mehrere
+  // Dokumente, Patrick, 2026-12-10), soweit die Dokumente noch in der Liste stehen.
+  async function load(reset, keep = false) {
+    const prev = keep ? selected : null
     loading = true
     error = ''
     try {
-      // Ein Eingang zeigt immer alles, was darin liegt: die Filter der Tabelle (die dort nicht
-      // angezeigt werden) gelten nicht, auch wenn vorher etwa ein Schlagwort gewählt war.
-      const f = inbox ? {} : { tag: tagFilter, correspondent, type: docType, q: query.trim(), range, from, to, duplicates, ocrFailed }
+      // Im Eingang gelten nur die Filter, die er zeigt (Korrespondent, Typ, Schlagworte, Suche;
+      // Patrick, 2026-12-10: etwa erst die Dokumente eines Korrespondenten ablegen).
+      const f = inbox
+        ? { tag: tagFilter, correspondent, type: docType, q: query.trim() }
+        : { tag: tagFilter, correspondent, type: docType, q: query.trim(), range, from, to, duplicates, ocrFailed }
       const res = await listDocs({
         status: inbox ? 'inbox' : status,
         inbox: inbox || undefined,
@@ -373,7 +379,7 @@
       total = res.total
       if (reset) {
         later = new Set()
-        selected = new Set()
+        selected = prev ? new Set(items.filter((d) => prev.has(d.id)).map((d) => d.id)) : new Set()
         // Zahlen der linken Leiste mitziehen (Angaben können sich inzwischen geändert haben).
         reloadFacets()
       }
@@ -528,8 +534,10 @@
       if (res.warnings?.length) bulkResult += ' ' + t('storage.refileWarnings', { n: res.warnings.length })
       reloadFacets()
       reloadViews()
-      if (action === 'file' || action === 'delete' || action === 'reprocess') reloadInboxes()
-      await load(true)
+      const removes = action === 'file' || action === 'delete'
+      if (removes || action === 'reprocess') reloadInboxes()
+      // Nach dem Zuweisen bleibt die Auswahl, damit weitere Angaben an dieselben Dokumente gehen.
+      await load(true, !removes)
     } catch (err) {
       error = errorText(err)
     }
@@ -585,7 +593,8 @@
     return out.filter((it, i, a) => !(it.divider && (i === 0 || a[i - 1].divider)))
   }
 
-  let anyInbox = $derived(items.some((d) => selected.has(d.id) && d.status === 'inbox'))
+  // Ablegen nur, wenn eine Auswahl ein Dokument im Eingang hat, das keine Dublette ist.
+  let anyInbox = $derived(items.some((d) => selected.has(d.id) && d.status === 'inbox' && !d.duplicateOf))
   // Erneut verarbeiten: Dokumente im Eingang und abgelegte mit gescheiterter Texterkennung.
   let anyReprocess = $derived(items.some((d) => selected.has(d.id) && (d.status === 'inbox' || d.ocr === 'failed')))
 
@@ -667,7 +676,21 @@
           <button class="clearfilters" onclick={clearFilters} title={t('docs.clearFilters')}><Icon name="close" size={16} /><span>{t('docs.clearFilters')}</span></button>
         {/if}
       {:else}
-        <p class="dim intro">{t('docs.inboxIntro')}</p>
+        <select bind:value={correspondent} aria-label={t('docs.correspondent')}>
+          <option value={0}>{t('docs.allCorrespondents')}</option>
+          {#each docData.correspondents as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
+        </select>
+        {#if docData.types.length}
+          <select bind:value={docType} aria-label={t('doctypes.type')}>
+            <option value={0}>{t('doctypes.all')}</option>
+            {#each docData.types as x (x.id)}<option value={x.id}>{x.name}</option>{/each}
+          </select>
+        {/if}
+        <div class="tagfilter"><TagPicker value={tagFilter} onchange={(ids) => (tagFilter = ids)} /></div>
+        <input class="q" type="search" bind:value={query} oninput={onSearch} placeholder={t('docs.search')} aria-label={t('docs.search')} />
+        {#if inboxFiltersSet}
+          <button class="clearfilters" onclick={clearFilters} title={t('docs.clearFilters')}><Icon name="close" size={16} /><span>{t('docs.clearFilters')}</span></button>
+        {/if}
       {/if}
     </div>
     {#if !viewport.wide}{@render docTools()}{/if}
