@@ -68,7 +68,9 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}"
 # ffmpeg liefert dazu Standbilder als Vorschaubilder von Videos.
 # rclone: Ordner der Ablage per SFTP auf einen Webserver übertragen (Modul deploy); ssh-keyscan
 # aus openssh-client holt dafür den Host-Schlüssel.
-FROM docker.io/library/alpine:3.22
+# Alpine 3.23: ocrmypdf 16.11 (16.4.3 aus 3.22 brach bei manchen PDF mit "pikepdf.Object is not a
+# Dictionary or Stream" ab).
+FROM docker.io/library/alpine:3.23
 RUN apk add --no-cache ca-certificates tzdata poppler-utils su-exec \
         ocrmypdf tesseract-ocr tesseract-ocr-data-deu tesseract-ocr-data-eng tesseract-ocr-data-nld \
         tesseract-ocr-data-fra tesseract-ocr-data-spa tesseract-ocr-data-ita tesseract-ocr-data-por tesseract-ocr-data-pol \

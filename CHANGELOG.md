@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Image: based on Alpine 3.23 with a newer text recognition that no longer fails on some PDFs ("pikepdf.Object is not a Dictionary or Stream") and reads PDFs with an owner password directly.
 - Documents: text recognition copes with more difficult files. With PDF files left unchanged, digitally signed PDFs are recognised too (the file stays signed). A PDF with a damaged structure or with an owner password only is repaired or unlocked into a temporary copy and recognised from there, the original stays as it is. If recognition still fails but the PDF already has a text layer, that text is used and the document no longer counts as "Without text". PNG pictures with transparency are put on a white background first instead of failing.
 - Documents: every 15 minutes the inbox run also removes filed documents whose file was deleted outside FerrumNix; they showed up as "Without text" and could not be opened.
 - Documents: inbox documents whose file no longer exists (deleted or moved outside FerrumNix) are removed by the next inbox run instead of failing text recognition again and again, even if their inbox is gone; filed documents without a file stop waiting for text recognition. Nothing is removed while an area is empty, for example an unmounted share.
