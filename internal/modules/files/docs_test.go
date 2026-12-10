@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -968,5 +970,39 @@ func TestDuplicateCannotBeFiled(t *testing.T) {
 	// Das Original lässt sich ablegen.
 	if r := e.do(e.anna, "POST", "/docs/file", docFileReq{Area: a.ID, Path: personalInboxName + "/a.pdf", StoragePathID: &sp}); r.code != 200 {
 		t.Fatalf("file original: %d %s", r.code, r.body)
+	}
+}
+
+// Darf der Server im Bereich nicht schreiben, erkennt die Texterkennung bei Bildern nur den
+// Text und lässt das Bild liegen; Zugriffsfehler heißen ocr_access mit Ursache ohne Pfad.
+func TestOCRImageWithoutWriteAccess(t *testing.T) {
+	e, _ := docsEnv(t)
+	a := e.personal(e.anna)
+	e.inboxes(e.anna)
+	e.m.ocrPath = "fake"
+	e.m.runOCR = func(_ context.Context, in, out *os.File, image bool) error {
+		_, err := out.WriteString("%PDF-1.7 Text aus dem Bild")
+		return err
+	}
+	root := e.m.areas.AbsRoot(a)
+	os.WriteFile(filepath.Join(root, personalInboxName, "scan.jpg"), []byte("JPEGDATA"), 0o644)
+	internal := filepath.Join(root, internalDir)
+	os.RemoveAll(filepath.Join(internal, "tmp"))
+	os.MkdirAll(internal, 0o755)
+	os.Chmod(internal, 0o555)
+	defer os.Chmod(internal, 0o755)
+	e.intake()
+	_, d := e.doc(e.anna, a.ID, personalInboxName+"/scan.jpg")
+	if d.OCR != "done" {
+		t.Fatalf("image: %+v", d)
+	}
+	var text string
+	e.db.QueryRow("SELECT ocr_text FROM documents WHERE id = ?", d.ID).Scan(&text)
+	if !strings.Contains(text, "Text aus dem Bild") {
+		t.Fatalf("ocr text: %q", text)
+	}
+	code, detail := classifyOCRError(&fs.PathError{Op: "mkdirat", Path: "/geheim/pfad", Err: syscall.EACCES}, false)
+	if code != ocrErrAccess || detail != "mkdirat: permission denied" {
+		t.Fatalf("classify: %s %q", code, detail)
 	}
 }

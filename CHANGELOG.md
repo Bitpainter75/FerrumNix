@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Documents: when the server may not write in an inbox folder (for example a NAS share with other permissions), text recognition now reads the text of pictures without turning them into a PDF next to them, so search, rules and date still work. Such failures show "access denied" with the cause instead of a bare failure, and the log names the cause (without the path).
+
 ## 0.9.9
 
 - Documents: a date in the file name now wins over a date found in the text. A new inbox document gets its title from the file name and a date from the file name right away, and in an inbox subfolder structure (correspondent/year) also the correspondent and year, before text recognition runs. The values show in the details panel at once and stay until you change them; the date from the text and rule suggestions follow later.

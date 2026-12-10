@@ -412,10 +412,16 @@ func (m *Module) processDoc(ctx context.Context, d docRow) error {
 // freiem Namen daneben, das Bild geht in den Papierkorb.
 func (m *Module) ocrDoc(ctx context.Context, root *os.Root, a Area, d docRow) (string, error) {
 	if !isImageDoc(d.Path) && m.ocrKeepPDF(ctx) {
-		return m.ocrKeep(ctx, root, a, d)
+		return m.ocrKeep(ctx, root, a, d, false)
 	}
 	tmpDir := internalDir + "/tmp"
 	if err := root.MkdirAll(tmpDir, 0o750); err != nil {
+		// Darf der Server im Bereich nicht schreiben (etwa eine Freigabe des NAS mit anderen
+		// Rechten), entsteht aus einem Bild keine PDF daneben; dann wenigstens den Text erkennen
+		// und das Bild lassen, wie es ist.
+		if _, code, ok := fsErrorCode(err); ok && code == "fs_denied" && !needsConversion(d.Path) {
+			return m.ocrKeep(ctx, root, a, d, true)
+		}
 		return "", err
 	}
 	var in *os.File
@@ -808,7 +814,7 @@ func (m *Module) presetFromPath(ctx context.Context, id int64, inboxPath, p stri
 // Ergebnis von ocrmypdf geht in eine Zwischendatei unter data/cache, nicht in den Bereich, damit
 // die Texterkennung auch in Ordnern ohne Schreibrecht des Servers klappt (etwa Freigaben des NAS).
 // Nur der Text kommt in die Datenbank.
-func (m *Module) ocrKeep(ctx context.Context, root *os.Root, a Area, d docRow) (string, error) {
+func (m *Module) ocrKeep(ctx context.Context, root *os.Root, a Area, d docRow, image bool) (string, error) {
 	in, err := openForTool(root, d.Path)
 	if err != nil {
 		return "", err
@@ -830,7 +836,7 @@ func (m *Module) ocrKeep(ctx context.Context, root *os.Root, a Area, d docRow) (
 	defer os.Remove(tmp)
 	octx, cancel := context.WithTimeout(ctx, ocrTimeout)
 	defer cancel()
-	err = m.runOCR(octx, in, out, false)
+	err = m.runOCR(octx, in, out, image)
 	if err != nil && errors.Is(octx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
 		err = fmt.Errorf("%w: %w", context.DeadlineExceeded, err)
 	}

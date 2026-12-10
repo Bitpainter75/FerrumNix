@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
+	"os"
 	"syscall"
 )
 
@@ -22,4 +23,22 @@ func fsErrorCode(err error) (int, string, bool) {
 		return http.StatusInsufficientStorage, "disk_full", true
 	}
 	return 0, "", false
+}
+
+// fsErrDetail beschreibt einen Fehler des Dateisystems ohne Pfad: Vorgang und Ursache, etwa
+// "mkdirat: permission denied". Für andere Fehler leer (ihr Text kann Pfade tragen).
+func fsErrDetail(err error) string {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return pe.Op + ": " + pe.Err.Error()
+	}
+	var le *os.LinkError
+	if errors.As(err, &le) {
+		return le.Op + ": " + le.Err.Error()
+	}
+	var se *os.SyscallError
+	if errors.As(err, &se) {
+		return se.Syscall + ": " + se.Err.Error()
+	}
+	return ""
 }

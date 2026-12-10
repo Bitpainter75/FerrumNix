@@ -35,7 +35,7 @@ func TestClassifyOCRError(t *testing.T) {
 		{fmt.Errorf("%w: boom", context.DeadlineExceeded), false, ocrErrTimeout},
 		{&ocrFailure{Exit: -1}, true, ocrErrTimeout},
 		{errOCRNotPDF, false, ocrErrNotPDF},
-		{os.ErrPermission, false, ocrErrOther},
+		{os.ErrPermission, false, ocrErrAccess}, // fehlende Rechte im Ordner (2026-12-10)
 	}
 	for _, c := range cases {
 		if code, _ := classifyOCRError(c.err, c.timedOut); code != c.code {

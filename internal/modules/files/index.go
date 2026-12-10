@@ -430,6 +430,29 @@ func (ix *Indexer) extract(ctx context.Context, a Area, p string) (string, bool)
 		}
 		text, err := officeText(f, st.Size(), ext)
 		return text, err == nil && text != ""
+	case ocrImageExtensions[ext]:
+		// Bilder, deren Text die Texterkennung nur in die Datenbank schrieb (Ordner ohne
+		// Schreibrecht, documents.ocr_text), solange die Datei dieselbe ist.
+		root, err := ix.areas.Open(a)
+		if err != nil {
+			return "", false
+		}
+		f, err := openForTool(root, p)
+		root.Close()
+		if err != nil {
+			return "", false
+		}
+		defer f.Close()
+		st, err := f.Stat()
+		if err != nil {
+			return "", false
+		}
+		var ocr string
+		if ix.db.QueryRowContext(ctx, `SELECT ocr_text FROM documents WHERE trash_id IS NULL AND area_id = ? AND path = ?
+			AND ocr_sig = ? AND ocr_text <> ''`, a.ID, p, fileSig(st)).Scan(&ocr) != nil {
+			return "", false
+		}
+		return ocr, true
 	case ext == ".pdf":
 		root, err := ix.areas.Open(a)
 		if err != nil {

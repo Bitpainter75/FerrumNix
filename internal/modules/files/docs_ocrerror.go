@@ -60,9 +60,13 @@ func classifyOCRError(err error, timedOut bool) (code, detail string) {
 	}
 	var f *ocrFailure
 	if !errors.As(err, &f) {
-		// Fehler vor oder nach dem Aufruf (Datei öffnen, Umbenennen): ohne Text, er kann Pfade
-		// tragen.
-		return ocrErrOther, ""
+		// Fehler vor oder nach dem Aufruf (Datei öffnen, Umbenennen): nie der Text des Fehlers,
+		// er kann Pfade tragen; nur Vorgang und Ursache des Dateisystems ("mkdirat: permission
+		// denied"). Fehlen Rechte im Ordner, heißt es Zugriff verweigert.
+		if _, code, ok := fsErrorCode(err); ok && code == "fs_denied" {
+			return ocrErrAccess, fsErrDetail(err)
+		}
+		return ocrErrOther, fsErrDetail(err)
 	}
 	detail = sanitizeOCRDetail(f.Line)
 	if strings.Contains(strings.ToLower(f.Line), "language data") {

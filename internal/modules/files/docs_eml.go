@@ -88,7 +88,14 @@ func (m *Module) convertInboxEMLs(ctx context.Context, root *os.Root, a Area, in
 			if ctx.Err() != nil {
 				return done
 			}
-			fail("convert")
+			reason := "convert"
+			if _, code, ok := fsErrorCode(err); ok {
+				reason = code
+			}
+			if d := fsErrDetail(err); d != "" {
+				reason += " (" + d + ")"
+			}
+			fail(reason)
 			continue
 		}
 		if err := m.moveToTrash(ctx, root, a, p, 0); err != nil {
