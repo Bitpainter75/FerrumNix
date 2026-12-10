@@ -78,6 +78,8 @@ const maxDateLabels = 50
 type dateOptions struct {
 	Labels     []string
 	MonthFirst bool
+	// Year: nur Daten in diesem Jahr zählen (Jahresordner im Eingang), 0 heißt jedes.
+	Year int
 }
 
 // parseDateLabels zerlegt die Einstellung (Komma, Semikolon oder Zeilenumbruch) in Beschriftungen.
@@ -234,22 +236,22 @@ func detectDate(text string, now time.Time, opt dateOptions) string {
 			continue
 		}
 		for _, loc := range re.FindAllStringIndex(text, -1) {
-			if d := dateAt(text[loc[1]:], now, monthFirst); d != "" {
+			if d := dateAt(text[loc[1]:], now, monthFirst, opt.Year); d != "" {
 				return d
 			}
 		}
 	}
-	return firstDate(text, now, monthFirst)
+	return firstDate(text, now, monthFirst, opt.Year)
 }
 
 // dateAt erkennt ein Datum genau am Anfang von s.
-func dateAt(s string, now time.Time, monthFirst bool) string {
+func dateAt(s string, now time.Time, monthFirst bool, year int) string {
 	if len(s) > 80 {
 		s = s[:80]
 	}
 	for _, p := range datePatterns {
 		if m := p.at.FindStringSubmatch(s); m != nil {
-			if r := p.parse(m, monthFirst); r.ok && plausibleDate(r.y, r.mo, r.d, now) {
+			if r := p.parse(m, monthFirst); r.ok && plausibleDate(r.y, r.mo, r.d, now) && (year == 0 || r.y == year) {
 				return formatDate(r)
 			}
 		}
@@ -259,7 +261,7 @@ func dateAt(s string, now time.Time, monthFirst bool) string {
 
 // firstDate ist das erste plausible Datum im Text: unter mehreren Treffern zählt der, der am
 // weitesten vorn steht.
-func firstDate(text string, now time.Time, monthFirst bool) string {
+func firstDate(text string, now time.Time, monthFirst bool, year int) string {
 	best, bestPos := "", -1
 	for _, p := range datePatterns {
 		for _, loc := range p.re.FindAllStringSubmatchIndex(text, -1) {
@@ -273,7 +275,7 @@ func firstDate(text string, now time.Time, monthFirst bool) string {
 				}
 			}
 			r := p.parse(m, monthFirst)
-			if !r.ok || !plausibleDate(r.y, r.mo, r.d, now) {
+			if !r.ok || !plausibleDate(r.y, r.mo, r.d, now) || (year != 0 && r.y != year) {
 				continue
 			}
 			best, bestPos = formatDate(r), loc[0]

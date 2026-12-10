@@ -368,20 +368,14 @@ func (m *Module) processDoc(ctx context.Context, d docRow) error {
 	}
 
 	text, _ := m.docText(ctx, a, p)
-	// Ein Datum im Dateinamen hat jemand bewusst so genannt: es geht dem Text vor (Patrick,
-	// 2026-12-10); sonst das Datum aus dem Text.
-	date := detectDate(baseTitle(lastSegment(p)), m.now(), m.dateOptions(ctx, ownerID))
-	if date == "" {
-		date = detectDate(text, m.now(), m.dateOptions(ctx, ownerID))
-	}
 	// Liegt das Dokument in einem Unterordner des Eingangs, sagen die Ordner etwas: der erste,
 	// der keine Jahreszahl ist, nennt den Korrespondenten, eine Jahreszahl das Jahr.
 	var hintCorr string
+	var year int
 	if inboxPath, ok := m.inboxPathOf(ctx, d.InboxID); ok {
-		var year int
 		hintCorr, year = folderHints(inboxPath, p, m.now())
-		date = dateInYear(date, year)
 	}
+	date := pickDocDate(text, baseTitle(lastSegment(p)), year, m.now(), m.dateOptions(ctx, ownerID))
 	rules, err := m.rulesFor(ctx, ownerID)
 	if err != nil {
 		return err
@@ -860,17 +854,22 @@ func yearFolder(s string, now time.Time) (int, bool) {
 	return y, true
 }
 
-// dateInYear behält ein erkanntes Datum, wenn es im Jahr des Ordners liegt, sonst gilt der
-// 1. Januar dieses Jahres. Ohne Jahr bleibt das Datum.
-func dateInYear(date string, year int) string {
-	if year == 0 {
-		return date
+// pickDocDate bestimmt das Dokumentdatum (Patrick, 2026-12-10): zuerst aus dem Text des
+// Dokuments, dann aus dem Dateinamen. Ein Jahresordner sichert ab: dann zählen nur Daten in
+// diesem Jahr (ein Geburtsdatum oder ein altes Vertragsdatum im Text fällt so weg), und findet
+// sich keins, gilt der 1. Januar des Ordnerjahrs.
+func pickDocDate(text, name string, year int, now time.Time, opt dateOptions) string {
+	opt.Year = year
+	if d := detectDate(text, now, opt); d != "" {
+		return d
 	}
-	y := fmt.Sprintf("%04d", year)
-	if strings.HasPrefix(date, y+"-") {
-		return date
+	if d := detectDate(name, now, opt); d != "" {
+		return d
 	}
-	return y + "-01-01"
+	if year != 0 {
+		return fmt.Sprintf("%04d-01-01", year)
+	}
+	return ""
 }
 
 // ensureCorrespondent liefert den gemeinsamen Korrespondenten dieses Namens (ohne Groß/Klein)
@@ -947,18 +946,14 @@ func (m *Module) ocrTextOf(ctx context.Context, f *os.File) string {
 func (m *Module) presetFromPath(ctx context.Context, id int64, inboxPath, p string, ownerID int64) {
 	title := baseTitle(lastSegment(p))
 	corrName, year := folderHints(inboxPath, p, m.now())
-	// Ein Datum im Dateinamen ("2021-03-15 Rechnung.pdf") gilt gleich; ein Jahresordner nur,
-	// wenn es in dieses Jahr fällt.
-	nameDate := detectDate(title, m.now(), m.dateOptions(ctx, ownerID))
+	// Text gibt es noch nicht: Datum aus dem Dateinamen, sonst aus dem Jahresordner; der
+	// Eingangslauf nimmt danach zuerst das Datum aus dem Text.
+	date := pickDocDate("", title, year, m.now(), m.dateOptions(ctx, ownerID))
 	var corrID int64
 	if corrName != "" {
 		if c, err := m.ensureCorrespondent(ctx, corrName); err == nil {
 			corrID = c
 		}
-	}
-	date := nameDate
-	if year != 0 {
-		date = dateInYear(nameDate, year)
 	}
 	if _, err := m.db.ExecContext(ctx, `UPDATE documents SET title = ?, sug_title = ?, correspondent_id = ?,
 		sug_correspondent_id = ?, doc_date = ?, sug_date = ? WHERE id = ?`,

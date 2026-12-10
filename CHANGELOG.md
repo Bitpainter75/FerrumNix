@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Documents: the document date now comes first from the text (also with month names such as "30 November 2026"), then from the file name. A year folder in an inbox safeguards it: only dates in that year count, otherwise January 1 of that year; a date of birth or an old contract date in the text no longer becomes the document date.
+
 ## 0.9.10
 
 - Image: based on Alpine 3.23 with a newer text recognition that no longer fails on some PDFs ("pikepdf.Object is not a Dictionary or Stream") and reads PDFs with an owner password directly.

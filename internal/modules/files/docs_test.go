@@ -772,8 +772,23 @@ func TestFolderHints(t *testing.T) {
 			t.Errorf("%s: %q %d", c.p, corr, year)
 		}
 	}
-	if dateInYear("2021-03-15", 2021) != "2021-03-15" || dateInYear("2024-05-02", 2020) != "2020-01-01" || dateInYear("", 0) != "" {
-		t.Error("dateInYear")
+	for _, c := range []struct {
+		text, name string
+		year       int
+		want       string
+	}{
+		{"Rechnung vom 15.03.2021", "2021-04-01 Scan", 0, "2021-03-15"}, // Text vor Dateiname
+		{"ohne Datum", "2021-04-01 Scan", 0, "2021-04-01"},
+		{"Berlin, 30. November 2026\nSehr geehrter Herr", "2021-04-01 Scan", 0, "2026-11-30"},
+		{"Kontostand am 30. November 2025", "x", 2025, "2025-11-30"},             // dann Dateiname
+		{"geboren 01.02.1995, Bescheid vom 03.05.2020", "x", 2020, "2020-05-03"}, // nur Daten im Ordnerjahr
+		{"geboren 01.02.1995", "2020-07-01 Brief", 2020, "2020-07-01"},           // Text passt nicht, Dateiname schon
+		{"geboren 01.02.1995", "2019-07-01 Brief", 2020, "2020-01-01"},           // nichts passt: 1. Januar
+		{"", "", 0, ""},
+	} {
+		if got := pickDocDate(c.text, c.name, c.year, now, dateOptions{}); got != c.want {
+			t.Errorf("pickDocDate(%q, %q, %d) = %q, want %q", c.text, c.name, c.year, got, c.want)
+		}
 	}
 }
 
@@ -930,7 +945,8 @@ func TestInboxPresetBeforeOCR(t *testing.T) {
 	}
 }
 
-// Ohne Ordnerstruktur: Titel und Datum aus dem Dateinamen gleich beim Erfassen.
+// Ohne Ordnerstruktur: Titel und Datum aus dem Dateinamen gleich beim Erfassen; der
+// Eingangslauf nimmt danach das Datum aus dem Text (Patrick, 2026-12-10: Text vor Dateiname).
 func TestInboxPresetFromFileName(t *testing.T) {
 	e, _ := docsEnv(t)
 	a := e.personal(e.anna)
@@ -946,7 +962,7 @@ func TestInboxPresetFromFileName(t *testing.T) {
 		t.Fatalf("preset: %+v", d)
 	}
 	e.intake()
-	if _, d := e.doc(e.anna, a.ID, p); d.Date != "2024-05-17" {
+	if _, d := e.doc(e.anna, a.ID, p); d.Date != "2020-02-03" {
 		t.Fatalf("after intake: %+v", d)
 	}
 }
