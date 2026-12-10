@@ -2370,7 +2370,7 @@ export default {
   'calendar.deleteConfirm': "\"{name}\" löschen?",
   'calendar.conflict': "Der Termin wurde inzwischen woanders geändert. Bitte neu öffnen.",
   'calendar.docMissing': "Das verknüpfte Dokument ist nicht mehr da oder nicht lesbar.",
-  'calendar.fromDocument': "Termin zu diesem Dokument anlegen",
+  'calendar.fromDocument': "Termin anlegen",
   'calendar.fromDocumentShort': "Termin",
   'calendar.more': "{n} weitere",
   'calendar.agendaEmpty': "Keine Termine in den nächsten 30 Tagen.",

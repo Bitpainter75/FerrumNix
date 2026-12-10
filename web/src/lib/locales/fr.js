@@ -2344,7 +2344,7 @@ export default {
   'calendar.deleteConfirm': "Supprimer \"{name}\" ?",
   'calendar.conflict': "Cet événement a été modifié ailleurs entre-temps. Veuillez le rouvrir.",
   'calendar.docMissing': "Le document lié n'existe plus ou n'est pas lisible.",
-  'calendar.fromDocument': "Créer un événement pour ce document",
+  'calendar.fromDocument': "Créer un événement",
   'calendar.fromDocumentShort': "Événement",
   'calendar.more': "{n} de plus",
   'calendar.agendaEmpty': "Aucun événement dans les 30 prochains jours.",

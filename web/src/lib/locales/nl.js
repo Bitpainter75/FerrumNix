@@ -2344,7 +2344,7 @@ export default {
   'calendar.deleteConfirm': "\"{name}\" verwijderen?",
   'calendar.conflict': "Deze afspraak is ondertussen elders gewijzigd. Open hem opnieuw.",
   'calendar.docMissing': "Het gekoppelde document is weg of niet leesbaar.",
-  'calendar.fromDocument': "Maak een afspraak voor dit document",
+  'calendar.fromDocument': "Afspraak maken",
   'calendar.fromDocumentShort': "Afspraak",
   'calendar.more': "{n} meer",
   'calendar.agendaEmpty': "Geen afspraken in de komende 30 dagen.",

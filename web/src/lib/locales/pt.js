@@ -2344,7 +2344,7 @@ export default {
   'calendar.deleteConfirm': "Excluir \"{name}\"?",
   'calendar.conflict': "Este evento foi alterado em outro lugar nesse meio-tempo. Abra-o novamente.",
   'calendar.docMissing': "O documento vinculado não existe mais ou não pode ser lido.",
-  'calendar.fromDocument': "Criar um evento para este documento",
+  'calendar.fromDocument': "Criar evento",
   'calendar.fromDocumentShort': "Evento",
   'calendar.more': "mais {n}",
   'calendar.agendaEmpty': "Nenhum evento nos próximos 30 dias.",

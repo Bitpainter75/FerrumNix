@@ -2371,7 +2371,7 @@ export default {
   'calendar.deleteConfirm': "Delete \"{name}\"?",
   'calendar.conflict': "This event was changed elsewhere in the meantime. Please open it again.",
   'calendar.docMissing': "The linked document is gone or not readable.",
-  'calendar.fromDocument': "Create an event for this document",
+  'calendar.fromDocument': "Create event",
   'calendar.fromDocumentShort': "Event",
   'calendar.more': "{n} more",
   'calendar.agendaEmpty': "No events in the next 30 days.",

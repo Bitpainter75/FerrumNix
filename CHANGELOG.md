@@ -3,7 +3,7 @@
 ## Unreleased
 
 - New > New diagram now really suggests a .drawio name; the name in the dialog still ended in .drawio.svg.
-- Files: the details panel no longer shows the document fields for ordinary photos, videos and audio files. A button Treat as document brings them up when you want to file such a picture; files that already are documents show them as before. Create event for this document only appears together with the document fields (issue 11).
+- Files: the details panel no longer shows the document fields for ordinary photos, videos and audio files. A button Treat as document brings them up when you want to file such a picture; files that already are documents show them as before. Create event only appears together with the document fields; its label is shorter now, so the button no longer wraps (issue 11).
 - E-books: opening a book again offers Continue reading at the saved place again, and the saved place is no longer overwritten with the start of the book when the reader applies your account settings (issue 7).
 - E-books: in the Sepia and Dark colors, books that set their own text color (often black) or white boxes are now readable; pictures stay unchanged (issue 8).
 

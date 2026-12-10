@@ -2344,7 +2344,7 @@ export default {
   'calendar.deleteConfirm': "Slet \"{name}\"?",
   'calendar.conflict': "Denne begivenhed er blevet ændret et andet sted i mellemtiden. Åbn den igen.",
   'calendar.docMissing': "Det tilknyttede dokument findes ikke længere eller kan ikke læses.",
-  'calendar.fromDocument': "Opret en begivenhed for dette dokument",
+  'calendar.fromDocument': "Opret begivenhed",
   'calendar.fromDocumentShort': "Begivenhed",
   'calendar.more': "{n} mere",
   'calendar.agendaEmpty': "Ingen begivenheder de næste 30 dage.",

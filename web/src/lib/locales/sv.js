@@ -2344,7 +2344,7 @@ export default {
   'calendar.deleteConfirm': "Ta bort \"{name}\"?",
   'calendar.conflict': "Den här händelsen har ändrats någon annanstans under tiden. Öppna den igen.",
   'calendar.docMissing': "Det länkade dokumentet finns inte längre eller kan inte läsas.",
-  'calendar.fromDocument': "Skapa en händelse för det här dokumentet",
+  'calendar.fromDocument': "Skapa händelse",
   'calendar.fromDocumentShort': "Händelse",
   'calendar.more': "{n} till",
   'calendar.agendaEmpty': "Inga händelser de närmaste 30 dagarna.",
