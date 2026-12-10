@@ -15,8 +15,10 @@ import (
 
 // fakeInviter kennt genau ein Postfach (Nummer 5) von Anna und merkt sich jeden Versand.
 type fakeInviter struct {
-	anna int64
-	sent []string
+	anna  int64
+	sent  []string
+	texts []string
+	icss  []string
 }
 
 func (f *fakeInviter) InviteAccount(ctx context.Context, u auth.User, accountID int64) (string, string, error) {
@@ -31,7 +33,46 @@ func (f *fakeInviter) SendInvite(ctx context.Context, u auth.User, accountID int
 		return err
 	}
 	f.sent = append(f.sent, method+":"+strings.Join(to, ","))
+	f.texts = append(f.texts, text)
+	f.icss = append(f.icss, string(ics))
 	return nil
+}
+
+// Freigabelink zum verknüpften Dokument: angelegt beim Speichern, im Text und als ATTACH in der
+// Einladung, nie in einer Absage, gemerkt für spätere Aktualisierungen, Basis nur als schlichte
+// http(s)-Adresse.
+func TestInviteShareLink(t *testing.T) {
+	e := newEnv(t)
+	inv := &fakeInviter{anna: e.anna.ID}
+	e.m.SetInviter(inv)
+	annaCal := e.defaultCalendar(e.anna)
+	id := e.create(e.anna, Item{CalendarID: annaCal, Summary: "Bescheid", Start: "2026-12-10T10:00:00+01:00", End: "2026-12-10T11:00:00+01:00",
+		Doc: &DocLink{ID: 7}, Attendees: []Attendee{{Email: "gast@example.net"}},
+		Invite: &InviteReq{AccountID: 5, Send: true, ShareDoc: true, LinkBase: "https://nix.example.org/"}})
+	if len(inv.sent) != 1 || !strings.Contains(inv.texts[0], "https://nix.example.org/s/tok7") {
+		t.Fatalf("text %v", inv.texts)
+	}
+	if !strings.Contains(inv.icss[0], "ATTACH:https://nix.example.org/s/tok7") || strings.Contains(inv.icss[0], "X-FERRUMNIX") {
+		t.Fatalf("ics %s", inv.icss[0])
+	}
+	r := e.do(e.anna, "GET", fmt.Sprintf("/objects/%d", id), nil)
+	if !strings.Contains(string(r.body), `"inviteShareDoc":true`) {
+		t.Fatalf("item %s", r.body)
+	}
+	// Absage ohne Link.
+	if r := e.do(e.anna, "DELETE", fmt.Sprintf("/objects/%d", id), nil); r.code != 200 {
+		t.Fatalf("delete %d", r.code)
+	}
+	if len(inv.icss) != 2 || strings.Contains(inv.icss[1], "ATTACH") || strings.Contains(inv.texts[1], "/s/tok7") {
+		t.Fatalf("cancel carries link: %s", inv.icss[1])
+	}
+	// Keine brauchbare Basis: Einladung geht, ohne Link, mit Warnung.
+	r = e.do(e.anna, "POST", "/objects", Item{CalendarID: annaCal, Summary: "Ohne", Start: "2026-12-11T10:00:00+01:00", End: "2026-12-11T11:00:00+01:00",
+		Doc: &DocLink{ID: 7}, Attendees: []Attendee{{Email: "gast@example.net"}},
+		Invite: &InviteReq{AccountID: 5, Send: true, ShareDoc: true, LinkBase: "javascript:alert(1)"}})
+	if r.code != 201 || !strings.Contains(string(r.body), "invite_share_failed") || strings.Contains(inv.icss[2], "ATTACH") {
+		t.Fatalf("bad base: %d %s", r.code, r.body)
+	}
 }
 
 func forgedInvite(uid string) string {

@@ -59,6 +59,8 @@
   let mailAccounts = $state([])
   let inviteAccount = $state(init.inviteAccount || 0)
   let sendInvites = $state(!!init.inviteAccount)
+  // Freigabelink zum verknüpften Dokument in der Einladung (der Server legt ihn an und merkt ihn).
+  let shareDoc = $state(!!init.inviteShareDoc)
   let savedWithWarning = $state(false)
   let completed = $state(!!init.completed)
   let priority = $state(init.priority || 0)
@@ -146,7 +148,15 @@
       calendarId,
       alarms,
       attendees: attendeesFrom(withSender(attendeeList), init.attendees),
-      invite: !isTodo && !foreignOrganizer && sendInvites && inviteAccount ? { accountId: Number(inviteAccount), send: true } : null,
+      invite:
+        !isTodo && !foreignOrganizer && sendInvites && inviteAccount
+          ? {
+              accountId: Number(inviteAccount),
+              send: true,
+              shareDoc: shareDoc && !!doc && !doc.missing,
+              linkBase: typeof location === 'undefined' ? '' : location.origin,
+            }
+          : null,
       completed,
       priority: Number(priority) || 0,
       doc: doc && !doc.missing ? { id: doc.id || 0, area: doc.area || 0, path: doc.path || '' } : null,
@@ -185,9 +195,10 @@
       const body = payload(scope)
       const res = editing ? await updateObject(item.id, body) : await createObject(body)
       if (res?.warning) {
-        // Gespeichert, aber die Einladungen gingen nicht raus: Hinweis, Schließen lädt neu.
+        // Gespeichert, aber die Einladungen (oder der Link zum Dokument) gingen nicht raus:
+        // Hinweis, Schließen lädt neu.
         savedWithWarning = true
-        error = t('calendar.inviteFailed')
+        error = res.warning === 'invite_share_failed' ? t('calendar.inviteShareFailed') : t('calendar.inviteFailed')
         return
       }
       onsaved?.()
@@ -378,6 +389,10 @@
             {/if}
           </div>
           {#if sendInvites}<p class="dim small">{t('calendar.sendInvitesHint')}</p>{/if}
+          {#if sendInvites && doc && !doc.missing}
+            <label class="check"><input type="checkbox" bind:checked={shareDoc} /> {t('calendar.inviteShareDoc')}</label>
+            <p class="dim small">{t('calendar.inviteShareDocHint')}</p>
+          {/if}
         {:else if !readOnly && !foreignOrganizer && !mailAccounts.length && attendeeList.length}
           <p class="dim small">{t('calendar.noInviteAccount')}</p>
         {/if}

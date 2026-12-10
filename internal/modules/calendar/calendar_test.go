@@ -68,6 +68,15 @@ func (f fakeDocs) DocumentByID(ctx context.Context, u auth.User, id int64) (file
 	return f.DocumentAt(ctx, u, 1, "Steuer/Bescheid.pdf")
 }
 
+func (f fakeDocs) ShareLinkFor(ctx context.Context, u auth.User, docID, areaID int64, p string, expiresAt int64) (string, error) {
+	if _, err := f.DocumentByID(ctx, u, docID); docID != 0 && err != nil {
+		return "", err
+	}
+	return fmt.Sprint("tok", docID), nil
+}
+
+func (f fakeDocs) PublicURL(ctx context.Context) string { return "" }
+
 type env struct {
 	t     *testing.T
 	db    *sql.DB

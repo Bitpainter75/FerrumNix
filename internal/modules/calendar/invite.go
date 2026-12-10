@@ -3,6 +3,7 @@ package calendar
 import (
 	"context"
 	"errors"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -42,9 +43,87 @@ type Inviter interface {
 func (m *Module) SetInviter(i Inviter) { m.inviter = i }
 
 // InviteReq ist der Wunsch der Oberfläche beim Speichern: Einladungen über ein Postfach senden.
+// ShareDoc schickt einen Freigabelink zum verknüpften Dokument mit; LinkBase ist die Adresse der
+// Installation, wie der Browser sie sieht (gilt nur ohne cfg.instance.publicUrl).
 type InviteReq struct {
-	AccountID int64 `json:"accountId"`
-	Send      bool  `json:"send"`
+	AccountID int64  `json:"accountId"`
+	Send      bool   `json:"send"`
+	ShareDoc  bool   `json:"shareDoc,omitempty"`
+	LinkBase  string `json:"linkBase,omitempty"`
+}
+
+// Am Postfach für Einladungen (propInvite) gemerkt: Freigabelink zum Dokument gewünscht und seine
+// Adresse. Beides ist wie propInvite nur auf dem Server zu setzen und geht nie hinaus.
+const (
+	paramShareDoc = "X-SHARE-DOC"
+	paramShareURL = "X-SHARE-URL"
+)
+
+// errInviteShare: der Link zum Dokument ließ sich nicht anlegen (kein Recht, Freigaben aus,
+// Dokument fehlt); die Einladung geht trotzdem, ohne Link.
+const warnInviteShare = "invite_share_failed"
+
+// shareURLOf liefert den gemerkten Freigabelink eines Termins (leer: keiner).
+func shareURLOf(c *ical.Component) string {
+	if c == nil {
+		return ""
+	}
+	if p := c.Props.Get(propInvite); p != nil {
+		return p.Params.Get(paramShareURL)
+	}
+	return ""
+}
+
+func shareDocOf(c *ical.Component) bool {
+	if c == nil {
+		return false
+	}
+	p := c.Props.Get(propInvite)
+	return p != nil && p.Params.Get(paramShareDoc) == "1"
+}
+
+// linkBase ist die Adresse für Freigabelinks: die öffentliche Adresse aus den Einstellungen,
+// sonst die des Browsers, wenn sie eine schlichte http(s)-Adresse ohne Pfad ist.
+func (m *Module) linkBase(ctx context.Context, browser string) string {
+	if m.docs != nil {
+		if b := m.docs.PublicURL(ctx); b != "" {
+			return b
+		}
+	}
+	u, err := url.Parse(strings.TrimRight(strings.TrimSpace(browser), "/"))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil ||
+		u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+// inviteShareLink legt (oder findet) den Freigabelink zum verknüpften Dokument. Gültig bis 30
+// Tage nach dem Ende des Termins; wiederkehrende Termine ohne Ende unbegrenzt (bzw. so lange,
+// wie die Einstellungen erlauben).
+func (m *Module) inviteShareLink(ctx context.Context, u auth.User, mst *ical.Component, base string) (string, error) {
+	if m.docs == nil || base == "" {
+		return "", errInvalid("no_link_base")
+	}
+	id, area, p := docLink(mst)
+	if id == 0 && p == "" {
+		return "", errInvalid("no_document")
+	}
+	var exp int64
+	if mst.Props.Get(ical.PropRecurrenceRule) == nil {
+		t, err := mst.Props.DateTime(ical.PropDateTimeEnd, m.zone.loc)
+		if err != nil || t.IsZero() {
+			t, err = mst.Props.DateTime(ical.PropDateTimeStart, m.zone.loc)
+		}
+		if err == nil && !t.IsZero() {
+			exp = t.Add(31 * 24 * time.Hour).Unix()
+		}
+	}
+	token, err := m.docs.ShareLinkFor(ctx, u, id, area, p, exp)
+	if err != nil {
+		return "", err
+	}
+	return base + "/s/" + token, nil
 }
 
 var (
@@ -93,25 +172,37 @@ func eventComponents(cal *ical.Calendar) []*ical.Component {
 }
 
 // applyOrganizer setzt ORGANIZER und das Postfach, wenn die Oberfläche Einladungen senden will.
-// Liefert das Postfach (0: keine Einladungen). Ein Termin mit fremdem Organisator (etwa eine
-// angenommene Einladung) verschickt keine Einladungen.
-func (m *Module) applyOrganizer(ctx context.Context, u auth.User, cal *ical.Calendar, req *InviteReq) (int64, error) {
+// Liefert das Postfach (0: keine Einladungen) und wahlweise eine Warnung (Link zum Dokument ging
+// nicht). Ein Termin mit fremdem Organisator (etwa eine angenommene Einladung) verschickt keine
+// Einladungen.
+func (m *Module) applyOrganizer(ctx context.Context, u auth.User, cal *ical.Calendar, req *InviteReq) (int64, string, error) {
 	if req == nil || !req.Send {
-		return 0, nil
+		return 0, "", nil
 	}
 	if m.inviter == nil {
-		return 0, errInvitesOff
+		return 0, "", errInvitesOff
 	}
 	mst := master(cal)
 	if mst == nil || mst.Name != ical.CompEvent {
-		return 0, errInvalid("kind_not_allowed")
+		return 0, "", errInvalid("kind_not_allowed")
 	}
 	addr, name, err := m.inviter.InviteAccount(ctx, u, req.AccountID)
 	if err != nil || addr == "" {
-		return 0, errInviteMailbox
+		return 0, "", errInviteMailbox
 	}
 	if cur := organizerOf(mst).Email; cur != "" && !strings.EqualFold(cur, addr) {
-		return 0, errNotOrganizer
+		return 0, "", errNotOrganizer
+	}
+	// Freigabelink zum verknüpften Dokument (Wunsch der Oberfläche): angelegt bzw. gefunden vor
+	// dem Speichern, damit auch spätere Aktualisierungen ihn tragen.
+	shareURL, warn := "", ""
+	if req.ShareDoc {
+		if link, err := m.inviteShareLink(ctx, u, mst, m.linkBase(ctx, req.LinkBase)); err == nil {
+			shareURL = link
+		} else {
+			warn = warnInviteShare
+			m.log.Warn("calendar invite share", "error", "share_failed")
+		}
 	}
 	for _, c := range eventComponents(cal) {
 		p := ical.NewProp(ical.PropOrganizer)
@@ -122,9 +213,15 @@ func (m *Module) applyOrganizer(ctx context.Context, u auth.User, cal *ical.Cale
 		c.Props.Set(p)
 		x := ical.NewProp(propInvite)
 		x.Value = strconv.FormatInt(req.AccountID, 10)
+		if req.ShareDoc {
+			x.Params.Set(paramShareDoc, "1")
+			if shareURL != "" {
+				x.Params.Set(paramShareURL, shareURL)
+			}
+		}
 		c.Props.Set(x)
 	}
-	return req.AccountID, nil
+	return req.AccountID, warn, nil
 }
 
 // attendeeEmails sind die Teilnehmer aller Termin-Teile ohne den Organisator, je Adresse einmal.
@@ -155,7 +252,7 @@ func attendeeEmails(cal *ical.Calendar) []string {
 
 // inviteICS baut die Fassung zum Versand: METHOD gesetzt, ohne eigene Erinnerungen und ohne
 // Angaben von FerrumNix (Postfach, Verweis auf Dokumente). Bei CANCEL ist der Termin abgesagt.
-func inviteICS(cal *ical.Calendar, method string, now time.Time) ([]byte, error) {
+func inviteICS(cal *ical.Calendar, method string, now time.Time, linkLabel string) ([]byte, error) {
 	cp, err := copyCalendar(cal)
 	if err != nil {
 		return nil, err
@@ -174,6 +271,18 @@ func inviteICS(cal *ical.Calendar, method string, now time.Time) ([]byte, error)
 			}
 		}
 		c.Children = kids
+		// Freigabelink zum Dokument: als Link-Anhang (ATTACH mit Adresse) und am Ende der
+		// Beschreibung, damit ihn jedes Kalenderprogramm zeigt. Nie bei Absagen.
+		if link := shareURLOf(c); link != "" && method != "CANCEL" {
+			a := ical.NewProp(ical.PropAttach)
+			a.Value = link
+			c.Props.Set(a)
+			desc, _ := c.Props.Text(ical.PropDescription)
+			if desc != "" {
+				desc += "\n\n"
+			}
+			c.Props.SetText(ical.PropDescription, desc+linkLabel+link)
+		}
 		for name := range c.Props {
 			if strings.HasPrefix(strings.ToUpper(name), "X-FERRUMNIX-") {
 				c.Props.Del(name)
@@ -187,6 +296,14 @@ func inviteICS(cal *ical.Calendar, method string, now time.Time) ([]byte, error)
 		c.Props.Set(stamp)
 	}
 	return encodeCalendar(cp)
+}
+
+// docLinkLabel steht vor dem Freigabelink in Einladungen.
+func docLinkLabel(u auth.User) string {
+	if strings.HasPrefix(u.Language, "en") {
+		return "Document: "
+	}
+	return "Dokument: "
 }
 
 // inviteText ist der lesbare Teil der Einladung (Betreff, Zeit, Ort, Beschreibung).
@@ -219,6 +336,9 @@ func (m *Module) inviteText(u auth.User, cal *ical.Calendar, method string) (str
 	if it.Description != "" {
 		b.WriteString("\n" + it.Description + "\n")
 	}
+	if link := shareURLOf(mst); link != "" && method != "CANCEL" {
+		b.WriteString("\n" + docLinkLabel(u) + link + "\n")
+	}
 	return prefix + summary, b.String()
 }
 
@@ -248,7 +368,7 @@ func (m *Module) sendInvites(ctx context.Context, u auth.User, accountID int64, 
 		keep[strings.ToLower(e)] = true
 	}
 	if after != nil && len(current) > 0 {
-		if data, err := inviteICS(after, "REQUEST", now); err == nil {
+		if data, err := inviteICS(after, "REQUEST", now, docLinkLabel(u)); err == nil {
 			subject, text := m.inviteText(u, after, "REQUEST")
 			if err := m.inviter.SendInvite(ctx, u, accountID, "REQUEST", current, subject, text, data); err != nil {
 				errs = append(errs, err.Error())
@@ -267,7 +387,7 @@ func (m *Module) sendInvites(ctx context.Context, u auth.User, accountID int64, 
 			if after == nil {
 				touch(master(cp), now)
 			}
-			if data, err := inviteICS(cp, "CANCEL", now); err == nil {
+			if data, err := inviteICS(cp, "CANCEL", now, ""); err == nil {
 				subject, text := m.inviteText(u, cp, "CANCEL")
 				if err := m.inviter.SendInvite(ctx, u, accountID, "CANCEL", removed, subject, text, data); err != nil {
 					errs = append(errs, err.Error())
@@ -346,6 +466,11 @@ func stripServerProps(cal, prev *ical.Calendar) {
 	for _, c := range eventComponents(cal) {
 		x := ical.NewProp(propInvite)
 		x.Value = p.Value
+		for _, k := range []string{paramShareDoc, paramShareURL} {
+			if v := p.Params.Get(k); v != "" {
+				x.Params.Set(k, v)
+			}
+		}
 		c.Props.Set(x)
 	}
 }

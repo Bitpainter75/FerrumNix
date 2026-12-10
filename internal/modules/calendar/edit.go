@@ -71,9 +71,11 @@ type Item struct {
 	Recurring bool        `json:"recurring"`
 	// Einladungen: Organisator (Adresse), Postfach, über das Einladungen gingen, und beim
 	// Speichern der Wunsch, Einladungen zu senden.
-	Organizer     string     `json:"organizer,omitempty"`
-	InviteAccount int64      `json:"inviteAccount,omitempty"`
-	Invite        *InviteReq `json:"invite,omitempty"`
+	Organizer     string `json:"organizer,omitempty"`
+	InviteAccount int64  `json:"inviteAccount,omitempty"`
+	// InviteShareDoc: beim letzten Versand ging ein Freigabelink zum Dokument mit.
+	InviteShareDoc bool       `json:"inviteShareDoc,omitempty"`
+	Invite         *InviteReq `json:"invite,omitempty"`
 
 	// Nur für Änderungen an wiederkehrenden Terminen: welches Vorkommen und welcher Umfang
 	// ("all", "this", "following").
@@ -591,6 +593,7 @@ func (z zone) itemFromComponent(c *ical.Component) (Item, error) {
 	}
 	in.Organizer = organizerOf(c).Email
 	in.InviteAccount = inviteAccountOf(c)
+	in.InviteShareDoc = shareDocOf(c)
 	return in, nil
 }
 

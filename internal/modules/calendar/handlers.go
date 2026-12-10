@@ -679,7 +679,7 @@ func (m *Module) handleObjectCreate(w http.ResponseWriter, r *http.Request) {
 		}
 		setMailLinks(master(cal), links)
 	}
-	account, err := m.applyOrganizer(r.Context(), u, cal, in.Invite)
+	account, shareWarn, err := m.applyOrganizer(r.Context(), u, cal, in.Invite)
 	if err != nil {
 		m.fail(w, err)
 		return
@@ -690,6 +690,9 @@ func (m *Module) handleObjectCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp := map[string]any{"id": o.ID, "etag": o.ETag}
+	if shareWarn != "" {
+		resp["warning"] = shareWarn
+	}
 	if warn := m.sendInvites(r.Context(), u, account, nil, cal); warn != "" {
 		resp["warning"] = warn
 	}
@@ -789,13 +792,13 @@ func (m *Module) handleObjectUpdate(w http.ResponseWriter, r *http.Request) {
 			setMailLinks(mm, links)
 		}
 	}
-	account, err := m.applyOrganizer(r.Context(), u, cal, in.Invite)
+	account, shareWarn, err := m.applyOrganizer(r.Context(), u, cal, in.Invite)
 	if err != nil {
 		m.fail(w, err)
 		return
 	}
 	if extra != nil && account != 0 {
-		if _, err := m.applyOrganizer(r.Context(), u, extra.cal, in.Invite); err != nil {
+		if _, _, err := m.applyOrganizer(r.Context(), u, extra.cal, in.Invite); err != nil {
 			m.fail(w, err)
 			return
 		}
@@ -806,6 +809,9 @@ func (m *Module) handleObjectUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp := map[string]any{"id": saved.ID, "etag": saved.ETag}
+	if shareWarn != "" {
+		resp["warning"] = shareWarn
+	}
 	if extra != nil {
 		n, err := m.saveObject(r.Context(), c.ID, 0, "", extra.cal, "")
 		if err != nil {

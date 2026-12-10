@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Calendar: invitations can include a share link to the linked document (Include a share link to the document). Attendees can view and download it without an account; the link lasts until 30 days after the event, shows up under My shares and is reused when the event changes. Cancellations do not carry it.
 - New > New diagram now really suggests a .drawio name; the name in the dialog still ended in .drawio.svg.
 - Files: the details panel no longer shows the document fields for ordinary photos, videos and audio files. A button Treat as document brings them up when you want to file such a picture; files that already are documents show them as before. Create event only appears together with the document fields; its label is shorter now, so the button no longer wraps (issue 11).
 - E-books: opening a book again offers Continue reading at the saved place again, and the saved place is no longer overwritten with the start of the book when the reader applies your account settings (issue 7).

@@ -30,6 +30,10 @@ type Notifier interface {
 type Documents interface {
 	DocumentAt(ctx context.Context, u auth.User, areaID int64, p string) (files.DocumentRef, error)
 	DocumentByID(ctx context.Context, u auth.User, id int64) (files.DocumentRef, error)
+	// ShareLinkFor liefert den Schlüssel eines Freigabelinks auf das Dokument bzw. die Datei
+	// (Einladungen mit Link zum Dokument), PublicURL die öffentliche Adresse der Installation.
+	ShareLinkFor(ctx context.Context, u auth.User, docID, areaID int64, p string, expiresAt int64) (string, error)
+	PublicURL(ctx context.Context) string
 }
 
 // Birthday ist ein Geburtstag oder Jahrestag aus den Kontakten. Year ist 0, wenn das Jahr

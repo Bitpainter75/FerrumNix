@@ -19,6 +19,7 @@ import (
 
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
 	"github.com/Bitpainter75/FerrumNix/internal/modules"
+	"github.com/Bitpainter75/FerrumNix/internal/settings"
 )
 
 // Freigabelinks: ein zufälliger Schlüssel im Link öffnet eine Datei oder einen Ordner für Leute
@@ -742,4 +743,73 @@ func (m *Module) handlePublicZip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.serveZip(w, r, t, path.Base(t.path))
+}
+
+// ShareLinkFor liefert für andere Module (heute: Einladungen zu Terminen) den Schlüssel eines
+// Freigabelinks auf ein Dokument (docID) bzw. eine Datei (areaID, p) mit den Rechten von u wie
+// beim Anlegen über die Oberfläche (Dokument: Stufe Bearbeiten oder "Rechte vergeben"; Datei:
+// "Rechte vergeben"). Eine eigene, gültige Freigabe ohne Kennwort mit Download auf dasselbe Ziel
+// wird wiederverwendet, damit jede Änderung eines Termins nicht einen neuen Link anlegt; sonst
+// entsteht eine mit Download, ohne Kennwort und mit expiresAt (0: unbegrenzt, sofern die
+// Einstellungen das erlauben, sonst die längste erlaubte Laufzeit).
+func (m *Module) ShareLinkFor(ctx context.Context, u auth.User, docID, areaID int64, p string, expiresAt int64) (string, error) {
+	v, err := m.access.ViewerFor(ctx, u)
+	if err != nil {
+		return "", err
+	}
+	var t target
+	var docArg any
+	if docID > 0 {
+		t, err = m.docShareTarget(ctx, v, docID)
+		docArg = docID
+	} else {
+		t, err = m.resolve(ctx, v, areaID, p, Manage)
+	}
+	if err != nil {
+		return "", err
+	}
+	if t.path == "" {
+		return "", errShareRootForbidden
+	}
+	if days := m.cfg().IntValue(ctx, settings.ShareMaxDays); days > 0 {
+		limit := m.now().Add(time.Duration(days) * 24 * time.Hour).Unix()
+		if expiresAt == 0 || expiresAt > limit {
+			expiresAt = limit
+		}
+	}
+	if err := m.checkShareAllowed(ctx, expiresAt); err != nil {
+		return "", err
+	}
+	now := m.now().Unix()
+	var token string
+	err = m.db.QueryRowContext(ctx, `SELECT token FROM shares WHERE owner_id = ? AND area_id = ? AND path = ?
+		AND password_hash = '' AND allow_download = 1 AND (expires_at = 0 OR expires_at > ?)
+		AND (expires_at = 0 OR ? <> 0 AND expires_at >= ?)
+		ORDER BY id DESC LIMIT 1`, v.User.ID, t.area.ID, t.path, now, expiresAt, expiresAt).Scan(&token)
+	if err == nil {
+		return token, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	root, err := m.areas.Open(t.area)
+	if err != nil {
+		return "", err
+	}
+	st, err := root.Lstat(t.path)
+	root.Close()
+	if err != nil {
+		return "", err
+	}
+	token = newShareToken()
+	if _, err := m.db.ExecContext(ctx, `INSERT INTO shares(token, area_id, path, is_dir, owner_id, password_hash, allow_download, expires_at, created_at, doc_id)
+		VALUES(?, ?, ?, ?, ?, '', 1, ?, ?, ?)`, token, t.area.ID, t.path, st.IsDir(), v.User.ID, expiresAt, now, docArg); err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
+// PublicURL ist die öffentliche Adresse der Installation aus den Einstellungen (leer: unbekannt).
+func (m *Module) PublicURL(ctx context.Context) string {
+	return strings.TrimRight(m.cfg().Value(ctx, settings.PublicURL), "/")
 }
