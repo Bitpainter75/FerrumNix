@@ -67,7 +67,7 @@
 
   let rows = $derived.by(() => {
     const q = query.trim().toLowerCase()
-    let list = (docData[lists[page]] || []).filter((x) => !q || (x.name || '').toLowerCase().includes(q) || (x.template || '').toLowerCase().includes(q))
+    let list = (docData[lists[page]] || []).filter((x) => !q || (x.name || '').toLowerCase().includes(q) || (x.template || '').toLowerCase().includes(q) || (x.emails || '').toLowerCase().includes(q))
     list = byName(list)
     if (sort === 'count') list = [...list].sort((a, b) => (countOf(a) ?? 0) - (countOf(b) ?? 0))
     else if (sort === 'access') list = [...list].sort((a, b) => (a.grantCount ?? 0) - (b.grantCount ?? 0))
@@ -122,6 +122,7 @@
   async function update(x, fields) {
     error = ''
     if (fields.name !== undefined && (!fields.name || fields.name === x.name)) return
+    if (fields.emails !== undefined && fields.emails === (x.emails || '')) return
     if ((fields.name !== undefined || fields.storagePathId !== undefined) && !(await confirmMoves(x, fields))) {
       await loadDocData()
       return
@@ -129,6 +130,7 @@
     try {
       const name = fields.name ?? x.name
       const extra = fields.storagePathId !== undefined ? { storagePathId: fields.storagePathId } : {}
+      if (fields.emails !== undefined) extra.emails = fields.emails
       if (page === 'tags') await updateTag(x.id, name, fields.color ?? x.color, extra)
       else if (page === 'types') await updateDocType(x.id, name, { storagePathId: fields.storagePathId ?? x.storagePathId ?? 0 })
       else await updateCorrespondent(x.id, name, extra)
@@ -216,6 +218,7 @@
         <th class="name">{t('storage.name')}</th>
         {#if page === 'storagepaths'}<th class="tpl">{t('storage.template')}</th><th class="area">{t('storage.area')}</th>{/if}
         {#if page !== 'storagepaths'}<th class="num">{t('docmanage.documents')}</th>{/if}
+        {#if page === 'correspondents'}<th class="mail">{t('docs.senderEmails')}</th>{/if}
         {#if showDefault}<th class="sp">{t('storage.default')}</th>{/if}
         {#if isAdmin && gkind}<th class="num">{t('docgrants.access')}</th>{/if}
         <th class="act"></th>
@@ -248,6 +251,15 @@
             <td class="area dim">{areaName(x.areaId)}</td>
           {/if}
           {#if page !== 'storagepaths'}<td class="num">{countOf(x) ?? ''}</td>{/if}
+          {#if page === 'correspondents'}
+            <td class="mail">
+              {#if canEdit(x)}
+                <input value={x.emails || ''} placeholder={t('docs.senderEmailsPlaceholder')} title={t('docs.senderEmailsHint')} onchange={(e) => update(x, { emails: e.currentTarget.value.trim() })} aria-label={t('docs.senderEmails')} />
+              {:else if x.emails}
+                <span class="dim">{x.emails}</span>
+              {/if}
+            </td>
+          {/if}
           {#if showDefault}
             <td class="sp">
               {#if canEdit(x) && spChoices(x).onlyPrivate && !x.storagePathId}
@@ -286,6 +298,7 @@
 {/if}
 
 {#if page === 'storagepaths'}<p class="dim small">{t('storage.intro')}</p>{/if}
+{#if page === 'correspondents'}<p class="dim small">{t('docs.senderEmailsHint')}</p>{/if}
 {#if isAdmin && gkind}<p class="dim small">{t('docgrants.pageHint')}</p>{/if}
 
 {#if grants}
@@ -329,6 +342,11 @@
     width: 90px;
     text-align: right;
     white-space: nowrap;
+  }
+
+  .mail input {
+    width: 100%;
+    min-width: 14em;
   }
 
   .sp {
@@ -473,6 +491,11 @@
       grid-column: 1 / -1;
       grid-row: 2;
       width: auto;
+    }
+
+    td.mail {
+      grid-column: 1 / -1;
+      grid-row: 3;
     }
 
     td.act {

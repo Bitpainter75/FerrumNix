@@ -55,6 +55,8 @@ type Correspondent struct {
 	StoragePathID int64 `json:"storagePathId"`
 	// GrantCount: Zahl der Rechte an diesem Korrespondenten.
 	GrantCount int `json:"grantCount"`
+	// Emails: Absenderadressen und Domains ("*@stadtwerke.de"), mit Komma getrennt.
+	Emails string `json:"emails"`
 }
 
 // Inbox ist ein als Eingang markierter Ordner.

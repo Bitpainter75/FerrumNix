@@ -1160,7 +1160,7 @@ func (m *Module) handleCorrespondents(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) allCorrespondents(ctx context.Context) ([]Correspondent, error) {
-	rows, err := m.db.QueryContext(ctx, "SELECT id, name, ifnull(storage_path_id, 0) FROM correspondents ORDER BY name COLLATE NOCASE")
+	rows, err := m.db.QueryContext(ctx, "SELECT id, name, ifnull(storage_path_id, 0), emails FROM correspondents ORDER BY name COLLATE NOCASE")
 	if err != nil {
 		return nil, err
 	}
@@ -1168,7 +1168,7 @@ func (m *Module) allCorrespondents(ctx context.Context) ([]Correspondent, error)
 	out := []Correspondent{}
 	for rows.Next() {
 		var c Correspondent
-		if err := rows.Scan(&c.ID, &c.Name, &c.StoragePathID); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.StoragePathID, &c.Emails); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -1208,6 +1208,8 @@ type correspondentReq struct {
 	Name string `json:"name"`
 	// StoragePathID: Speicherpfad als Vorgabe (fehlt: unverändert, 0: keiner).
 	StoragePathID *int64 `json:"storagePathId"`
+	// Emails: Absenderadressen (fehlt: unverändert).
+	Emails *string `json:"emails"`
 }
 
 func (m *Module) handleCorrespondentUpdate(w http.ResponseWriter, r *http.Request) {
@@ -1226,10 +1228,10 @@ func (m *Module) handleCorrespondentUpdate(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	id := pathID(r)
-	var oldName string
+	var oldName, emails string
 	var oldSP int64
-	if err := m.db.QueryRowContext(r.Context(), "SELECT name, ifnull(storage_path_id, 0) FROM correspondents WHERE id = ?", id).
-		Scan(&oldName, &oldSP); err != nil {
+	if err := m.db.QueryRowContext(r.Context(), "SELECT name, ifnull(storage_path_id, 0), emails FROM correspondents WHERE id = ?", id).
+		Scan(&oldName, &oldSP, &emails); err != nil {
 		m.fail(w, errNotFound)
 		return
 	}
@@ -1249,8 +1251,14 @@ func (m *Module) handleCorrespondentUpdate(w http.ResponseWriter, r *http.Reques
 			return
 		}
 	}
-	if _, err := m.db.ExecContext(r.Context(), "UPDATE correspondents SET name = ?, storage_path_id = ? WHERE id = ?",
-		name, nullID(sp), id); err != nil {
+	if req.Emails != nil {
+		if emails, err = normalizeSenderList(*req.Emails); err != nil {
+			m.fail(w, err)
+			return
+		}
+	}
+	if _, err := m.db.ExecContext(r.Context(), "UPDATE correspondents SET name = ?, storage_path_id = ?, emails = ? WHERE id = ?",
+		name, nullID(sp), emails, id); err != nil {
 		m.fail(w, uniqueErr(err, errCorrNameTaken))
 		return
 	}
@@ -1258,7 +1266,7 @@ func (m *Module) handleCorrespondentUpdate(w http.ResponseWriter, r *http.Reques
 	if name != oldName || sp != oldSP {
 		m.refileAll(v)
 	}
-	writeJSON(w, http.StatusOK, Correspondent{ID: id, Name: name, StoragePathID: sp})
+	writeJSON(w, http.StatusOK, Correspondent{ID: id, Name: name, StoragePathID: sp, Emails: emails})
 }
 
 func (m *Module) handleCorrespondentDelete(w http.ResponseWriter, r *http.Request) {

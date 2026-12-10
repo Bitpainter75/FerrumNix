@@ -398,7 +398,7 @@ func TestDocTypes(t *testing.T) {
 	e.upload(e.anna, a.ID, personalInboxName, "brief.pdf", "%PDF brief")
 	e.intake()
 	_, d := e.doc(e.anna, a.ID, personalInboxName+"/strom.pdf")
-	if d.Suggestion.DocTypeID != typ.ID || d.DocTypeID != 0 {
+	if d.Suggestion.DocTypeID != typ.ID || d.DocTypeID != typ.ID {
 		t.Fatalf("suggested type: %+v", d)
 	}
 	// Filter und Facetten zählen im Eingang den Vorschlag.
@@ -432,10 +432,11 @@ func TestDocTypes(t *testing.T) {
 	if total, _ := e.docs(e.anna, fmt.Sprintf("type=%d", typ.ID)); total != 2 {
 		t.Fatalf("filter by type after bulk: %d", total)
 	}
-	// Liste mit Zahl der lesbaren Dokumente.
+	// Liste mit Zahl der lesbaren Dokumente (strom.pdf trägt den vorgeschlagenen Typ schon am
+	// Dokument, brief.pdf den aus der Massenbearbeitung).
 	var types []DocType
 	e.do(e.anna, "GET", "/docs/types", nil).json(t, &types)
-	if len(types) != 2 || types[0].Name != "Rechnung" || types[0].Count != 1 {
+	if len(types) != 2 || types[0].Name != "Rechnung" || types[0].Count != 2 {
 		t.Fatalf("types: %+v", types)
 	}
 	if e.do(e.ben, "GET", "/docs/types", nil).json(t, &types); types[0].Count != 0 {

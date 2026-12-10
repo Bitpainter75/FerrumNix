@@ -216,9 +216,10 @@ func TestIntakeSuggestsAndNotifies(t *testing.T) {
 		s.TargetPath != "Rechnungen/Stadtwerke/2025" || s.TargetAreaID != a.ID || s.Title != "Stadtwerke 12/2025" {
 		t.Fatalf("suggestion: %+v", s)
 	}
-	// Vorschläge gelten noch nicht.
-	if d.CorrespondentID != 0 || len(d.TagIDs) != 0 || d.Date != "" {
-		t.Fatalf("suggestion applied too early: %+v", d)
+	// Leere Angaben füllt der Vorschlag gleich am Dokument (Titel, Korrespondent, Datum, Typ);
+	// Schlagworte und Ablageort bleiben Vorschlag bis zum Ablegen.
+	if d.CorrespondentID != corr.ID || d.Title != "Stadtwerke 12/2025" || d.Date != "2025-12-31" || len(d.TagIDs) != 0 {
+		t.Fatalf("fields from suggestion: %+v", d)
 	}
 	if r, d := e.doc(e.anna, a.ID, personalInboxName+"/programm.exe"); r.code != 200 || d.Status != "" {
 		t.Fatalf("program file became a document: %+v", d)
@@ -784,5 +785,58 @@ func TestInboxOrphanDocs(t *testing.T) {
 	e.intake()
 	if in := e.inboxes(e.anna); in[0].Count != 0 {
 		t.Fatalf("after intake: %+v", in)
+	}
+}
+
+// Absenderadressen am Korrespondenten (Patrick, 2026-12-10): eine abgeholte Mail bekommt den
+// Korrespondenten, dessen Adresse am genauesten passt; eine Regel geht vor.
+func TestCorrespondentFromSender(t *testing.T) {
+	e, _ := docsEnv(t)
+	a := e.personal(e.anna)
+	e.inboxes(e.anna)
+	var stw, abt, bank Correspondent
+	e.do(e.admin, "POST", "/docs/correspondents", nameReq{Name: "Stadtwerke"}).json(t, &stw)
+	e.do(e.admin, "POST", "/docs/correspondents", nameReq{Name: "Abteilung"}).json(t, &abt)
+	e.do(e.admin, "POST", "/docs/correspondents", nameReq{Name: "Bank"}).json(t, &bank)
+	set := func(id int64, emails string) {
+		if r := e.do(e.admin, "POST", fmt.Sprintf("/docs/correspondents/%d", id), map[string]any{"emails": emails}); r.code != 200 {
+			t.Fatalf("emails: %d %s", r.code, r.body)
+		}
+	}
+	set(stw.ID, "*@Stadtwerke.de")
+	set(abt.ID, "rechnung@stadtwerke.de")
+	set(bank.ID, "bank.de")
+	if r := e.do(e.admin, "POST", fmt.Sprintf("/docs/correspondents/%d", bank.ID), map[string]any{"emails": "kein eintrag"}); r.code != 400 {
+		t.Fatalf("invalid emails: %d", r.code)
+	}
+	mail := func(name, sender string) {
+		p := personalInboxName + "/" + name
+		e.m.db.Exec("INSERT INTO doc_origins(area_id, path, sender, created_at) VALUES(?, ?, ?, 0)", a.ID, p, sender)
+		e.upload(e.anna, a.ID, personalInboxName, name, "%PDF-1.4 "+name)
+	}
+	mail("a.pdf", "info@kunden.stadtwerke.de")
+	mail("b.pdf", "Rechnung@Stadtwerke.de")
+	mail("c.pdf", "x@andere.de")
+	e.intake()
+	for name, want := range map[string]int64{"a.pdf": stw.ID, "b.pdf": abt.ID, "c.pdf": 0} {
+		_, d := e.doc(e.anna, a.ID, personalInboxName+"/"+name)
+		if d.Suggestion.CorrespondentID != want || d.CorrespondentID != want {
+			t.Errorf("%s: %+v", name, d)
+		}
+	}
+}
+
+func TestNormalizeSenderList(t *testing.T) {
+	got, err := normalizeSenderList("A@B.de; *@c.de\n@d.de e.de, a@b.de")
+	if err != nil || got != "a@b.de, *@c.de, *@d.de, *@e.de" {
+		t.Fatalf("%q %v", got, err)
+	}
+	for _, bad := range []string{"x", "a*b@c.de", "@", "*@.de", "a@b@c.de"} {
+		if _, err := normalizeSenderList(bad); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+	if senderScore("*@b.de, a@b.de", "a@b.de") <= senderScore("*@x.b.de", "a@x.b.de") {
+		t.Error("address before domain")
 	}
 }

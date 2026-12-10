@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Documents: correspondents have sender addresses (an address like invoice@utility.com or a domain like *@utility.com). Fetched mail gets the matching correspondent in the inbox automatically; an exact address wins over a domain, and rules always come first.
+- Documents: a new inbox document gets title, correspondent, date and document type set right away from the suggestion, so they show up in the details panel and the table too, not only on the inbox card. Values you change stay; reprocessing only updates values that still match the old suggestion.
+- Documents: rules now win over the correspondent taken from an inbox subfolder.
+
 ## 0.9.7
 
 - Documents: inbox rules can be duplicated (button in the row and context menu). The copy is named "Name (copy)", starts switched off and opens for editing right away (issue 13).

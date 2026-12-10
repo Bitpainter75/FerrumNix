@@ -1666,4 +1666,10 @@ CREATE INDEX book_category_items_path ON book_category_items(area_id, path);
 ALTER TABLE vault_keys ADD COLUMN share_pins TEXT NOT NULL DEFAULT '';
 ALTER TABLE vault_keys ADD COLUMN share_pins_revision INTEGER NOT NULL DEFAULT 0;
 `,
+	// 47: Absenderadressen am Korrespondenten (Patrick, 2026-12-10): Adressen und Domains mit
+	// Komma ("rechnung@stadtwerke.de, *@stadtwerke.de"). Dokumente aus dem Mailabruf bekommen
+	// den Korrespondenten, dessen Adresse zum Absender passt.
+	`
+ALTER TABLE correspondents ADD COLUMN emails TEXT NOT NULL DEFAULT '';
+`,
 }

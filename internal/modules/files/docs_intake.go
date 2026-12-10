@@ -339,13 +339,19 @@ func (m *Module) processDoc(ctx context.Context, d docRow) error {
 	}
 	sug := suggest(rules, text, lastSegment(p), d.Sender, date, time.Unix(d.AddedAt, 0), a.ID,
 		func(id int64) string { return m.correspondentName(ctx, id) })
-	// Der Ordner geht einer Regel vor: er ist ausdrücklich so sortiert.
-	if hintCorr != "" {
+	// Regeln gehen jeder automatischen Zuordnung vor (Patrick, 2026-12-10). Ohne Korrespondenten
+	// aus einer Regel gilt der Ordner, danach der Absender.
+	if sug.CorrespondentID == 0 && hintCorr != "" {
 		if id, err := m.ensureCorrespondent(ctx, hintCorr); err == nil {
 			sug.CorrespondentID = id
 		} else {
 			m.log.Warn("inbox correspondent", "document", d.ID, "error", err)
 		}
+	}
+	// Sonst der Korrespondent, zu dessen Absenderadressen der Absender einer abgeholten Mail
+	// passt.
+	if sug.CorrespondentID == 0 && d.Sender != "" {
+		sug.CorrespondentID = m.correspondentForSender(ctx, d.Sender)
 	}
 	// Nennt keine Regel einen Zielordner, gilt die Vorlage aus den Einstellungen, im Bereich des
 	// Eingangs.
@@ -354,6 +360,21 @@ func (m *Module) processDoc(ctx context.Context, d docRow) error {
 			func(id int64) string { return m.correspondentName(ctx, id) })
 	}
 
+	// Leere Angaben füllt der Vorschlag gleich am Dokument (Patrick, 2026-12-10), damit Titel,
+	// Korrespondent, Datum und Typ überall stehen (Detailleiste, Tabelle), nicht nur auf der
+	// Eingangskarte. Angaben, die noch dem bisherigen Vorschlag entsprechen, folgen dem neuen
+	// (erneut verarbeiten); was jemand von Hand geändert hat, bleibt. Die Ausdrücke rechts lesen
+	// die alten Werte der Zeile.
+	if _, err := m.db.ExecContext(ctx, `UPDATE documents SET
+		title = CASE WHEN title = '' OR title = sug_title THEN ? ELSE title END,
+		correspondent_id = CASE WHEN ifnull(correspondent_id, 0) = 0 OR correspondent_id = sug_correspondent_id
+			THEN (SELECT id FROM correspondents WHERE id = ?) ELSE correspondent_id END,
+		doc_date = CASE WHEN doc_date = '' OR doc_date = sug_date THEN ? ELSE doc_date END,
+		doc_type_id = CASE WHEN ifnull(doc_type_id, 0) = 0 OR doc_type_id = sug_doc_type_id
+			THEN (SELECT id FROM doc_types WHERE id = ?) ELSE doc_type_id END
+		WHERE id = ?`, sug.Title, sug.CorrespondentID, sug.Date, sug.DocTypeID, d.ID); err != nil {
+		return err
+	}
 	if _, err := m.db.ExecContext(ctx, `UPDATE documents SET path = ?, ocr_state = ?, ocr_error = ?, ocr_error_detail = ?,
 		sug_title = ?, sug_correspondent_id = ?,
 		sug_tag_ids = ?, sug_date = ?, sug_target_area_id = ?, sug_target_path = ?, sug_rule_ids = ?, sug_storage_path_id = ?,
