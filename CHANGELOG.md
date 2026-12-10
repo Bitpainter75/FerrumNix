@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.11
 
 - Documents: drag documents (or the selection) from the table or tiles onto a correspondent or document type in the side bar to assign it, or onto a tag to add it.
 - Trash: the page now shows the trash of all areas together (choose one area in the bar). Deleted documents stay in the trash of the area they came from and were not visible from your own files before.
