@@ -1034,3 +1034,43 @@ func TestOCRMissingFile(t *testing.T) {
 		t.Fatalf("orphan kept: %d, notes %d -> %d", n, before, len(notes.forUser(e.anna.ID)))
 	}
 }
+
+// Abgelegte Dokumente, deren Datei außerhalb gelöscht wurde, räumt der Eingangslauf ab; in
+// einem leeren Bereich (nicht eingehängte Freigabe) bleibt alles.
+func TestDropMissingDocs(t *testing.T) {
+	e, _ := docsEnv(t)
+	a := e.personal(e.anna)
+	e.inboxes(e.anna)
+	e.upload(e.anna, a.ID, personalInboxName, "brief.pdf", "%PDF-1.4 Brief")
+	e.upload(e.anna, a.ID, personalInboxName, "bleibt.pdf", "%PDF-1.4 bleibt")
+	e.intake()
+	sp := e.storagePath(e.anna, "Ablage", "Ablage/{{ original_name }}")
+	if r := e.do(e.anna, "POST", "/docs/file", docFileReq{Area: a.ID, Path: personalInboxName + "/brief.pdf", StoragePathID: &sp}); r.code != 200 {
+		t.Fatalf("file: %d %s", r.code, r.body)
+	}
+	os.Remove(filepath.Join(e.m.areas.AbsRoot(a), "Ablage", "brief.pdf"))
+	e.m.orphanCheck = time.Time{}
+	e.intake()
+	var n int
+	e.db.QueryRow("SELECT count(*) FROM documents WHERE path = 'Ablage/brief.pdf'").Scan(&n)
+	if n != 0 {
+		t.Fatalf("filed orphan kept")
+	}
+	e.db.QueryRow("SELECT count(*) FROM documents WHERE path = ?", personalInboxName+"/bleibt.pdf").Scan(&n)
+	if n != 1 {
+		t.Fatalf("existing document removed")
+	}
+	// Leerer Bereich: der Einhängepunkt einer Freigabe ohne Inhalt löscht nichts.
+	root := e.m.areas.AbsRoot(a)
+	tmp := root + ".weg"
+	os.Rename(root, tmp)
+	os.MkdirAll(root, 0o755)
+	e.m.orphanCheck = time.Time{}
+	e.m.runIntake(context.Background()) // meldet den fehlenden Eingangsordner, das ist gewollt
+	os.RemoveAll(root)
+	os.Rename(tmp, root)
+	e.db.QueryRow("SELECT count(*) FROM documents WHERE path = ?", personalInboxName+"/bleibt.pdf").Scan(&n)
+	if n != 1 {
+		t.Fatalf("removed while area was empty")
+	}
+}

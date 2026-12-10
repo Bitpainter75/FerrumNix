@@ -80,6 +80,8 @@ type Module struct {
 	emlMu     sync.Mutex
 	emlFailed map[string]bool
 	docsMu    sync.Mutex
+	// orphanCheck: wann der Eingangslauf zuletzt Dokumente ohne Datei gesucht hat.
+	orphanCheck time.Time
 	// refileMu lässt nur ein Nachziehen im Hintergrund zur Zeit zu (docs_storage.go).
 	refileMu sync.Mutex
 	// refileWG zählt laufende Nachzieh-Läufe (Tests warten darauf).

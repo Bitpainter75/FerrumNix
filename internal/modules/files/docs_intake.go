@@ -184,6 +184,13 @@ func (m *Module) runIntake(ctx context.Context) (int, error) {
 	}
 	// Prüfsummen älterer Dokumente nach und nach nachtragen (für die Erkennung von Dubletten).
 	m.backfillChecksums(ctx, 50)
+	// Dokumente, deren Datei außerhalb gelöscht wurde, höchstens alle 15 Minuten abräumen.
+	if m.now().Sub(m.orphanCheck) >= 15*time.Minute {
+		m.orphanCheck = m.now()
+		if err := m.dropMissingDocs(ctx); err != nil {
+			errs = append(errs, fmt.Errorf("missing documents: %w", err))
+		}
+	}
 	for id, n := range perInbox {
 		in, err := m.inboxByID(ctx, id)
 		if err != nil {
@@ -307,12 +314,10 @@ func (m *Module) processDoc(ctx context.Context, d docRow) error {
 	// Eintrag weg wie bei dropOrphanInboxDocs, auch wenn sein Eingang nicht mehr besteht; ein
 	// abgelegtes Dokument bleibt (seine Angaben gehen nicht verloren) und wartet nicht mehr.
 	if _, err := root.Lstat(d.Path); errors.Is(err, fs.ErrNotExist) {
-		// Fehlt auch der Ordner der Datei, ist vielleicht nur eine Freigabe nicht eingehängt:
-		// dann nichts löschen und das Dokument für einen späteren Lauf lassen.
-		if parent := parentOf(d.Path); parent != "" {
-			if _, perr := root.Lstat(parent); perr != nil {
-				return errDocLater
-			}
+		// Ist der Bereich leer, ist vielleicht nur eine Freigabe nicht eingehängt: dann nichts
+		// löschen und das Dokument für einen späteren Lauf lassen.
+		if !areaAvailable(root) {
+			return errDocLater
 		}
 		if inInbox {
 			_, err := m.db.ExecContext(ctx, "DELETE FROM documents WHERE id = ? AND trash_id IS NULL", d.ID)
@@ -768,6 +773,9 @@ func (m *Module) ensureCorrespondent(ctx context.Context, name string) (int64, e
 
 // dropOrphanInboxDocs entfernt Dokumente dieses Eingangs, deren Datei fehlt.
 func (m *Module) dropOrphanInboxDocs(ctx context.Context, root *os.Root, in Inbox) error {
+	if !areaAvailable(root) {
+		return nil
+	}
 	rows, err := m.db.QueryContext(ctx, `SELECT id, path FROM documents
 		WHERE trash_id IS NULL AND status = 'inbox' AND inbox_id = ? AND area_id = ?`, in.ID, in.AreaID)
 	if err != nil {
@@ -892,4 +900,81 @@ func (m *Module) ocrKeep(ctx context.Context, root *os.Root, a Area, d docRow, i
 		return "", err
 	}
 	return d.Path, nil
+}
+
+// areaAvailable sagt, ob ein Bereich wirklich da ist: seine Wurzel hat mindestens einen Eintrag.
+// Eine nicht eingehängte Freigabe zeigt nur einen leeren Einhängepunkt; dann gilt keine Datei
+// darin als gelöscht.
+func areaAvailable(root *os.Root) bool {
+	f, err := root.Open(".")
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	names, _ := f.Readdirnames(1)
+	return len(names) > 0
+}
+
+// dropMissingDocs entfernt Dokumente (im Eingang und abgelegt), deren Datei nicht mehr existiert
+// (Patrick, 2026-12-10: Reste nach Löschen auf dem NAS erschienen als "Ohne Text" und ließen sich
+// nicht öffnen). Nur in erreichbaren Bereichen und nur, wenn die Platte sicher sagt, dass es die
+// Datei nicht gibt.
+func (m *Module) dropMissingDocs(ctx context.Context) error {
+	rows, err := m.db.QueryContext(ctx, "SELECT id, area_id, path FROM documents WHERE trash_id IS NULL ORDER BY area_id")
+	if err != nil {
+		return err
+	}
+	type item struct {
+		id, area int64
+		p        string
+	}
+	var all []item
+	for rows.Next() {
+		var it item
+		if err := rows.Scan(&it.id, &it.area, &it.p); err != nil {
+			rows.Close()
+			return err
+		}
+		all = append(all, it)
+	}
+	rows.Close()
+	var missing []int64
+	var root *os.Root
+	cur, ok := int64(-1), false
+	for _, it := range all {
+		if ctx.Err() != nil {
+			break
+		}
+		if it.area != cur {
+			if root != nil {
+				root.Close()
+				root = nil
+			}
+			cur, ok = it.area, false
+			if a, err := m.areas.Get(ctx, it.area); err == nil {
+				if r, err := m.areas.Open(a); err == nil {
+					root = r
+					ok = areaAvailable(r)
+				}
+			}
+		}
+		if !ok {
+			continue
+		}
+		if _, err := root.Lstat(it.p); errors.Is(err, fs.ErrNotExist) {
+			missing = append(missing, it.id)
+		}
+	}
+	if root != nil {
+		root.Close()
+	}
+	for _, id := range missing {
+		if _, err := m.db.ExecContext(ctx, "DELETE FROM documents WHERE id = ? AND trash_id IS NULL", id); err != nil {
+			return err
+		}
+	}
+	if len(missing) > 0 {
+		m.log.Info("documents without file removed", "count", len(missing))
+	}
+	return nil
 }
