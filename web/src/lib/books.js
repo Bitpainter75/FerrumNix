@@ -66,8 +66,18 @@ export const renameBookCategory = (id, name) => api('PUT', `${base}/categories/$
 export const deleteBookCategory = (id) => api('DELETE', `${base}/categories/${id}`)
 export const orderBookCategories = (ids) => api('PUT', `${base}/categories/order`, { ids })
 export const setItemCategories = (area, path, categoryIds) => api('PUT', `${base}/item-categories`, { area, path, categoryIds })
-export const bulkItemCategories = (books, add = [], remove = []) =>
-  api('POST', `${base}/item-categories/bulk`, { items: books.map((b) => ({ area: b.areaId, path: b.path })), add, remove })
+// Der Server nimmt höchstens 500 Bücher je Anfrage (maxBookCategoryBatch); größere Auswahlen gehen
+// in Teilen, die Antworten werden zusammengezählt.
+export async function bulkItemCategories(books, add = [], remove = [], post = (body) => api('POST', `${base}/item-categories/bulk`, body)) {
+  const out = { done: 0, errors: [] }
+  for (let i = 0; i < books.length; i += 500) {
+    const items = books.slice(i, i + 500).map((b) => ({ area: b.areaId, path: b.path }))
+    const res = await post({ items, add, remove })
+    out.done += res?.done || 0
+    out.errors.push(...(res?.errors || []))
+  }
+  return out
+}
 
 // bookKey ist der Schlüssel eines Buchs in Listen und Auswahl.
 export const bookKey = (b) => b.areaId + ':' + b.path

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fillTemplate, formatDocDate, docTitle, nextTagColor, tagPalette, textOn, emptyRule, byId, notificationText, ocrReasonText } from './docs.js'
+import { fillTemplate, formatDocDate, docTitle, nextTagColor, tagPalette, textOn, emptyRule, byId, notificationText, ocrReasonText, bulkDocs, BULK_MAX } from './docs.js'
 
 describe('fillTemplate', () => {
   const values = { correspondent: 'Stadtwerke', date: '2026-03-14', title: 'Rechnung März', filename: 'scan.pdf' }
@@ -105,5 +105,20 @@ describe('notificationText for mail errors', () => {
   it('translates the uniform connection error and keeps other texts', () => {
     expect(notificationText({ kind: 'mail_failed', title: 'GMX', body: 'mail_connect_failed' }, tr).body).toBe('error.mail_connect_failed')
     expect(notificationText({ kind: 'mail_failed', title: 'GMX', body: 'login failed' }, tr).body).toBe('login failed')
+  })
+})
+
+describe('bulkDocs', () => {
+  it('splits large selections into chunks and sums the answers', async () => {
+    const calls = []
+    const post = async (body) => {
+      calls.push(body.ids.length)
+      return { done: body.ids.length - 1, errors: [{ id: body.ids[0], error: 'x' }], warnings: [] }
+    }
+    const ids = Array.from({ length: BULK_MAX * 2 + 7 }, (_, i) => i + 1)
+    const res = await bulkDocs(ids, 'file', { storagePathId: 3 }, post)
+    expect(calls).toEqual([BULK_MAX, BULK_MAX, 7])
+    expect(res.done).toBe(ids.length - 3)
+    expect(res.errors.map((e) => e.id)).toEqual([1, BULK_MAX + 1, BULK_MAX * 2 + 1])
   })
 })

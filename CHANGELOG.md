@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Documents: changing more than 500 selected documents at once (filing, tags, correspondent and the other bulk actions) no longer fails with "Something went wrong"; the same for book categories.
+
 ## 0.9.11
 
 - Documents: drag documents (or the selection) from the table or tiles onto a correspondent or document type in the side bar to assign it, or onto a tag to add it.

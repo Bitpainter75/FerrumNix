@@ -50,7 +50,19 @@ export const docFacets = () => api('GET', '/m/files/docs/facets')
 // bulkDocs: action addTags, removeTags (tagIds), setCorrespondent (correspondentId), setDocType
 // (docTypeId), setDate
 // (date), file (useSuggestion oder targetAreaId und targetPath), delete. Antwort {done, errors}.
-export const bulkDocs = (ids, action, fields = {}) => api('POST', '/m/files/docs/bulk', { ids, action, ...fields })
+// Der Server nimmt höchstens BULK_MAX Dokumente je Anfrage (maxBulkDocs); größere Auswahlen gehen
+// nacheinander in Teilen, die Antworten werden zusammengezählt.
+export const BULK_MAX = 500
+export async function bulkDocs(ids, action, fields = {}, post = (body) => api('POST', '/m/files/docs/bulk', body)) {
+  const out = { done: 0, errors: [], warnings: [] }
+  for (let i = 0; i < ids.length; i += BULK_MAX) {
+    const res = await post({ ids: ids.slice(i, i + BULK_MAX), action, ...fields })
+    out.done += res?.done || 0
+    out.errors.push(...(res?.errors || []))
+    out.warnings.push(...(res?.warnings || []))
+  }
+  return out
+}
 
 // --- Schlagworte und Korrespondenten ---
 export const listTags = () => api('GET', '/m/files/docs/tags')
