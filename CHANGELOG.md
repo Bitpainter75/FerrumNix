@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Documents: inbox rules can be duplicated (button in the row and context menu). The copy is named "Name (copy)", starts switched off and opens for editing right away (issue 13).
+- Documents: every inbox card now has Delete, which moves the file to the trash; before, only duplicates could be deleted there (issue 14).
+- Documents: an inbox card whose file was deleted or moved outside FerrumNix no longer gets stuck. Delete removes it even without the file, and the next inbox run clears such cards by itself. Errors on the inbox card now say what went wrong instead of "Something went wrong", and a file restored from the trash into an inbox is picked up right away (issue 15).
+
 ## 0.9.7
 
 - Documents: a document lying directly in an inbox folder now always shows up in that inbox. Before, a document that had been filed and was then moved back into an inbox by hand kept its filed state and could not be filed again.

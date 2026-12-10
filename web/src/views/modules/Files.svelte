@@ -1428,11 +1428,11 @@
     try {
       if (f.docId) {
         const res = await bulkDocs([f.docId], 'delete')
-        if (res?.errors?.length) throw new Error(res.errors[0].error)
+        if (res?.errors?.length) throw { code: res.errors[0].error }
         window.dispatchEvent(new CustomEvent('fnx-docs-changed'))
       } else {
         const res = await post('/m/files/delete', { area: f.area, paths: [f.path] })
-        if (res?.errors?.length) throw new Error(res.errors[0].error || 'internal')
+        if (res?.errors?.length) throw { code: res.errors[0].error || 'internal' }
         refresh()
         if (dualShown) refreshPanes()
       }

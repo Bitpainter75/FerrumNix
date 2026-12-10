@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path"
@@ -244,6 +245,12 @@ func (m *Module) collectInbox(ctx context.Context, in Inbox) error {
 			in.ID, a.ID, p, in.ID); err != nil {
 			return err
 		}
+	}
+	// Einträge im Eingang, deren Datei nicht mehr da ist (außerhalb gelöscht oder verschoben),
+	// fallen weg, statt als Karte ohne Datei stehenzubleiben (Issue 15). Nur wenn die Platte
+	// sicher sagt, dass es die Datei nicht gibt.
+	if err := m.dropOrphanInboxDocs(ctx, root, in); err != nil {
+		return err
 	}
 	// Gemerkte Absender sind übernommen; was nach einer Woche nicht Dokument wurde (Anhänge, die
 	// keine Dokumente sind), fällt weg.
@@ -676,4 +683,36 @@ func (m *Module) ensureCorrespondent(ctx context.Context, name string) (int64, e
 		return 0, err
 	}
 	return res.LastInsertId()
+}
+
+// dropOrphanInboxDocs entfernt Dokumente dieses Eingangs, deren Datei fehlt.
+func (m *Module) dropOrphanInboxDocs(ctx context.Context, root *os.Root, in Inbox) error {
+	rows, err := m.db.QueryContext(ctx, `SELECT id, path FROM documents
+		WHERE trash_id IS NULL AND status = 'inbox' AND inbox_id = ? AND area_id = ?`, in.ID, in.AreaID)
+	if err != nil {
+		return err
+	}
+	type item struct {
+		id int64
+		p  string
+	}
+	var all []item
+	for rows.Next() {
+		var it item
+		if err := rows.Scan(&it.id, &it.p); err != nil {
+			rows.Close()
+			return err
+		}
+		all = append(all, it)
+	}
+	rows.Close()
+	for _, it := range all {
+		if _, err := root.Lstat(it.p); !errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if _, err := m.db.ExecContext(ctx, "DELETE FROM documents WHERE id = ? AND trash_id IS NULL", it.id); err != nil {
+			return err
+		}
+	}
+	return nil
 }

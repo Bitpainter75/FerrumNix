@@ -2853,6 +2853,7 @@ export default {
   'docs.openExisting': "Abrir existente",
   'docs.deleteDuplicate': "Eliminar duplicado",
   'docs.deleteDuplicateConfirm': "¿Mover este duplicado a la papelera?",
+  'docs.deleteInboxConfirm': "¿Mover «{name}» a la papelera?",
   'docs.fileDuplicateConfirm': "Este documento tiene el mismo contenido que \"{name}\". ¿Archivarlo de todos modos?",
   'docs.layout': "Diseño",
   'docs.layoutTable': "Tabla",

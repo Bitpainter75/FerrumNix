@@ -1128,6 +1128,8 @@ func (m *Module) handleTrashRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.reindex(a, dst)
+	// Zurück in einem Eingang: gleich aufnehmen statt erst beim nächsten Lauf (Issue 15).
+	m.kickIfInbox(r.Context(), a.ID, parentOf(dst))
 	out := map[string]any{"path": dst}
 	if len(skipped) > 0 {
 		// Seiten, deren Adresse inzwischen vergeben ist, kamen nicht zurück.

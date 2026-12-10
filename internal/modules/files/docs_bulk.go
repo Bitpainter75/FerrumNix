@@ -2,6 +2,8 @@ package files
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"net/http"
 )
 
@@ -268,6 +270,12 @@ func (m *Module) bulkOne(ctx context.Context, v *Viewer, acc *docAcc, id int64, 
 			return err
 		}
 		defer root.Close()
+		// Ist die Datei schon weg (außerhalb gelöscht), bleibt nur der Eintrag; er geht mit,
+		// statt mit not_found stehenzubleiben (Issue 15).
+		if _, err := root.Lstat(d.Path); errors.Is(err, fs.ErrNotExist) {
+			_, err := m.db.ExecContext(ctx, "DELETE FROM documents WHERE id = ? AND trash_id IS NULL", d.ID)
+			return err
+		}
 		return m.moveToTrash(ctx, root, a, d.Path, v.User.ID)
 	case "file":
 		if d.Status != "inbox" {

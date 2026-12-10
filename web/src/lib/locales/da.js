@@ -2853,6 +2853,7 @@ export default {
   'docs.openExisting': "Åbn eksisterende",
   'docs.deleteDuplicate': "Slet dublet",
   'docs.deleteDuplicateConfirm': "Flyt denne dublet til papirkurven?",
+  'docs.deleteInboxConfirm': "Flyt “{name}” til papirkurven?",
   'docs.fileDuplicateConfirm': "Dette dokument har samme indhold som \"{name}\". Arkiver det alligevel?",
   'docs.layout': "Layout",
   'docs.layoutTable': "Tabel",

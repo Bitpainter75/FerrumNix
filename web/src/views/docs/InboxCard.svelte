@@ -119,13 +119,16 @@
     }
   }
 
-  // Dublette verwerfen: die Datei geht in den Papierkorb.
-  async function deleteDuplicate() {
-    if (!(await askConfirm(t('docs.deleteDuplicateConfirm'), { danger: true }))) return
+  // Dokument verwerfen (bei Dubletten wie bei jedem anderen, Issue 14): die Datei geht in den
+  // Papierkorb. Fehlt die Datei schon, entfernt der Server nur den Eintrag (Issue 15).
+  async function deleteDoc() {
+    const msg = doc.duplicateOf ? t('docs.deleteDuplicateConfirm') : t('docs.deleteInboxConfirm', { name: title || docTitle(doc) })
+    if (!(await askConfirm(msg, { danger: true, okLabel: t('files.delete') }))) return
     error = ''
     try {
       const res = await bulkDocs([doc.id], 'delete')
-      if (res.errors?.length) throw new Error(res.errors[0].error)
+      // Mit Code, damit der Fehler übersetzt erscheint statt "Etwas ist schiefgegangen".
+      if (res.errors?.length) throw { code: res.errors[0].error }
       onfiled?.(doc)
     } catch (err) {
       error = errorText(err)
@@ -154,9 +157,9 @@
     items.push({ divider: true })
     items.push({ icon: 'clock', label: t('docs.later'), action: () => onlater?.(doc) })
     if (canWrite) items.push({ icon: 'check', label: t('docs.file'), disabled: busy || !effectiveSP, action: file })
-    if (doc.duplicateOf && canWrite) {
+    if (canWrite) {
       items.push({ divider: true })
-      items.push({ icon: 'trash', label: t('docs.deleteDuplicate'), danger: true, action: deleteDuplicate })
+      items.push({ icon: 'trash', label: doc.duplicateOf ? t('docs.deleteDuplicate') : t('files.delete'), danger: true, action: deleteDoc })
     }
     ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : title || docTitle(doc), items }
   }
@@ -188,7 +191,7 @@
       <div class="dupnote">
         <span>{t('docs.duplicateOf', { name: doc.duplicateOf.title || doc.duplicateOf.path })}</span>
         <button onclick={openExisting}><Icon name="eye" size={16} /> {t('docs.openExisting')}</button>
-        {#if canWrite}<button class="danger-text" onclick={deleteDuplicate}><Icon name="trash" size={16} /> {t('docs.deleteDuplicate')}</button>{/if}
+        {#if canWrite}<button class="danger-text" onclick={deleteDoc}><Icon name="trash" size={16} /> {t('docs.deleteDuplicate')}</button>{/if}
       </div>
     {/if}
     <input class="title" bind:value={title} placeholder={docTitle(doc)} disabled={!canWrite} aria-label={t('docs.title')} />
@@ -236,6 +239,7 @@
     <div class="actions">
       {#if pdfOk && canWrite && isPdf(doc.path)}<button onclick={() => (editingPages = true)}><Icon name="pages" size={16} /> {t('pdf.edit')}</button>{/if}
       {#if hasSection('calendar')}<button onclick={() => navigate(calendarLink({ doc: { area: doc.areaId, path: doc.path } }))} title={t('calendar.fromDocument')}><Icon name="calendar" size={16} /> {t('calendar.fromDocumentShort')}</button>{/if}
+      {#if canWrite && !doc.duplicateOf}<button class="danger-text del" onclick={deleteDoc}><Icon name="trash" size={16} /> {t('files.delete')}</button>{/if}
       <button onclick={() => onlater?.(doc)}>{t('docs.later')}</button>
       {#if canWrite}<button class="accent" disabled={busy || !effectiveSP} onclick={file}><Icon name="check" size={16} /> {t('docs.file')}</button>{/if}
     </div>
@@ -424,6 +428,11 @@
 
   .danger-text {
     color: var(--danger);
+  }
+
+  /* Löschen steht abgesetzt links, weg von Ablegen. */
+  .actions .del {
+    margin-right: auto;
   }
 
   .storage {

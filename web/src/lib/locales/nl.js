@@ -2853,6 +2853,7 @@ export default {
   'docs.openExisting': "Bestaande openen",
   'docs.deleteDuplicate': "Duplicaat verwijderen",
   'docs.deleteDuplicateConfirm': "Dit duplicaat naar de prullenbak verplaatsen?",
+  'docs.deleteInboxConfirm': "“{name}” naar de prullenbak verplaatsen?",
   'docs.fileDuplicateConfirm': "Dit document heeft dezelfde inhoud als \"{name}\". Toch opbergen?",
   'docs.layout': "Weergave",
   'docs.layoutTable': "Tabel",

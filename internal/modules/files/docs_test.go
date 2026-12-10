@@ -752,3 +752,37 @@ func TestFolderHints(t *testing.T) {
 		t.Error("dateInYear")
 	}
 }
+
+// Fehlt die Datei eines Dokuments im Eingang (außerhalb gelöscht), lässt sich die Karte
+// trotzdem löschen, und der nächste Eingangslauf räumt den Eintrag ab (Issue 15).
+func TestInboxOrphanDocs(t *testing.T) {
+	e, _ := docsEnv(t)
+	a := e.personal(e.anna)
+	e.inboxes(e.anna)
+	e.upload(e.anna, a.ID, personalInboxName, "a.pdf", "%PDF-1.4 a")
+	e.upload(e.anna, a.ID, personalInboxName, "b.pdf", "%PDF-1.4 b")
+	e.intake()
+	_, da := e.doc(e.anna, a.ID, personalInboxName+"/a.pdf")
+	dir := filepath.Join(e.m.areas.AbsRoot(a), personalInboxName)
+	os.Remove(filepath.Join(dir, "a.pdf"))
+	os.Remove(filepath.Join(dir, "b.pdf"))
+
+	r := e.do(e.anna, "POST", "/docs/bulk", docBulkReq{IDs: []int64{da.ID}, Action: "delete"})
+	var res struct {
+		Done   int `json:"done"`
+		Errors []struct {
+			Error string `json:"error"`
+		} `json:"errors"`
+	}
+	r.json(t, &res)
+	if r.code != 200 || res.Done != 1 || len(res.Errors) != 0 {
+		t.Fatalf("delete orphan: %d %s", r.code, r.body)
+	}
+	if in := e.inboxes(e.anna); in[0].Count != 1 {
+		t.Fatalf("after delete: %+v", in)
+	}
+	e.intake()
+	if in := e.inboxes(e.anna); in[0].Count != 0 {
+		t.Fatalf("after intake: %+v", in)
+	}
+}

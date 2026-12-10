@@ -99,6 +99,19 @@
     }
   }
 
+  // Duplizieren (Issue 13): Kopie ausgeschaltet anlegen und gleich bearbeiten.
+  async function duplicate(rule) {
+    error = ''
+    try {
+      const copy = await createRule({ ...$state.snapshot(rule), id: 0, name: t('watch.copyName', { name: rule.name }).slice(0, 80), enabled: false })
+      await load()
+      const created = rules.find((r) => r.id === copy?.id)
+      if (created) edit(created)
+    } catch (err) {
+      error = errorText(err)
+    }
+  }
+
   async function toggle(rule) {
     try {
       await saveRule({ ...$state.snapshot(rule), enabled: !rule.enabled })
@@ -152,6 +165,7 @@
     const items = [
       { icon: rule.enabled ? 'check-square' : 'check', label: t('docs.enabled'), action: () => toggle(rule) },
       { icon: 'edit', label: t('files.rename'), action: () => edit(rule) },
+      { icon: 'copy', label: t('watch.duplicate'), action: () => duplicate(rule) },
       { divider: true },
       { icon: 'trash', label: t('files.delete'), danger: true, action: () => remove(rule) },
     ]
@@ -178,6 +192,7 @@
         {#if rule.shared}<span class="badge">{t('docs.shared')}</span>{/if}
         {#if canEdit(rule)}
           <button class="plain" title={t('files.rename')} onclick={() => edit(rule)}><Icon name="edit" size={16} /></button>
+          <button class="plain" title={t('watch.duplicate')} onclick={() => duplicate(rule)}><Icon name="copy" size={16} /></button>
           <button class="plain" title={t('files.delete')} onclick={() => remove(rule)}><Icon name="trash" size={16} /></button>
         {/if}
       </div>

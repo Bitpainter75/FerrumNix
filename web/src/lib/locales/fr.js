@@ -2853,6 +2853,7 @@ export default {
   'docs.openExisting': "Ouvrir l'existant",
   'docs.deleteDuplicate': "Supprimer le doublon",
   'docs.deleteDuplicateConfirm': "Placer ce doublon dans la corbeille ?",
+  'docs.deleteInboxConfirm': "Placer « {name} » dans la corbeille ?",
   'docs.fileDuplicateConfirm': "Ce document a le même contenu que \"{name}\". Le classer quand même ?",
   'docs.layout': "Affichage",
   'docs.layoutTable': "Tableau",

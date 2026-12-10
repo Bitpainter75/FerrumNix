@@ -6,7 +6,7 @@
   import Icon from '../Icon.svelte'
   import TagChips from './TagChips.svelte'
   import RulesDialog from './RulesDialog.svelte'
-  import { listRules, saveRule, deleteRule } from '../../lib/docs.js'
+  import { listRules, saveRule, deleteRule, createRule } from '../../lib/docs.js'
   import { docData } from '../../lib/docstore.svelte.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
   import { t, errorText } from '../../lib/i18n.js'
@@ -81,6 +81,18 @@
       error = errorText(err)
     }
   }
+  // Duplizieren (Issue 13): neue Regel mit denselben Bedingungen und Vorschlägen, Name mit
+  // "(Kopie)", ausgeschaltet, bis sie bearbeitet und eingeschaltet wird; öffnet gleich das
+  // Formular der Kopie.
+  async function duplicate(rule) {
+    try {
+      const copy = await createRule({ ...$state.snapshot(rule), id: 0, name: t('watch.copyName', { name: rule.name }).slice(0, 80), enabled: false })
+      await load()
+      editing = rules.find((r) => r.id === copy?.id) || copy
+    } catch (err) {
+      error = errorText(err)
+    }
+  }
   // Kontextmenü einer Regel (Rechtsklick, auf dem Handy langes Drücken) mit dem Schalter und den
   // Knöpfen der Zeile; nur für Regeln, die das Konto ändern darf.
   let ctx = $state(null)
@@ -90,6 +102,7 @@
     const items = [
       { icon: rule.enabled ? 'check-square' : 'check', label: t('docs.enabled'), action: () => toggle(rule) },
       { icon: 'edit', label: t('docs.editRule'), action: () => (editing = rule) },
+      { icon: 'copy', label: t('watch.duplicate'), action: () => duplicate(rule) },
       { divider: true },
       { icon: 'trash', label: t('files.delete'), danger: true, action: () => remove(rule) },
     ]
@@ -133,6 +146,7 @@
           <td class="act">
             {#if canEdit(r)}
               <button class="plain" title={t('docs.editRule')} onclick={() => (editing = r)}><Icon name="edit" size={16} /></button>
+              <button class="plain" title={t('watch.duplicate')} onclick={() => duplicate(r)}><Icon name="copy" size={16} /></button>
               <button class="plain danger" title={t('files.delete')} onclick={() => remove(r)}><Icon name="trash" size={16} /></button>
             {/if}
           </td>

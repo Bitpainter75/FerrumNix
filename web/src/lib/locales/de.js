@@ -2882,6 +2882,7 @@ export default {
   "docs.openExisting": "Vorhandenes öffnen",
   "docs.deleteDuplicate": "Dublette löschen",
   "docs.deleteDuplicateConfirm": "Diese Dublette in den Papierkorb legen?",
+  "docs.deleteInboxConfirm": "„{name}“ in den Papierkorb legen?",
   "docs.fileDuplicateConfirm": "Dieses Dokument hat denselben Inhalt wie \"{name}\". Trotzdem ablegen?",
   "docs.layout": "Darstellung",
   "docs.layoutTable": "Tabelle",
