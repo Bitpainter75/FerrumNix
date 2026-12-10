@@ -169,7 +169,7 @@ func TestOCRRetryFiledDocument(t *testing.T) {
 	}
 	e.intake()
 	_, d = e.doc(e.anna, a.ID, "scan.pdf")
-	if d.OCR != "done" || d.Status != "filed" || d.Suggestion.Title != "Vorschlag" || e.readDisk(a, "scan.pdf") != "%PDF-1.7 ok" {
+	if d.OCR != "done" || d.Status != "filed" || d.Suggestion.Title != "Vorschlag" || e.readDisk(a, "scan.pdf") != "%PDF-1.4 scan" {
 		t.Fatalf("filed retry: %+v", d)
 	}
 	// Ein abgelegtes Dokument ohne Fehlschlag wird nicht neu verarbeitet.

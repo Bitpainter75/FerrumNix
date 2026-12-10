@@ -74,7 +74,9 @@ type Module struct {
 	ocrPath  string
 	runOCR   func(ctx context.Context, in, out *os.File, image bool) error
 	docText  func(ctx context.Context, a Area, p string) (string, bool)
-	docsMu   sync.Mutex
+	// ocrText liest den Text aus dem Ergebnis der Texterkennung (nil: pdftotext).
+	ocrText func(ctx context.Context, f *os.File) string
+	docsMu  sync.Mutex
 	// refileMu lässt nur ein Nachziehen im Hintergrund zur Zeit zu (docs_storage.go).
 	refileMu sync.Mutex
 	// refileWG zählt laufende Nachzieh-Läufe (Tests warten darauf).

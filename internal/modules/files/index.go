@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"fmt"
 	"errors"
 	"io"
 	"io/fs"
@@ -429,8 +430,7 @@ func (ix *Indexer) extract(ctx context.Context, a Area, p string) (string, bool)
 		}
 		text, err := officeText(f, st.Size(), ext)
 		return text, err == nil && text != ""
-	case ext == ".pdf" && ix.pdfBin != "" && toolsSupported():
-		// pdftotext bekommt die über os.Root geöffnete Datei, nicht ihren Pfad (siehe tools.go).
+	case ext == ".pdf":
 		root, err := ix.areas.Open(a)
 		if err != nil {
 			return "", false
@@ -441,20 +441,43 @@ func (ix *Indexer) extract(ctx context.Context, a Area, p string) (string, bool)
 			return "", false
 		}
 		defer f.Close()
-		cctx, cancel := context.WithTimeout(ctx, 60*time.Second)
-		defer cancel()
-		cmd := exec.CommandContext(cctx, ix.pdfBin, "-q", "-enc", "UTF-8", toolInputPath, "-")
-		cmd.ExtraFiles = []*os.File{f}
-		var out limitedBuffer
-		out.max = maxText
-		cmd.Stdout = &out
-		if err := cmd.Run(); err != nil && out.Len() == 0 {
-			return "", false
+		text := ix.pdfText(ctx, f)
+		// Text der Texterkennung, wenn die PDF unverändert blieb (documents.ocr_text); er gilt
+		// nur, solange die Datei dieselbe ist, und nur, wenn er mehr bringt als die Textebene.
+		if st, err := f.Stat(); err == nil {
+			var ocr string
+			if ix.db.QueryRowContext(ctx, `SELECT ocr_text FROM documents WHERE trash_id IS NULL AND area_id = ? AND path = ?
+				AND ocr_sig = ? AND ocr_text <> ''`, a.ID, p, fileSig(st)).Scan(&ocr) == nil && len(ocr) > len(text) {
+				text = ocr
+			}
 		}
-		text := strings.TrimSpace(strings.ToValidUTF8(out.String(), " "))
 		return text, text != ""
 	}
 	return "", false
+}
+
+// pdfText holt die Textebene einer geöffneten PDF über pdftotext. pdftotext bekommt die über
+// os.Root geöffnete Datei, nicht ihren Pfad (siehe tools.go).
+func (ix *Indexer) pdfText(ctx context.Context, f *os.File) string {
+	if ix.pdfBin == "" || !toolsSupported() {
+		return ""
+	}
+	cctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(cctx, ix.pdfBin, "-q", "-enc", "UTF-8", toolInputPath, "-")
+	cmd.ExtraFiles = []*os.File{f}
+	var out limitedBuffer
+	out.max = maxText
+	cmd.Stdout = &out
+	if err := cmd.Run(); err != nil && out.Len() == 0 {
+		return ""
+	}
+	return strings.TrimSpace(strings.ToValidUTF8(out.String(), " "))
+}
+
+// fileSig kennzeichnet einen Stand einer Datei (Größe und Änderungszeit).
+func fileSig(st os.FileInfo) string {
+	return fmt.Sprintf("%d:%d", st.Size(), st.ModTime().UnixNano())
 }
 
 func looksBinary(data []byte) bool {

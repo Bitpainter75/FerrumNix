@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
+	"github.com/Bitpainter75/FerrumNix/internal/settings"
 	"github.com/Bitpainter75/FerrumNix/internal/notify"
 )
 
@@ -57,6 +58,11 @@ func docsEnv(t *testing.T) (*env, *fakeNotifier) {
 	e.m.docText = func(_ context.Context, a Area, p string) (string, bool) {
 		data, err := os.ReadFile(filepath.Join(e.m.areas.AbsRoot(a), filepath.FromSlash(p)))
 		return string(data), err == nil
+	}
+	// Text aus dem Ergebnis der Texterkennung: sein Inhalt (ohne pdftotext).
+	e.m.ocrText = func(_ context.Context, f *os.File) string {
+		data, _ := io.ReadAll(f)
+		return string(data)
 	}
 	e.m.now = func() time.Time { return time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC) }
 	return e, n
@@ -267,12 +273,26 @@ func TestOCRReplacesPDFAndConvertsImages(t *testing.T) {
 	e.upload(e.anna, a.ID, personalInboxName, "kaputt.pdf", "%PDF-1.4 kaputt")
 	e.intake()
 
-	if got := e.readDisk(a, personalInboxName+"/brief.pdf"); got != "%PDF-1.7 OCR %PDF-1.4 Brief" {
-		t.Fatalf("pdf not replaced: %q", got)
+	// In der Vorgabe (pdfKeep) bleibt die PDF unverändert, der Text steht in der Datenbank.
+	if got := e.readDisk(a, personalInboxName+"/brief.pdf"); got != "%PDF-1.4 Brief" {
+		t.Fatalf("pdf changed: %q", got)
 	}
 	if _, d := e.doc(e.anna, a.ID, personalInboxName+"/brief.pdf"); d.OCR != "done" {
 		t.Fatalf("pdf ocr state: %+v", d)
 	}
+	var ocrText, sig string
+	e.db.QueryRow("SELECT ocr_text, ocr_sig FROM documents WHERE path = ?", personalInboxName+"/brief.pdf").Scan(&ocrText, &sig)
+	if ocrText != "%PDF-1.7 OCR %PDF-1.4 Brief" || sig == "" {
+		t.Fatalf("ocr text: %q %q", ocrText, sig)
+	}
+	// Mit pdfLayer ersetzt die Texterkennung die PDF wie früher.
+	setCfg(t, e, map[string]string{settings.OCRPDFMode: "pdfLayer"})
+	e.upload(e.anna, a.ID, personalInboxName, "layer.pdf", "%PDF-1.4 Layer")
+	e.intake()
+	if got := e.readDisk(a, personalInboxName+"/layer.pdf"); got != "%PDF-1.7 OCR %PDF-1.4 Layer" {
+		t.Fatalf("pdf not replaced in layer mode: %q", got)
+	}
+	setCfg(t, e, map[string]string{settings.OCRPDFMode: "pdfKeep"})
 	// Aus dem Bild wird ein PDF, das Bild geht in den Papierkorb.
 	if _, d := e.doc(e.anna, a.ID, personalInboxName+"/foto.pdf"); d.OCR != "done" || d.Status != "inbox" {
 		t.Fatalf("image document: %+v", d)
@@ -301,7 +321,7 @@ func TestOCRReplacesPDFAndConvertsImages(t *testing.T) {
 	if !failed {
 		t.Fatalf("no ocr_failed notification: %+v", notes.forUser(e.anna.ID))
 	}
-	if len(calls) != 3 {
+	if len(calls) != 4 { // brief, foto, kaputt und layer (pdfLayer)
 		t.Fatalf("ocr calls: %v", calls)
 	}
 

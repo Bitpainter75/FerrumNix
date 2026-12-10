@@ -1672,4 +1672,11 @@ ALTER TABLE vault_keys ADD COLUMN share_pins_revision INTEGER NOT NULL DEFAULT 0
 	`
 ALTER TABLE correspondents ADD COLUMN emails TEXT NOT NULL DEFAULT '';
 `,
+	// 48: Erkannter Text einer PDF, die unverändert bleibt (cfg.docs.ocrPdfMode pdfKeep).
+	// ocr_sig ist Größe und Änderungszeit der Datei beim Erkennen ("Größe:Nanosekunden"); passt
+	// sie nicht mehr, wurde die Datei geändert und der Text gilt nicht.
+	`
+ALTER TABLE documents ADD COLUMN ocr_text TEXT NOT NULL DEFAULT '';
+ALTER TABLE documents ADD COLUMN ocr_sig TEXT NOT NULL DEFAULT '';
+`,
 }

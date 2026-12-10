@@ -40,6 +40,12 @@ func (m *Module) ocrEnabled(ctx context.Context) bool {
 	return m.cfg().BoolValue(ctx, settings.OCREnabled)
 }
 
+// ocrKeepPDF: PDF bleiben bei der Texterkennung unverändert, der Text kommt nur in die
+// Datenbank (documents.ocr_text).
+func (m *Module) ocrKeepPDF(ctx context.Context) bool {
+	return m.cfg().Value(ctx, settings.OCRPDFMode) != "pdfLayer"
+}
+
 func (m *Module) ocrLanguages(ctx context.Context) string {
 	return usableOCRLanguages(m.cfg().Value(ctx, settings.OCRLanguages), settings.InstalledOCRLanguages())
 }

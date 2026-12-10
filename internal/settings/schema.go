@@ -74,6 +74,7 @@ const (
 	MaxVersions       = Prefix + "files.maxVersions"
 	OCREnabled        = Prefix + "docs.ocrEnabled"
 	OCRLanguages      = Prefix + "docs.ocrLanguages"
+	OCRPDFMode        = Prefix + "docs.ocrPdfMode"
 	IntakeMinutes     = Prefix + "docs.intakeMinutes"
 	DefaultFileTarget = Prefix + "docs.defaultTarget"
 	DocDateLabels     = Prefix + "docs.dateLabels"
@@ -176,6 +177,10 @@ var Schema = []Def{
 
 	{Key: OCREnabled, Section: SectionDocuments, Type: TypeBool, Default: "true"},
 	{Key: OCRLanguages, Section: SectionDocuments, Type: TypeMulti, Default: "deu+eng", Options: OCRLanguageChoices},
+	// Was die Texterkennung mit einer PDF macht (Patrick, 2026-12-10): pdfKeep lässt die Datei
+	// unverändert und speichert den Text nur in der Datenbank, pdfLayer schreibt eine Textebene
+	// in die PDF (ersetzt sie). Bilder werden in beiden Fällen zu einer PDF mit Textebene.
+	{Key: OCRPDFMode, Section: SectionDocuments, Type: TypeEnum, Default: "pdfKeep", Options: []string{"pdfKeep", "pdfLayer"}},
 	{Key: IntakeMinutes, Section: SectionDocuments, Type: TypeInt, Default: "2", Min: 1, Max: 1440},
 	{Key: DefaultFileTarget, Section: SectionDocuments, Type: TypeString, Default: "", validate: validateTemplate},
 	// Eigene Beschriftungen vor dem Dokumentdatum (Komma), Vorrang vor den eingebauten.

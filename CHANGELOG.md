@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Documents: text recognition no longer changes PDF files. By default the recognized text is stored only in the database and used for search, rules and date; the file stays the original. The new setting PDF and text recognition (Settings, Documents) switches back to writing a text layer into the PDF. Pictures still become a searchable PDF.
 - Documents: correspondents have sender addresses (an address like invoice@utility.com or a domain like *@utility.com). Fetched mail gets the matching correspondent in the inbox automatically; an exact address wins over a domain, and rules always come first.
 - Documents: a new inbox document gets title, correspondent, date and document type set right away from the suggestion, so they show up in the details panel and the table too, not only on the inbox card. Values you change stay; reprocessing only updates values that still match the old suggestion.
 - Documents: rules now win over the correspondent taken from an inbox subfolder.

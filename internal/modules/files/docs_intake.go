@@ -389,7 +389,8 @@ func (m *Module) processDoc(ctx context.Context, d docRow) error {
 }
 
 // ocrDoc macht ein Dokument per ocrmypdf durchsuchbar und gibt den Pfad des Ergebnisses
-// zurück. Ein PDF wird an seinem Platz ersetzt; aus einem Bild entsteht ein neues PDF mit
+// zurück. Eine PDF bleibt in der Vorgabe unverändert, ihr erkannter Text kommt nur in die
+// Datenbank (cfg.docs.ocrPdfMode); mit pdfLayer wird sie an ihrem Platz ersetzt; aus einem Bild entsteht ein neues PDF mit
 // freiem Namen daneben, das Bild geht in den Papierkorb.
 func (m *Module) ocrDoc(ctx context.Context, root *os.Root, a Area, d docRow) (string, error) {
 	tmpDir := internalDir + "/tmp"
@@ -435,6 +436,30 @@ func (m *Module) ocrDoc(ctx context.Context, root *os.Root, a Area, d docRow) (s
 	if err != nil {
 		root.Remove(tmp)
 		return "", err
+	}
+
+	if !isImageDoc(d.Path) && m.ocrKeepPDF(ctx) {
+		// Die PDF bleibt, wie sie ist (Patrick, 2026-12-10): nur der Text des Ergebnisses kommt
+		// in die Datenbank, das Ergebnis selbst geht weg.
+		defer root.Remove(tmp)
+		st, err := root.Lstat(d.Path)
+		if err != nil {
+			return "", err
+		}
+		f, err := openForTool(root, tmp)
+		if err != nil {
+			return "", err
+		}
+		text := m.ocrTextOf(ctx, f)
+		f.Close()
+		if _, err := m.db.ExecContext(ctx, "UPDATE documents SET ocr_text = ?, ocr_sig = ? WHERE id = ?", text, fileSig(st), d.ID); err != nil {
+			return "", err
+		}
+		// Die Datei ist dieselbe; damit die Suche den neuen Text bekommt, liest der Index ihn neu.
+		if _, err := m.db.ExecContext(ctx, "UPDATE files SET text_state = ? WHERE area_id = ? AND path = ?", textPending, a.ID, d.Path); err != nil {
+			return "", err
+		}
+		return d.Path, nil
 	}
 
 	if !isImageDoc(d.Path) {
@@ -736,4 +761,13 @@ func (m *Module) dropOrphanInboxDocs(ctx context.Context, root *os.Root, in Inbo
 		}
 	}
 	return nil
+}
+
+// ocrTextOf liest den Text aus dem Ergebnis der Texterkennung (Feld, damit Tests ohne
+// pdftotext auskommen).
+func (m *Module) ocrTextOf(ctx context.Context, f *os.File) string {
+	if m.ocrText != nil {
+		return m.ocrText(ctx, f)
+	}
+	return m.index.pdfText(ctx, f)
 }
