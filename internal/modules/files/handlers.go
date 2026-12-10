@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -1021,8 +1022,9 @@ type trashItem struct {
 	Size      int64  `json:"size"`
 	DeletedAt int64  `json:"deletedAt"`
 	DeletedBy string `json:"deletedBy"`
+	// Bereich des Eintrags; die Liste über alle Bereiche braucht ihn.
+	AreaID    int64 `json:"area"`
 	trashName string
-	areaID    int64
 }
 
 func (m *Module) trashItems(ctx context.Context, where string, args ...any) ([]trashItem, error) {
@@ -1035,7 +1037,7 @@ func (m *Module) trashItems(ctx context.Context, where string, args ...any) ([]t
 	out := []trashItem{}
 	for rows.Next() {
 		var it trashItem
-		if err := rows.Scan(&it.ID, &it.areaID, &it.OrigPath, &it.trashName, &it.IsDir, &it.Size, &it.DeletedAt, &it.DeletedBy); err != nil {
+		if err := rows.Scan(&it.ID, &it.AreaID, &it.OrigPath, &it.trashName, &it.IsDir, &it.Size, &it.DeletedAt, &it.DeletedBy); err != nil {
 			return nil, err
 		}
 		out = append(out, it)
@@ -1043,30 +1045,49 @@ func (m *Module) trashItems(ctx context.Context, where string, args ...any) ([]t
 	return out, rows.Err()
 }
 
-// handleTrashList zeigt den Papierkorb eines Bereichs, soweit das Konto am ursprünglichen Ort
-// schreiben durfte.
+// handleTrashList zeigt den Papierkorb eines Bereichs (area) oder mit all=1 die Papierkörbe aller
+// Bereiche, die das Konto sieht, jeweils soweit es am ursprünglichen Ort schreiben durfte.
+// Gelöschte Dokumente liegen im Papierkorb ihres Bereichs, nicht im eigenen.
 func (m *Module) handleTrashList(w http.ResponseWriter, r *http.Request) {
 	v, err := m.viewer(r)
 	if err != nil {
 		m.fail(w, err)
 		return
 	}
-	a, err := m.areas.Get(r.Context(), queryArea(r))
-	if err != nil {
-		m.fail(w, errNoSuchArea)
-		return
-	}
-	items, err := m.trashItems(r.Context(), "t.area_id = ?", a.ID)
-	if err != nil {
-		m.fail(w, err)
-		return
+	var areas []Area
+	if r.URL.Query().Get("all") == "1" {
+		list, err := m.areas.List(r.Context())
+		if err != nil {
+			m.fail(w, err)
+			return
+		}
+		for _, a := range list {
+			if len(v.EntryPoints(a)) > 0 {
+				areas = append(areas, a)
+			}
+		}
+	} else {
+		a, err := m.areas.Get(r.Context(), queryArea(r))
+		if err != nil {
+			m.fail(w, errNoSuchArea)
+			return
+		}
+		areas = []Area{a}
 	}
 	out := []trashItem{}
-	for _, it := range items {
-		if v.Level(a, parentOf(it.OrigPath)) >= Write {
-			out = append(out, it)
+	for _, a := range areas {
+		items, err := m.trashItems(r.Context(), "t.area_id = ?", a.ID)
+		if err != nil {
+			m.fail(w, err)
+			return
+		}
+		for _, it := range items {
+			if v.Level(a, parentOf(it.OrigPath)) >= Write {
+				out = append(out, it)
+			}
 		}
 	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].DeletedAt > out[j].DeletedAt })
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -1080,7 +1101,7 @@ func (m *Module) trashItemFor(r *http.Request, v *Viewer) (trashItem, Area, erro
 		return trashItem{}, Area{}, errNotFound
 	}
 	it := items[0]
-	a, err := m.areas.Get(r.Context(), it.areaID)
+	a, err := m.areas.Get(r.Context(), it.AreaID)
 	if err != nil {
 		return trashItem{}, Area{}, errNotFound
 	}
@@ -1199,7 +1220,7 @@ func (m *Module) handleTrashDeleteMany(w http.ResponseWriter, r *http.Request) {
 					return errNotFound
 				}
 				it := items[0]
-				a, err := m.areas.Get(dbCtx, it.areaID)
+				a, err := m.areas.Get(dbCtx, it.AreaID)
 				if err != nil || v.Level(a, parentOf(it.OrigPath)) < Write {
 					return errNotFound
 				}
@@ -1298,7 +1319,7 @@ func (m *Module) purgeTrash(ctx context.Context, before time.Time) (int, error) 
 	n := 0
 	var errs []error
 	for _, it := range items {
-		a, err := m.areas.Get(ctx, it.areaID)
+		a, err := m.areas.Get(ctx, it.AreaID)
 		if err != nil {
 			continue
 		}

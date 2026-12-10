@@ -187,7 +187,8 @@
   // Bereiche (nur Administratoren). Ihre Werkzeuge stehen in der Leiste, der Inhalt in
   // TrashPage bzw. AreaAdminPanel.
   let pageOnly = $derived(!!(loc.shares || loc.trash))
-  let trashArea = $derived(loc.trash ? (areas.find((a) => a.id === loc.trashArea) ?? areas.find((a) => a.own) ?? null) : null)
+  // Papierkorb: ein gewählter Bereich, sonst (null) alle Bereiche zusammen.
+  let trashArea = $derived(loc.trash && loc.trashArea ? (areas.find((a) => a.id === loc.trashArea) ?? null) : null)
   let trashPage = $state()
   let trashCount = $state(0)
   let canWrite = $derived(inFolder && level >= Level.write)
@@ -1156,14 +1157,14 @@
     dropOnto(e, loc.area, path)
   }
 
-  // Papierkorb des gerade offenen Bereichs als Seite; ohne Bereich (Dokumente, Suche, Freigaben,
-  // Übersicht einer Art) der eigene.
+  // Papierkorb als Seite, zuerst über alle Bereiche: gelöschte Dateien und Dokumente liegen im
+  // Papierkorb ihres Bereichs, nicht im eigenen; eingrenzen lässt er sich in der Leiste.
   function openTrash() {
     viewer = null
     hits = null
     drawer = false
     selected = new Set()
-    navigate(trashRoute(area && !area.own ? area.id : null))
+    navigate(trashRoute())
   }
 
   // --- Suche ---
@@ -1826,7 +1827,7 @@
         {:else if loc.trash && !hits}
         <div class="tool-group card">
           {#if areas.length > 1}
-            <ToolMenu icon="layers" label={areaLabel(trashArea)} items={areas.map((a) => ({ label: areaLabel(a), active: a.id === trashArea?.id, action: () => navigate(trashRoute(a.own ? null : a.id)) }))} />
+            <ToolMenu icon="layers" label={trashArea ? areaLabel(trashArea) : t('files.trashAllAreas')} items={[{ label: t('files.trashAllAreas'), active: !trashArea, action: () => navigate(trashRoute()) }, ...areas.map((a) => ({ label: areaLabel(a), active: a.id === trashArea?.id, action: () => navigate(trashRoute(a.id)) }))]} />
           {/if}
           <button title={t('files.refresh')} onclick={() => trashPage?.load()}><Icon name="refresh" size={18} /></button>
           <button class="danger-text" title={t('files.trashEmptyAll')} disabled={!trashCount} data-write onclick={() => trashPage?.emptyAll()}><Icon name="trash" size={18} /><span class="lbl">{t('files.trashEmptyAll')}</span></button>
@@ -1865,8 +1866,8 @@
         {:else if loc.shares && !hits}
           <SharesList onopen={go} onopendoc={openDocById} />
         {:else if loc.trash && !hits}
-          {#if trashArea}
-            <TrashPage bind:this={trashPage} bind:count={trashCount} area={trashArea} {areaLabel} onchange={() => treeVersion++} ongo={go} />
+          {#if areas.length}
+            <TrashPage bind:this={trashPage} bind:count={trashCount} area={trashArea} {areas} {areaLabel} onchange={() => treeVersion++} ongo={go} />
           {/if}
         {:else if hits}
           <div class="search-chips">

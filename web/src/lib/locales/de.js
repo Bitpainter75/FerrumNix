@@ -167,6 +167,8 @@ export default {
   'files.trashEmpty': 'Der Papierkorb ist leer.',
   'files.trashEmptyAll': 'Papierkorb leeren',
   'files.trashEmptyConfirm': 'Alle {n} Einträge im Papierkorb von "{area}" endgültig löschen? Das lässt sich nicht rückgängig machen.',
+  'files.trashAllAreas': 'Alle Bereiche',
+  'files.trashEmptyAllConfirm': 'Alle {n} Einträge in den Papierkörben aller Bereiche endgültig löschen? Das lässt sich nicht rückgängig machen.',
   'files.trashDeleteConfirm': '{n} Einträge endgültig löschen? Das lässt sich nicht rückgängig machen.',
   'files.trashRestored': '{n} wiederhergestellt.',
   'files.trashOrigin': 'Ursprünglicher Ort',

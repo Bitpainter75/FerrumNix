@@ -1,6 +1,6 @@
 <script>
   import { instance } from '../../lib/instance.svelte.js'
-  // Papierkorb eines Bereichs als Seite der Ablage (/m/files/trash?area=). Einträge
+  // Papierkorb als Seite der Ablage: alle Bereiche (/m/files/trash) oder einer (?area=). Einträge
   // wiederherstellen oder endgültig löschen, einzeln oder über die Auswahl; nach der eingestellten
   // Zahl von Tagen leert er sich von selbst. Die Werkzeuge in der Leiste (Bereich, Aktualisieren,
   // Leeren) stehen in Files.svelte und rufen load() bzw. emptyAll() auf.
@@ -17,10 +17,11 @@
   import ContextMenu from './ContextMenu.svelte'
   import { longpress } from './press.js'
 
-  // area: der Bereich ({id, ...}); areaLabel(a) sein Name für die Anzeige; onchange nach
+  // area: der Bereich ({id, ...}) oder null für alle Bereiche zusammen; areas alle sichtbaren
+  // Bereiche (Namen der Einträge); areaLabel(a) der Name eines Bereichs für die Anzeige; onchange nach
   // Wiederherstellen (Ordnerbaum neu); ongo(area, path) öffnet den Ordner eines Eintrags;
   // count wird mit der Zahl der Einträge gefüllt (für "Papierkorb leeren").
-  let { area, areaLabel, onchange, ongo, count = $bindable(0) } = $props()
+  let { area = null, areas = [], areaLabel, onchange, ongo, count = $bindable(0) } = $props()
 
   let items = $state(null)
   let error = $state('')
@@ -29,9 +30,8 @@
   let busy = $state(false)
 
   export async function load() {
-    if (!area) return
     try {
-      items = await get(`/m/files/trash?area=${area.id}`)
+      items = await get(area ? `/m/files/trash?area=${area.id}` : '/m/files/trash?all=1')
       error = ''
     } catch (err) {
       error = errorText(err)
@@ -43,8 +43,7 @@
 
   // Neu laden, sobald ein anderer Bereich gewählt ist.
   $effect(() => {
-    if (!area) return
-    area.id
+    area?.id
     items = null
     selected = new Set()
     notice = ''
@@ -101,7 +100,7 @@
   // ursprünglichen Ort schreiben durfte).
   export function emptyAll() {
     if (!items?.length) return
-    return removeList(items, t('files.trashEmptyConfirm', { n: items.length, area: areaLabel(area) }))
+    return removeList(items, area ? t('files.trashEmptyConfirm', { n: items.length, area: areaLabel(area) }) : t('files.trashEmptyAllConfirm', { n: items.length }))
   }
 
   let selectedItems = $derived((items || []).filter((it) => selected.has(it.id)))
@@ -143,7 +142,7 @@
     const one = list.length <= 1
     const entries = []
     if (one) {
-      entries.push({ icon: 'folder', label: t('files.trashShowPlace'), action: () => ongo?.(area.id, parentPath(it.origPath)) })
+      entries.push({ icon: 'folder', label: t('files.trashShowPlace'), action: () => ongo?.(it.area, parentPath(it.origPath)) })
       entries.push({ divider: true })
     }
     entries.push({ icon: 'restore', label: t('files.restore'), disabled: busy, action: () => restore(list) })
@@ -155,7 +154,7 @@
   const when = (s) => formatDateTime(new Date(s * 1000).toISOString())
   const place = (it) => {
     const p = parentPath(it.origPath)
-    return areaLabel(area) + (p ? ' / ' + p : '')
+    return areaLabel(areas.find((a) => a.id === it.area) ?? area) + (p ? ' / ' + p : '')
   }
 </script>
 
@@ -205,7 +204,7 @@
                 </div>
               </td>
               <td class="desk">
-                <button class="link" title={t('files.trashShowPlace')} onclick={(e) => { e.stopPropagation(); ongo?.(area.id, parentPath(it.origPath)) }}>{place(it)}</button>
+                <button class="link" title={t('files.trashShowPlace')} onclick={(e) => { e.stopPropagation(); ongo?.(it.area, parentPath(it.origPath)) }}>{place(it)}</button>
               </td>
               <td class="desk nowrap">{when(it.deletedAt)}{#if it.deletedBy}<span class="dim small by">{it.deletedBy}</span>{/if}</td>
               <td class="desk num nowrap">{formatBytes(it.size)}</td>

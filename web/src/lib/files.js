@@ -162,8 +162,8 @@ export function kindRoute(kind) {
   return `/m/files/kind/${kind}`
 }
 
-// trashRoute ist die Adresse des Papierkorbs; mit area der eines bestimmten Bereichs, ohne den
-// des eigenen.
+// trashRoute ist die Adresse des Papierkorbs; mit area der eines bestimmten Bereichs, ohne die
+// Papierkörbe aller Bereiche zusammen (gelöschte Dokumente liegen im Bereich ihrer Datei).
 export function trashRoute(area = null) {
   return '/m/files/trash' + (area ? `?area=${area}` : '')
 }

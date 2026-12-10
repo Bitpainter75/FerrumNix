@@ -168,6 +168,8 @@ export default {
   'files.trashEmpty': 'The trash is empty.',
   'files.trashEmptyAll': 'Empty trash',
   'files.trashEmptyConfirm': 'Permanently delete all {n} items in the trash of "{area}"? This cannot be undone.',
+  'files.trashAllAreas': 'All areas',
+  'files.trashEmptyAllConfirm': 'Permanently delete all {n} entries in the trash of every area? This cannot be undone.',
   'files.trashDeleteConfirm': 'Permanently delete {n} items? This cannot be undone.',
   'files.trashRestored': '{n} restored.',
   'files.trashOrigin': 'Original location',
