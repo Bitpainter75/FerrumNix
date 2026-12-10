@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.8
 
 - Documents: .eml files in an inbox become a PDF with header plus the attachments as separate files, like fetched mail, in the folder of the .eml; the sender counts for rules and sender addresses. The .eml goes to the trash afterwards.
 - Documents: text recognition no longer changes PDF files. By default the recognized text is stored only in the database and used for search, rules and date; the file stays the original. The new setting PDF and text recognition (Settings, Documents) switches back to writing a text layer into the PDF. Pictures still become a searchable PDF.
