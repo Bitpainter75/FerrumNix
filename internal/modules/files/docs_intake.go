@@ -172,7 +172,9 @@ func (m *Module) runIntake(ctx context.Context) (int, error) {
 			break
 		}
 		if err := m.processDoc(ctx, d); err != nil {
-			errs = append(errs, fmt.Errorf("document %d: %w", d.ID, err))
+			if !errors.Is(err, errDocLater) {
+				errs = append(errs, fmt.Errorf("document %d: %w", d.ID, err))
+			}
 			continue
 		}
 		done++
@@ -275,6 +277,10 @@ func (m *Module) collectInbox(ctx context.Context, in Inbox) error {
 	return nil
 }
 
+// errDocLater: das Dokument bleibt wartend für einen späteren Lauf (zählt weder als
+// verarbeitet noch als Fehler).
+var errDocLater = errors.New("document later")
+
 // processDoc bringt ein wartendes Dokument durch Texterkennung, Datumserkennung und Regeln.
 // Abgelegte Dokumente (erneuter Versuch einer gescheiterten Texterkennung) bekommen nur die
 // Texterkennung; ihr Vorschlag und ihre Angaben bleiben unberührt.
@@ -296,6 +302,25 @@ func (m *Module) processDoc(ctx context.Context, d docRow) error {
 		}
 	}
 	inInbox := d.Status == "inbox"
+	// Fehlt die Datei (außerhalb gelöscht oder verschoben), gibt es nichts zu erkennen (Patrick,
+	// 2026-12-10: sonst hagelte es "Texterkennung fehlgeschlagen" für Reste). Im Eingang fällt der
+	// Eintrag weg wie bei dropOrphanInboxDocs, auch wenn sein Eingang nicht mehr besteht; ein
+	// abgelegtes Dokument bleibt (seine Angaben gehen nicht verloren) und wartet nicht mehr.
+	if _, err := root.Lstat(d.Path); errors.Is(err, fs.ErrNotExist) {
+		// Fehlt auch der Ordner der Datei, ist vielleicht nur eine Freigabe nicht eingehängt:
+		// dann nichts löschen und das Dokument für einen späteren Lauf lassen.
+		if parent := parentOf(d.Path); parent != "" {
+			if _, perr := root.Lstat(parent); perr != nil {
+				return errDocLater
+			}
+		}
+		if inInbox {
+			_, err := m.db.ExecContext(ctx, "DELETE FROM documents WHERE id = ? AND trash_id IS NULL", d.ID)
+			return err
+		}
+		_, err := m.db.ExecContext(ctx, "UPDATE documents SET ocr_state = 'skipped', ocr_error = '', ocr_error_detail = '' WHERE id = ?", d.ID)
+		return err
+	}
 	// Dubletten: Prüfsumme der Datei, wie sie gekommen ist (vor der Texterkennung).
 	if inInbox {
 		m.markDuplicate(ctx, root, &d, ownerID)

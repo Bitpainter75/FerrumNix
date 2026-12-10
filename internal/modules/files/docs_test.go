@@ -1006,3 +1006,31 @@ func TestOCRImageWithoutWriteAccess(t *testing.T) {
 		t.Fatalf("classify: %s %q", code, detail)
 	}
 }
+
+// Dokumente, deren Datei fehlt, scheitern nicht an der Texterkennung: im Eingang fällt der
+// Eintrag weg, ein abgelegtes Dokument bleibt und wartet nicht mehr.
+func TestOCRMissingFile(t *testing.T) {
+	e, notes := docsEnv(t)
+	a := e.personal(e.anna)
+	e.inboxes(e.anna)
+	e.m.ocrPath = "fake"
+	e.m.runOCR = func(_ context.Context, in, out *os.File, image bool) error {
+		_, err := out.WriteString("%PDF-1.7 x")
+		return err
+	}
+	dir := filepath.Join(e.m.areas.AbsRoot(a), personalInboxName)
+	os.WriteFile(filepath.Join(dir, "weg.pdf"), []byte("%PDF-1.4 weg"), 0o644)
+	ins, _ := e.m.allInboxes(context.Background())
+	e.m.collectInbox(context.Background(), ins[0])
+	_, d := e.doc(e.anna, a.ID, personalInboxName+"/weg.pdf")
+	os.Remove(filepath.Join(dir, "weg.pdf"))
+	// Eingang abgemeldet: dropOrphanInboxDocs greift nicht mehr, der Lauf trotzdem.
+	e.db.Exec("UPDATE documents SET inbox_id = NULL WHERE id = ?", d.ID)
+	before := len(notes.forUser(e.anna.ID))
+	e.intake()
+	var n int
+	e.db.QueryRow("SELECT count(*) FROM documents WHERE id = ?", d.ID).Scan(&n)
+	if n != 0 || len(notes.forUser(e.anna.ID)) != before {
+		t.Fatalf("orphan kept: %d, notes %d -> %d", n, before, len(notes.forUser(e.anna.ID)))
+	}
+}
