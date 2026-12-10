@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
-	"github.com/Bitpainter75/FerrumNix/internal/settings"
 	"github.com/Bitpainter75/FerrumNix/internal/notify"
+	"github.com/Bitpainter75/FerrumNix/internal/settings"
 )
 
 // fakeNotifier merkt sich angelegte Hinweise.
@@ -858,5 +858,49 @@ func TestNormalizeSenderList(t *testing.T) {
 	}
 	if senderScore("*@b.de, a@b.de", "a@b.de") <= senderScore("*@x.b.de", "a@x.b.de") {
 		t.Error("address before domain")
+	}
+}
+
+// .eml im Eingang (Patrick, 2026-12-10): wird zu PDF und Anhang im Ordner der .eml, mit dem
+// Absender; die .eml geht in den Papierkorb. Scheitert die Umwandlung, bleibt sie liegen und
+// wird nicht bei jedem Lauf neu versucht.
+func TestInboxEML(t *testing.T) {
+	e, _ := docsEnv(t)
+	a := e.personal(e.anna)
+	e.inboxes(e.anna)
+	calls := 0
+	e.m.mailConvert = func(_ context.Context, raw []byte, outDir string, _ bool) (mailOutput, error) {
+		calls++
+		if strings.Contains(string(raw), "kaputt") {
+			return mailOutput{}, errors.New("broken")
+		}
+		os.WriteFile(filepath.Join(outDir, "Rechnung.pdf"), []byte("%PDF-1.4 Mail"), 0o644)
+		os.WriteFile(filepath.Join(outDir, "anhang.txt"), []byte("Anhang"), 0o644)
+		return mailOutput{Files: []string{"Rechnung.pdf", "anhang.txt"}}, nil
+	}
+	dir := filepath.Join(e.m.areas.AbsRoot(a), personalInboxName, "Post")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "mail.eml"), []byte("From: Stadtwerke <Rechnung@Stadtwerke.de>\r\nSubject: x\r\n\r\nHallo"), 0o644)
+	os.WriteFile(filepath.Join(dir, "kaputt.eml"), []byte("From: a@b.de\r\n\r\nkaputt"), 0o644)
+	e.intake()
+	_, d := e.doc(e.anna, a.ID, personalInboxName+"/Post/Rechnung.pdf")
+	var sender string
+	e.db.QueryRow("SELECT sender FROM documents WHERE id = ?", d.ID).Scan(&sender)
+	if d.Status != "inbox" || sender != "rechnung@stadtwerke.de" {
+		t.Fatalf("pdf: %+v %q", d, sender)
+	}
+	if _, d := e.doc(e.anna, a.ID, personalInboxName+"/Post/anhang.txt"); d.Status != "inbox" {
+		t.Fatalf("attachment: %+v", d)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "mail.eml")); !os.IsNotExist(err) {
+		t.Fatalf("eml still there: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "kaputt.eml")); err != nil {
+		t.Fatalf("broken eml gone: %v", err)
+	}
+	before := calls
+	e.intake()
+	if calls != before {
+		t.Fatalf("broken eml retried: %d -> %d", before, calls)
 	}
 }

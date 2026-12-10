@@ -218,9 +218,15 @@ func (m *Module) collectInbox(ctx context.Context, in Inbox) error {
 		}
 		rows.Close()
 	}
-	files, err := inboxFiles(root, in.Path, nested)
+	files, emls, err := inboxFiles(root, in.Path, nested)
 	if err != nil {
 		return err
+	}
+	// .eml-Dateien werden erst zu PDF und Anhängen; die kommen dann gleich mit.
+	if len(emls) > 0 && m.convertInboxEMLs(ctx, root, a, in, emls) > 0 {
+		if files, _, err = inboxFiles(root, in.Path, nested); err != nil {
+			return err
+		}
 	}
 	for _, f := range files {
 		p, name := f, lastSegment(f)
@@ -614,12 +620,12 @@ func nullID(id int64) sql.NullInt64 {
 	return sql.NullInt64{Int64: id, Valid: id != 0}
 }
 
-// inboxFiles sammelt die Dateien, die Dokumente werden können, im Ordner dir und seinen
-// Unterordnern. Ordner mit Punkt am Anfang und verschachtelte Eingänge (skip) bleiben außen
+// inboxFiles sammelt die Dateien, die Dokumente werden können, und die .eml-Dateien im Ordner
+// dir und seinen Unterordnern. Ordner mit Punkt am Anfang und verschachtelte Eingänge (skip) bleiben außen
 // vor, Symlinks und Systemordner ohnehin (listDir).
-func inboxFiles(root *os.Root, dir string, skip map[string]bool) ([]string, error) {
+func inboxFiles(root *os.Root, dir string, skip map[string]bool) ([]string, []string, error) {
 	const maxDepth, maxFiles = 32, 50_000
-	var out []string
+	var out, emls []string
 	var walk func(d string, depth int) error
 	walk = func(d string, depth int) error {
 		entries, err := listDir(root, d)
@@ -639,11 +645,14 @@ func inboxFiles(root *os.Root, dir string, skip map[string]bool) ([]string, erro
 			if isDocCandidate(e.Name) && len(out) < maxFiles {
 				out = append(out, p)
 			}
+			if isEML(e.Name) && len(emls) < 1000 {
+				emls = append(emls, p)
+			}
 		}
 		return nil
 	}
 	err := walk(dir, 0)
-	return out, err
+	return out, emls, err
 }
 
 // inboxPathOf liefert den Ordner eines Eingangs.

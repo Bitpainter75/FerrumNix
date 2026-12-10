@@ -504,12 +504,18 @@ func (m *Module) rememberMail(ctx context.Context, mailboxID int64, validity uin
 // Absenderadresse; sie wird je Datei in doc_origins gemerkt, damit der Eingangslauf sie dem
 // Dokument mitgibt (Regelbedingung "Absender ist").
 func (m *Module) storeMail(ctx context.Context, raw []byte, mb Mailbox, inbox Inbox, area Area, sender string) ([]string, error) {
+	return m.storeMailIn(ctx, raw, mb.LoadRemoteImages, mb.ownerID, area, inbox.Path, sender)
+}
+
+// storeMailIn wandelt eine Mail um und schreibt PDF und Anhänge in den Ordner dir des Bereichs
+// (auch für .eml-Dateien im Eingang, docs_eml.go). ownerID wird Besitzer der Dokumente.
+func (m *Module) storeMailIn(ctx context.Context, raw []byte, loadRemote bool, ownerID int64, area Area, dir, sender string) ([]string, error) {
 	tmp, err := os.MkdirTemp(m.mailTempDir(), "mail-")
 	if err != nil {
 		return nil, err
 	}
 	defer os.RemoveAll(tmp)
-	out, err := m.convertMail(ctx, raw, tmp, mb.LoadRemoteImages)
+	out, err := m.convertMail(ctx, raw, tmp, loadRemote)
 	if err != nil {
 		return nil, err
 	}
@@ -518,7 +524,7 @@ func (m *Module) storeMail(ctx context.Context, raw []byte, mb Mailbox, inbox In
 		return nil, err
 	}
 	defer root.Close()
-	if err := checkNoSymlink(root, inbox.Path); err != nil {
+	if err := checkNoSymlink(root, dir); err != nil {
 		return nil, err
 	}
 	var written []string
@@ -528,7 +534,7 @@ func (m *Module) storeMail(ctx context.Context, raw []byte, mb Mailbox, inbox In
 		if err != nil {
 			return written, err
 		}
-		p, err := writeUpload(root, inbox.Path, clean, f, false)
+		p, err := writeUpload(root, dir, clean, f, false)
 		f.Close()
 		if err != nil {
 			return written, err
@@ -536,7 +542,7 @@ func (m *Module) storeMail(ctx context.Context, raw []byte, mb Mailbox, inbox In
 		written = append(written, p)
 		// Absender für die Regel "Absender ist", Besitzer des Postfachs als Besitzer des Dokuments.
 		if _, err := m.db.ExecContext(ctx, `INSERT OR REPLACE INTO doc_origins(area_id, path, sender, created_at, owner_id)
-			VALUES(?, ?, ?, ?, ?)`, area.ID, p, sender, m.now().Unix(), nullID(mb.ownerID)); err != nil {
+			VALUES(?, ?, ?, ?, ?)`, area.ID, p, sender, m.now().Unix(), nullID(ownerID)); err != nil {
 			return written, err
 		}
 	}

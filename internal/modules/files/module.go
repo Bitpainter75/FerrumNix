@@ -76,7 +76,10 @@ type Module struct {
 	docText  func(ctx context.Context, a Area, p string) (string, bool)
 	// ocrText liest den Text aus dem Ergebnis der Texterkennung (nil: pdftotext).
 	ocrText func(ctx context.Context, f *os.File) string
-	docsMu  sync.Mutex
+	// emlFailed: Stände von .eml-Dateien im Eingang, deren Umwandlung scheiterte (docs_eml.go).
+	emlMu     sync.Mutex
+	emlFailed map[string]bool
+	docsMu    sync.Mutex
 	// refileMu lässt nur ein Nachziehen im Hintergrund zur Zeit zu (docs_storage.go).
 	refileMu sync.Mutex
 	// refileWG zählt laufende Nachzieh-Läufe (Tests warten darauf).
