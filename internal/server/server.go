@@ -72,6 +72,18 @@ type Options struct {
 	// Vault ist der Passwort-Tresor; beim Ändern des Kennworts wird dessen Verpackung im selben
 	// Schritt erneuert. Ohne ihn ändert sich nur das Kennwort.
 	Vault VaultHook
+	// Plugins ist die Plugin-Schnittstelle (internal/plugins). Ohne sie gibt es die Wege
+	// /api/plugins, /api/x/, /plugins/, /plugin-api/ und /api/admin/plugins/ nicht.
+	Plugins PluginRoutes
+}
+
+// PluginRoutes sind die Wege der Plugin-Schnittstelle (internal/plugins.Manager).
+type PluginRoutes interface {
+	UserHandler() http.Handler
+	ProxyHandler() http.Handler
+	UIHandler() http.Handler
+	PluginAPIHandler() http.Handler
+	AdminHandler() http.Handler
 }
 
 type Server struct {
@@ -138,6 +150,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	s.pushRoutes(mux)
 	s.diagRoutes(mux)
+	s.pluginRoutes(mux)
 	s.davRoutes(mux)
 	s.linkwardenRoutes(mux)
 
@@ -414,4 +427,21 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 		return false
 	}
 	return true
+}
+
+// pluginRoutes hängt die Plugin-Schnittstelle ein (siehe internal/plugins). Durchgereicht wird
+// nur nach Sitzung, zweitem Faktor und CSRF-Kopfzeile (wie bei den Modulen); die Verwaltung nur
+// für Administratoren. Der Rückkanal /plugin-api/ liegt außerhalb von /api/: dort meldet sich
+// das Plugin mit seinem eigenen Token an, ohne Sitzung und ohne CSRF-Kopfzeile.
+func (s *Server) pluginRoutes(mux *http.ServeMux) {
+	p := s.o.Plugins
+	if p == nil {
+		return
+	}
+	mux.Handle("GET /api/plugins", s.requireUser(false, p.UserHandler()))
+	mux.Handle("/api/x/", s.requireUser(false, p.ProxyHandler()))
+	mux.Handle("GET /plugins/", s.requireUser(false, p.UIHandler()))
+	mux.Handle("/plugin-api/", p.PluginAPIHandler())
+	mux.Handle("/api/admin/plugins/", s.requireUser(false, requireAdmin(http.StripPrefix("/api/admin/plugins", p.AdminHandler()))))
+	mux.Handle("/api/admin/plugins", s.requireUser(false, requireAdmin(http.StripPrefix("/api/admin/plugins", p.AdminHandler()))))
 }

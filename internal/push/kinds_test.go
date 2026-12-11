@@ -33,6 +33,7 @@ var kindSamples = map[string][2]string{
 	"diag_hang":            {"", "database"},
 	"recovery_code_used":   {"", "7"},
 	"vault_reset":          {"", ""},
+	"plugin":               {"proxmox", `{"title":{"en":"VM 104 stopped","de":"VM 104 gestoppt"}}`},
 }
 
 // Jede bekannte Art hat einen eigenen Satz in beiden Sprachen; eine Art ohne Fall in

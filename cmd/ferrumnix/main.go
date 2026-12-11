@@ -38,6 +38,7 @@ import (
 	"github.com/Bitpainter75/FerrumNix/internal/modules/watch"
 	"github.com/Bitpainter75/FerrumNix/internal/modules/widgets"
 	"github.com/Bitpainter75/FerrumNix/internal/notify"
+	"github.com/Bitpainter75/FerrumNix/internal/plugins"
 	"github.com/Bitpainter75/FerrumNix/internal/push"
 	"github.com/Bitpainter75/FerrumNix/internal/secrets"
 	"github.com/Bitpainter75/FerrumNix/internal/server"
@@ -394,6 +395,31 @@ func run() error {
 		return err
 	}
 
+	// Plugins (internal/plugins): gekoppelte Plugins laufen als eigene Container; ohne sie ist
+	// die Liste leer und der Job tut nichts. Kein Plugin darf die ID eines Moduls tragen.
+	var reserved []string
+	for _, m := range reg.All() {
+		reserved = append(reserved, m.Info().ID)
+	}
+	pluginManager := plugins.New(plugins.Options{
+		DB: db, Secrets: secretBox, Notify: notifications, Users: users, Log: log,
+		CoreVersion: version, Reserved: reserved,
+	})
+	if err := pluginManager.Load(context.Background()); err != nil {
+		return fmt.Errorf("plugins: %w", err)
+	}
+	if err := sched.Add(jobs.Job{
+		Name:     "plugins",
+		Interval: time.Minute,
+		Quiet:    true,
+		Run: func(ctx context.Context) (string, error) {
+			pluginManager.PruneAudit(ctx)
+			return pluginManager.Tick(ctx)
+		},
+	}); err != nil {
+		return err
+	}
+
 	static, err := web.Dist()
 	if err != nil {
 		return err
@@ -419,6 +445,7 @@ func run() error {
 		// Lesezeichen-Abgleich mit Floccus über die Linkwarden-Schnittstelle unter /linkwarden/.
 		Linkwarden: bookmarksModule.LinkwardenRoutes(),
 		Vault:      vaultModule,
+		Plugins:    pluginManager,
 	})
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

@@ -1,6 +1,7 @@
 package push
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 	"time"
@@ -156,6 +157,10 @@ func MessageFor(lang, kind, title, body, link string) Message {
 				m.Body = strconv.Itoa(age) + pick(" years", " Jahre")
 			}
 		}
+	case "plugin":
+		// Hinweis eines Plugins (internal/plugins): title ist die ID des Plugins, body ein JSON
+		// mit Überschrift und Satz je Sprache. Gewählt wird die Sprache des Kontos, sonst Englisch.
+		m.Title, m.Body = pluginText(lang, body)
 	case "test":
 		m.Title = "FerrumNix"
 		m.Body = pick("Push notifications work on this device.", "Benachrichtigungen funktionieren auf diesem Gerät.")
@@ -199,4 +204,36 @@ var ocrReasons = map[string][2]string{
 	"ocr_not_pdf":     {"The result was not a PDF.", "Das Ergebnis war kein PDF."},
 	"ocr_convert":     {"The image could not be converted for text recognition.", "Das Bild ließ sich für die Texterkennung nicht umwandeln."},
 	"ocr_other":       {"Unknown error.", "Unbekannter Fehler."},
+}
+
+// pluginText wählt aus der Angabe eines Plugin-Hinweises Überschrift und Satz in der Sprache
+// lang (Kürzel wie "de" oder "de-DE"), sonst Englisch, sonst den ersten vorhandenen.
+func pluginText(lang, body string) (string, string) {
+	var note struct {
+		Title map[string]string `json:"title"`
+		Body  map[string]string `json:"body"`
+	}
+	if json.Unmarshal([]byte(body), &note) != nil {
+		return "FerrumNix", ""
+	}
+	base := strings.ToLower(strings.SplitN(strings.TrimSpace(lang), "-", 2)[0])
+	pickText := func(t map[string]string) string {
+		if s := t[base]; s != "" {
+			return s
+		}
+		if s := t["en"]; s != "" {
+			return s
+		}
+		for _, s := range t {
+			if s != "" {
+				return s
+			}
+		}
+		return ""
+	}
+	title := pickText(note.Title)
+	if title == "" {
+		title = "FerrumNix"
+	}
+	return title, pickText(note.Body)
 }

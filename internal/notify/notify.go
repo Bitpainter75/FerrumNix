@@ -32,6 +32,9 @@ var Kinds = []string{
 	"diag_hang",
 	"recovery_code_used",
 	"vault_reset",
+	// Hinweise von Plugins: Betreff die ID des Plugins, Angabe ein JSON mit Texten je Sprache
+	// (internal/plugins, PluginNote).
+	"plugin",
 }
 
 // keepPerUser begrenzt die gespeicherten Hinweise je Konto; ältere fallen weg.

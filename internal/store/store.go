@@ -1781,4 +1781,60 @@ CREATE TABLE share_items (
 );
 CREATE INDEX share_items_path ON share_items(area_id, path);
 `,
+	// 51: Plugins (Patrick, 2026-12-11, Weg A): gekoppelte Plugins mit Manifest und Schlüssel,
+	// ihre Geheimnisse, Kachelwerte, Jobs, das Protokoll und die erlaubten Netze. Nur neue
+	// Tabellen; ohne gekoppelte Plugins bleiben sie leer.
+	`
+CREATE TABLE plugins (
+	id               TEXT    PRIMARY KEY,
+	url              TEXT    NOT NULL,
+	manifest         TEXT    NOT NULL,
+	pending_manifest TEXT    NOT NULL DEFAULT '',
+	key              TEXT    NOT NULL,
+	enabled          INTEGER NOT NULL DEFAULT 1,
+	created_at       INTEGER NOT NULL,
+	last_seen        INTEGER NOT NULL DEFAULT 0,
+	last_error       TEXT    NOT NULL DEFAULT ''
+);
+CREATE TABLE plugin_secrets (
+	plugin_id  TEXT    NOT NULL REFERENCES plugins(id) ON DELETE CASCADE,
+	name       TEXT    NOT NULL,
+	value      TEXT    NOT NULL,
+	updated_at INTEGER NOT NULL,
+	PRIMARY KEY (plugin_id, name)
+);
+CREATE TABLE plugin_tiles (
+	plugin_id  TEXT    NOT NULL REFERENCES plugins(id) ON DELETE CASCADE,
+	tile       TEXT    NOT NULL,
+	data       TEXT    NOT NULL,
+	updated_at INTEGER NOT NULL,
+	PRIMARY KEY (plugin_id, tile)
+);
+CREATE TABLE plugin_jobs (
+	plugin_id    TEXT    NOT NULL REFERENCES plugins(id) ON DELETE CASCADE,
+	job          TEXT    NOT NULL,
+	last_start   INTEGER NOT NULL DEFAULT 0,
+	last_ok      INTEGER NOT NULL DEFAULT 0,
+	last_message TEXT    NOT NULL DEFAULT '',
+	PRIMARY KEY (plugin_id, job)
+);
+CREATE TABLE plugin_audit (
+	id          INTEGER PRIMARY KEY AUTOINCREMENT,
+	at          INTEGER NOT NULL,
+	user_id     INTEGER NOT NULL DEFAULT 0,
+	username    TEXT    NOT NULL DEFAULT '',
+	plugin_id   TEXT    NOT NULL,
+	method      TEXT    NOT NULL DEFAULT '',
+	path        TEXT    NOT NULL DEFAULT '',
+	status      INTEGER NOT NULL DEFAULT 0,
+	duration_ms INTEGER NOT NULL DEFAULT 0,
+	request_id  TEXT    NOT NULL DEFAULT '',
+	detail      TEXT    NOT NULL DEFAULT ''
+);
+CREATE INDEX plugin_audit_at ON plugin_audit(at);
+CREATE TABLE plugin_config (
+	key   TEXT PRIMARY KEY,
+	value TEXT NOT NULL
+);
+`,
 }
