@@ -165,6 +165,16 @@
   }
 
   let comparing = $state(false)
+  // Gelöschtes aus dem Vergleich meldet die Karte erst beim Schließen weiter: die Ansicht springt
+  // zur nächsten Dublette, und ein Neuladen der Liste nähme sie mit der Karte weg.
+  let compareGone = { self: false, other: false }
+  function closeCompare() {
+    comparing = false
+    const g = compareGone
+    compareGone = { self: false, other: false }
+    if (g.self) onfiled?.(doc)
+    else if (g.other) onchanged?.()
+  }
 
   function openExisting() {
     const o = doc.duplicateOf
@@ -241,6 +251,7 @@
     {#if doc.duplicateOf}
       <div class="dupnote">
         <span>{t('docs.duplicateOf', { name: doc.duplicateOf.title || doc.duplicateOf.path })}</span>
+        {#if doc.duplicateOf.path}<span class="where dim small">{t('docs.duplicateWhere')} {areaLabel((areas || []).find((a) => a.id === doc.duplicateOf.areaId)) || ''} / {doc.duplicateOf.path}</span>{/if}
         <button onclick={() => (comparing = true)}><Icon name="copy" size={16} /> {t('docs.compare')}</button>
         <button onclick={openExisting}><Icon name="eye" size={16} /> {t('docs.openExisting')}</button>
         {#if canWrite}<button class="danger-text" onclick={deleteDoc}><Icon name="trash" size={16} /> {t('docs.deleteDuplicate')}</button>{/if}
@@ -309,9 +320,9 @@
   <DuplicateCompare
     {doc}
     {areas}
-    onclose={() => (comparing = false)}
+    onclose={closeCompare}
     onopen={(d) => (d.id === doc.id ? onopen?.(doc) : onopenother?.(d))}
-    ondeleted={(id) => (id === doc.id ? onfiled?.(doc) : onchanged?.())}
+    ondeleted={(id) => (id === doc.id ? (compareGone.self = true) : (compareGone.other = true))}
   />
 {/if}
 
@@ -501,6 +512,11 @@
     border-radius: 8px;
     background: color-mix(in srgb, var(--danger, #e74c3c) 10%, transparent);
     font-size: 0.88rem;
+  }
+
+  .dupnote .where {
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
   }
 
   .dupnote span {

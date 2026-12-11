@@ -3,11 +3,11 @@
   // nebeneinander (auf dem Handy untereinander), darunter je die Angaben, und je ein Knopf zum
   // Öffnen und zum Löschen. Gelöscht wird wie überall über die Massenbearbeitung in den
   // Papierkorb, nur mit dem Recht Bearbeiten am jeweiligen Dokument.
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import Icon from '../Icon.svelte'
   import PdfPages from '../files/PdfPages.svelte'
   import TagChips from './TagChips.svelte'
-  import { getDocById, bulkDocs, docTitle, docFileUrl, docThumbUrl, docUrls, formatDocDate } from '../../lib/docs.js'
+  import { getDocById, listDocs, bulkDocs, docTitle, docFileUrl, docThumbUrl, docUrls, formatDocDate } from '../../lib/docs.js'
   import { docData, ensureDocData } from '../../lib/docstore.svelte.js'
   import { fileKind, needsPreview, parentPath } from '../../lib/files.js'
   import { formatBytes, formatDateTime } from '../../lib/format.js'
@@ -15,20 +15,38 @@
   import { t, errorText } from '../../lib/i18n.js'
 
   // doc: die Dublette (mit duplicateOf); onopen(doc) öffnet im Betrachter, ondeleted(id) nach dem
-  // Löschen eines der beiden.
+  // Löschen eines der beiden. Nach dem Löschen zeigt die Ansicht die nächste Dublette (Patrick,
+  // 2026-12-11) und schließt sich erst, wenn keine mehr übrig ist.
   let { doc, areas = [], onclose, onopen = null, ondeleted = null } = $props()
 
+  // Startet mit der übergebenen Dublette, danach gehört der Stand der Ansicht.
+  let cur = $state(untrack(() => doc))
   let other = $state(null)
   let error = $state('')
   let busy = $state(false)
+  // Gelöschte Nummern, damit die Liste der Dubletten sie nicht noch einmal bringt, solange der
+  // Server sie zählt.
+  const gone = new Set()
 
-  onMount(async () => {
-    ensureDocData()
+  async function loadOther() {
+    other = null
+    error = ''
     try {
-      other = await getDocById(doc.duplicateOf.id)
+      other = await getDocById(cur.duplicateOf.id)
     } catch (err) {
       error = errorText(err)
     }
+  }
+
+  // nextDuplicate: die erste Dublette, deren beide Seiten noch da sind, sonst null.
+  async function nextDuplicate() {
+    const res = await listDocs({ duplicates: 1, limit: 50 })
+    return (res.items || []).find((x) => x.id && x.duplicateOf && !gone.has(x.id) && !gone.has(x.duplicateOf.id)) || null
+  }
+
+  onMount(async () => {
+    ensureDocData()
+    loadOther()
     const key = (e) => {
       // Esc schließt nur, wenn keine Rückfrage darüber liegt (die Ansicht selbst ist ein Dialog).
       if (e.key === 'Escape' && document.querySelectorAll('[role="dialog"]').length <= 1) onclose?.()
@@ -59,8 +77,15 @@
     try {
       const res = await bulkDocs([d.id], 'delete')
       if (res.errors?.length) throw { code: res.errors[0].error }
+      gone.add(d.id)
       ondeleted?.(d.id)
-      onclose?.()
+      const next = await nextDuplicate()
+      if (!next) {
+        onclose?.()
+        return
+      }
+      cur = next
+      await loadOther()
     } catch (err) {
       error = errorText(err)
     } finally {
@@ -69,7 +94,7 @@
   }
 
   let sides = $derived([
-    { label: t('docs.compareNew'), d: doc },
+    { label: t('docs.compareNew'), d: cur },
     { label: t('docs.compareExisting'), d: other },
   ])
 </script>
@@ -83,7 +108,7 @@
   </header>
   {#if error}<p class="error pad">{error}</p>{/if}
   <div class="cols">
-    {#each sides as s, i (i)}
+    {#each sides as s, i (i + ':' + (s.d?.id || 0))}
       <section class="col">
         <div class="head">
           <span class="badge" class:dup={i === 0}>{s.label}</span>

@@ -2874,6 +2874,7 @@ export default {
   'docs.duplicate': "Doublon",
   'docs.duplicates': "Doublons uniquement",
   'docs.duplicateOf': "Même contenu que \"{name}\".",
+  'docs.duplicateWhere': "Emplacement :",
   'docs.openExisting': "Ouvrir l'existant",
   'docs.compare': "Comparer",
   'docs.compareTitle': "Comparer les doublons",

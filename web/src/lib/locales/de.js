@@ -2905,6 +2905,7 @@ export default {
   "docs.duplicate": "Dublette",
   "docs.duplicates": "Nur Dubletten",
   "docs.duplicateOf": "Gleicher Inhalt wie \"{name}\".",
+  'docs.duplicateWhere': "Liegt unter:",
   "docs.openExisting": "Vorhandenes öffnen",
   'docs.compare': "Vergleichen",
   'docs.compareTitle': "Dubletten vergleichen",

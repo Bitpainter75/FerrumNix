@@ -72,6 +72,7 @@
   // Regel aus diesem Dokument bzw. die Regel, die den Vorschlag geliefert hat (Issue 16).
   let ruleEdit = $state(null)
   let comparing = $state(false)
+  let compareDeleted = false
   let ruleError = $state('')
   $effect(() => {
     doc?.id
@@ -107,6 +108,13 @@
       ruleError = errorText(err)
     }
   }
+
+  // Ort des vorhandenen Dokuments: Bereich / Ordner / Datei.
+  let dupPlace = $derived.by(() => {
+    const o = doc?.duplicateOf
+    if (!o?.path) return ''
+    return areaName(o.areaId) + ' / ' + o.path
+  })
 
   function openDuplicate() {
     const o = doc.duplicateOf
@@ -148,6 +156,7 @@
       {#if doc.duplicateOf}
         <div class="dup" role="status">
           <span><strong>{t('docs.duplicate')}</strong>: {t('docs.duplicateOf', { name: doc.duplicateOf.title || doc.duplicateOf.path })}</span>
+          {#if doc.duplicateOf.path}<span class="where">{t('docs.duplicateWhere')} {dupPlace}</span>{/if}
           <button class="link" onclick={() => (comparing = true)}>{t('docs.compare')}</button>
           <button class="link" onclick={openDuplicate}>{t('docs.openExisting')}</button>
         </div>
@@ -194,9 +203,14 @@
   <DuplicateCompare
     {doc}
     {areas}
-    onclose={() => (comparing = false)}
+    onclose={() => {
+      comparing = false
+      // Erst jetzt neu laden: das leert die Auswahl und nähme die Ansicht sonst mit.
+      if (compareDeleted) window.dispatchEvent(new CustomEvent('fnx-docs-changed'))
+      compareDeleted = false
+    }}
     onopen={(d) => onopen?.(d)}
-    ondeleted={() => window.dispatchEvent(new CustomEvent('fnx-docs-changed'))}
+    ondeleted={() => (compareDeleted = true)}
   />
 {/if}
 
@@ -329,6 +343,11 @@
     border-radius: 8px;
     background: color-mix(in srgb, var(--danger, #e74c3c) 14%, transparent);
     font-size: 0.85rem;
+  }
+
+  .dup .where {
+    overflow-wrap: anywhere;
+    color: var(--text-dim, inherit);
   }
 
   .link {

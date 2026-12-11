@@ -2874,6 +2874,7 @@ export default {
   'docs.duplicate': "Duplicaat",
   'docs.duplicates': "Alleen duplicaten",
   'docs.duplicateOf': "Zelfde inhoud als \"{name}\".",
+  'docs.duplicateWhere': "Staat in:",
   'docs.openExisting': "Bestaande openen",
   'docs.compare': "Vergelijken",
   'docs.compareTitle': "Duplicaten vergelijken",

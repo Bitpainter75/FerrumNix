@@ -2906,6 +2906,7 @@ export default {
   "docs.duplicate": "Duplicate",
   "docs.duplicates": "Duplicates only",
   "docs.duplicateOf": "Same content as \"{name}\".",
+  'docs.duplicateWhere': "Located at:",
   "docs.openExisting": "Open existing",
   'docs.compare': "Compare",
   'docs.compareTitle': "Compare duplicates",

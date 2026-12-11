@@ -2874,6 +2874,7 @@ export default {
   'docs.duplicate': "Duplicato",
   'docs.duplicates': "Solo duplicati",
   'docs.duplicateOf': "Stesso contenuto di \"{name}\".",
+  'docs.duplicateWhere': "Si trova in:",
   'docs.openExisting': "Apri esistente",
   'docs.compare': "Confronta",
   'docs.compareTitle': "Confronta i duplicati",

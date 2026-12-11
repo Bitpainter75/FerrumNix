@@ -2874,6 +2874,7 @@ export default {
   'docs.duplicate': "Dublet",
   'docs.duplicates': "Kun dubletter",
   'docs.duplicateOf': "Samme indhold som \"{name}\".",
+  'docs.duplicateWhere': "Ligger i:",
   'docs.openExisting': "Åbn eksisterende",
   'docs.compare': "Sammenlign",
   'docs.compareTitle': "Sammenlign dubletter",
