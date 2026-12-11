@@ -1,4 +1,5 @@
 <script>
+  import DateInput from '../DateInput.svelte'
   import { hasSection } from '../../lib/navstate.svelte.js'
   import { imgready } from '../../lib/imgready.js'
   // Ein Dokument im Eingang: Vorschaubild, daneben der Vorschlag aus Regeln und Datumserkennung,
@@ -205,7 +206,7 @@
       </div>
       <label>
         <span class="lbl">{t('docs.date')}</span>
-        <input type="date" bind:value={date} disabled={!canWrite} />
+        <DateInput value={date} disabled={!canWrite} onchange={(v) => (date = v)} />
       </label>
       {#if docData.types.length}
         <div>
@@ -380,7 +381,8 @@
     font-size: 0.82rem;
   }
 
-  label input {
+  label input,
+  label :global(input[type='date']) {
     margin: 0;
   }
 

@@ -2,6 +2,7 @@
   // Abschnitt "Dokument" in der Detailleiste: Titel, Korrespondent, Datum und Schlagworte einer
   // Datei. Mit Schreibrecht änderbar; jede Änderung wird sofort gespeichert. Eine Datei ohne
   // Dokumenteintrag wird beim ersten Speichern zum Dokument.
+  import DateInput from '../DateInput.svelte'
   import { untrack } from 'svelte'
   import Icon from '../Icon.svelte'
   import TagPicker from './TagPicker.svelte'
@@ -39,15 +40,23 @@
   // Ort; weitere Änderungen gehen an ihn.
   let moved = $derived(!id && doc && doc.id && (doc.areaId !== area || doc.path !== path))
 
+  // Neu geladen wird nur, wenn sich das Dokument ändert. Der Schlüssel als $derived ist nötig:
+  // die Props kommen als Ausdruck wie doc.id vom Elternbaustein, und jede Aktualisierung der
+  // Liste liefert dort ein neues Objekt. Ohne diese Stufe lud die Leiste nach jedem Speichern neu
+  // und baute alle Felder neu auf (das Datumsfeld verlor mitten im Tippen den Fokus).
+  let loadKey = $derived(id ? 'id:' + id : area + ':' + path)
+
   $effect(() => {
-    doc = null
-    error = ''
-    expanded = false
-    const key = id ? 'id:' + id : area + ':' + path
-    const current = () => (id ? 'id:' + id : area + ':' + path)
+    const key = loadKey
+    untrack(() => {
+      doc = null
+      error = ''
+      expanded = false
+    })
+    const current = () => untrack(() => loadKey)
     // Listen laden, ohne dass ihr Fertigwerden diese Abfrage noch einmal auslöst.
     untrack(ensureDocData)
-    ;(id ? getDocById(id) : getDoc(area, path))
+    untrack(() => (id ? getDocById(id) : getDoc(area, path)))
       .then((d) => {
         if (key !== current()) return
         doc = d
@@ -124,7 +133,7 @@
       </div>
     {/if}
     <label>{t('docs.date')}
-      <input type="date" value={doc.date} disabled={!canWrite} onchange={(e) => save({ date: e.currentTarget.value })} />
+      <DateInput value={doc.date} disabled={!canWrite} onchange={(v) => save({ date: v })} />
     </label>
     <div class="field">
       <span class="lbl">{t('docs.tags')}</span>
@@ -225,12 +234,14 @@
     margin-top: 4px;
   }
 
-  .meta input {
+  .meta input,
+  .meta :global(input[type='date']) {
     margin-top: 4px;
     padding: 8px 10px;
   }
 
-  .meta input:disabled {
+  .meta input:disabled,
+  .meta :global(input[type='date']:disabled) {
     background: none;
     border-style: dashed;
   }

@@ -2,6 +2,7 @@
   // Angabe für eine Massenbearbeitung der Dokumententabelle wählen: Schlagworte, Korrespondent,
   // Dokumententyp, Datum oder Ablegen (immer über einen Speicherpfad: gewählt oder der des Dokuments bzw. die
   // Vorgabe). Ausgeführt wird erst mit dem Knopf; onapply bekommt die Felder für POST /docs/bulk.
+  import DateInput from '../DateInput.svelte'
   import Dialog from '../files/Dialog.svelte'
   import TagPicker from './TagPicker.svelte'
   import CorrespondentPicker from './CorrespondentPicker.svelte'
@@ -85,7 +86,7 @@
       <p class="dim">{t('docbulk.docTypeHint')}</p>
       <DocTypePicker value={docTypeId} onchange={(id) => (docTypeId = id)} />
     {:else if mode === 'setDate'}
-      <label>{t('docbulk.date')}<input type="date" bind:value={date} /></label>
+      <label>{t('docbulk.date')}<DateInput value={date} onchange={(v) => (date = v)} /></label>
       <p class="dim small">{t('docbulk.dateHint')}</p>
     {:else if mode === 'setStoragePath'}
       <p class="dim">{t('docbulk.storagePathHint')}</p>

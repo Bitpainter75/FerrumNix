@@ -1,4 +1,5 @@
 <script>
+  import DateInput from '../DateInput.svelte'
   import { imgready } from '../../lib/imgready.js'
   import { nearEnd } from '../../lib/paging.js'
   // Ansicht Dokumente: eine Tabelle über alle Dokumente, die das Konto sehen darf, mit Filtern
@@ -694,8 +695,8 @@
         </select>
         {#if range === 'custom'}
           <span class="dates">
-            <input type="date" bind:value={from} aria-label={t('docs.rangeFrom')} title={t('docs.rangeFrom')} />
-            <input type="date" bind:value={to} aria-label={t('docs.rangeTo')} title={t('docs.rangeTo')} />
+            <DateInput value={from} onchange={(v) => (from = v)} aria-label={t('docs.rangeFrom')} title={t('docs.rangeFrom')} />
+            <DateInput value={to} onchange={(v) => (to = v)} aria-label={t('docs.rangeTo')} title={t('docs.rangeTo')} />
           </span>
         {/if}
         <input class="q" type="search" bind:value={query} oninput={onSearch} placeholder={t('docs.search')} aria-label={t('docs.search')} />
@@ -1182,7 +1183,7 @@
     gap: 6px;
   }
 
-  .dates input {
+  .dates :global(input) {
     width: auto;
     margin: 0;
     padding: 7px 8px;
