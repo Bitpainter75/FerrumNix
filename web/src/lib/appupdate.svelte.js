@@ -7,7 +7,7 @@ import { setBuildHook } from './api.js'
 const CHECK_MS = 5 * 60_000
 const FOCUS_MIN_MS = 30_000
 
-export const appUpdate = $state({ available: false, dismissed: false, server: '' })
+export const appUpdate = $state({ available: false, server: '' })
 
 // Beim Laden der Seite gemerkt: spätere Seiten anderer Tabs überschreiben das Cookie.
 const own = typeof document === 'undefined' ? '' : buildFromCookie(document.cookie)
@@ -47,8 +47,4 @@ export function startAppUpdate() {
 
 export function reloadApp() {
   location.reload()
-}
-
-export function dismissAppUpdate() {
-  appUpdate.dismissed = true
 }

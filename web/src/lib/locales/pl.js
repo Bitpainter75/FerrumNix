@@ -3,7 +3,6 @@ export default {
   'app.loading': "Wczytywanie...",
   'update.available': "Dostępna jest nowa wersja FerrumNix. Załaduj stronę ponownie.",
   'update.reload': "Załaduj ponownie",
-  'update.later': "Później",
   'app.error': "FerrumNix jest nieosiągalny.",
   'app.retry': "Spróbuj ponownie",
   'setup.title': "Witaj w FerrumNix",

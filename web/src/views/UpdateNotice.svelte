@@ -1,17 +1,16 @@
 <script>
   // Hinweis unten in der Mitte, wenn der Server einen neuen Stand ausliefert (neues Abbild):
-  // nicht blockierend, mit "Neu laden" und "Später" (bis zum nächsten Laden der Seite).
+  // nicht blockierend, nur mit "Neu laden" (Patrick, 2026-12-11: kein "Später").
   import Icon from './Icon.svelte'
   import { t } from '../lib/i18n.js'
-  import { appUpdate, reloadApp, dismissAppUpdate } from '../lib/appupdate.svelte.js'
+  import { appUpdate, reloadApp } from '../lib/appupdate.svelte.js'
 </script>
 
-{#if appUpdate.available && !appUpdate.dismissed}
+{#if appUpdate.available}
   <div class="update card" role="status">
     <Icon name="refresh" size={18} />
     <span>{t('update.available')}{#if appUpdate.server}{' '}<span class="dim">({appUpdate.server})</span>{/if}</span>
     <button class="primary" onclick={reloadApp}>{t('update.reload')}</button>
-    <button onclick={dismissAppUpdate}>{t('update.later')}</button>
   </div>
 {/if}
 
