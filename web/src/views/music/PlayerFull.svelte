@@ -3,6 +3,8 @@
   // links die Cover-Spalte mit Angaben wie in FerrumKix (Breite verstellbar), rechts die
   // Warteschlange nach Album, unten das volle Bedienfeld. Auf dem Handy Cover oben, Bedienung
   // darunter, Warteschlange über einen Reiter. Zuklappen per Knopf, Esc oder Wischen nach unten.
+  import { onMount } from 'svelte'
+  import { backLayerOnMount } from '../../lib/backlayer.js'
   import Icon from '../Icon.svelte'
   import Resizer from '../Resizer.svelte'
   import CoverArt from './CoverArt.svelte'
@@ -28,6 +30,8 @@
   // Interpret des laufenden Titels: führt zu seinen Alben (Ablage bzw. Lyrion-Server).
   let artist = $derived(artistLink(cur))
   let tab = $state('now')
+  // Zurück-Taste bzw. -Geste schließt diese Ebene statt die Seite zu verlassen (lib/backlayer.js).
+  onMount(() => backLayerOnMount(() => closeFull()))
   let touchY = 0
 
   function onkey(e) {

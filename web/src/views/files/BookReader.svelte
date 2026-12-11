@@ -6,6 +6,7 @@
   // Iframes unter der Inhaltsrichtlinie der App (keine Skripte, nichts aus dem Netz) und werden
   // vor dem Anzeigen zusätzlich gereinigt (lib/bookreader.js).
   import { onMount, onDestroy } from 'svelte'
+  import { backLayerOnMount } from '../../lib/backlayer.js'
   import Icon from '../Icon.svelte'
   import ContextMenu from './ContextMenu.svelte'
   import { longpress } from './press.js'
@@ -36,6 +37,8 @@
   import { isMarked, isLoading, toggleMark } from '../../lib/offlinestore.svelte.js'
 
   let { area, path, name, mtime = 0, size = 0, onclose } = $props()
+  // Zurück-Taste bzw. -Geste schließt diese Ebene statt die Seite zu verlassen (lib/backlayer.js).
+  onMount(() => backLayerOnMount(() => close()))
 
   let host = $state()
   let frame = $state()

@@ -1,9 +1,13 @@
 <script>
   // Kontextmenü an der Stelle des Rechtsklicks. Ohne Position (langes Drücken auf dem Handy)
   // erscheint es als Blatt am unteren Rand.
+  import { onMount } from 'svelte'
+  import { backLayerOnMount } from '../../lib/backlayer.js'
   import Icon from '../Icon.svelte'
 
   let { x = null, y = null, title = '', items, onclose } = $props()
+  // Zurück-Taste bzw. -Geste schließt diese Ebene statt die Seite zu verlassen (lib/backlayer.js).
+  onMount(() => backLayerOnMount(() => onclose?.()))
   let el = $state()
   let pos = $state({ left: 0, top: 0 })
 

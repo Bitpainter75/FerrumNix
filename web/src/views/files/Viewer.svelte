@@ -1,7 +1,8 @@
 <script>
   // Betrachter über der ganzen Seite: Bilder, Video, Ton, PDF, Text und Markdown. Blättern mit
   // den Pfeiltasten oder den Knöpfen am Rand, auf dem Handy auch durch Wischen.
-  import { tick } from 'svelte'
+  import { backLayerOnMount } from '../../lib/backlayer.js'
+  import { tick, onMount } from 'svelte'
   import { officeKindOf, officeIcon } from '../../lib/office.js'
   import Icon from '../Icon.svelte'
   import Toc from '../../site/Toc.svelte'
@@ -40,6 +41,8 @@
   // vorhanden ist; einzelne Einträge können es mit canDelete: false abschalten.
   // footer(file): eigene Leiste unter dem Bild (Sicht Fotos: Sterne, Favorit, Farbetikett).
   let { items, index, onclose, onindex, footer = null, canEdit = false, onedit, onopenpath, urls = null, canPdf = false, onpdfedit = null, canImage = false, onimageedit = null, pdfok = false, onextracted = null, ondelete = null, onoffice = null, officeok = {} } = $props()
+  // Zurück-Taste bzw. -Geste schließt diese Ebene statt die Seite zu verlassen (lib/backlayer.js).
+  onMount(() => backLayerOnMount(() => onclose?.()))
 
   let file = $derived(items[index])
   // Dokumente der Sicht Dokumente: Link teilen (canShare, Recht Bearbeiten) und Per Mail senden

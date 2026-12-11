@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { createBackLayer, layersOf } from './backlayer.js'
+import { describe, it, expect, vi } from 'vitest'
+import { createBackLayer, layersOf, afterHistory, backLayerOnMount } from './backlayer.js'
 
 // fakeWindow bildet den Verlauf nach: go() verschiebt die Stelle und meldet popstate.
 function fakeWindow(url = '/mail') {
@@ -111,5 +111,65 @@ describe('createBackLayer', () => {
     l.dispose()
     win.history.back()
     expect(closed).toBe(0)
+  })
+})
+
+describe('backLayerOnMount', () => {
+  it('back closes the top layer only, the page stays', () => {
+    vi.useFakeTimers()
+    const win = fakeWindow('/photos')
+    let viewer = 0
+    let dialog = 0
+    const v = backLayerOnMount(() => viewer++, win)
+    const d = backLayerOnMount(() => dialog++, win)
+    expect(win.entries.length).toBe(3)
+    win.history.back()
+    vi.runAllTimers()
+    expect(dialog).toBe(1)
+    expect(viewer).toBe(0)
+    // Die Ebene blieb offen (onback hat nicht ausgehängt): ihr Eintrag steht wieder da.
+    expect(layersOf(win.history.state).length).toBe(2)
+    d()
+    vi.runAllTimers()
+    expect(layersOf(win.history.state).length).toBe(1)
+    v()
+    vi.runAllTimers()
+    expect(win.pos).toBe(0)
+    vi.useRealTimers()
+  })
+
+  it('closing two layers at once goes back the right number of entries', () => {
+    vi.useFakeTimers()
+    const win = fakeWindow('/docs')
+    // go meldet popstate hier erst später, wie der Browser.
+    const go = win.history.go.bind(win.history)
+    win.history.go = (n) => setTimeout(() => go(n), 5)
+    const a = backLayerOnMount(() => {}, win)
+    const b = backLayerOnMount(() => {}, win)
+    b()
+    a()
+    vi.runAllTimers()
+    expect(win.pos).toBe(0)
+    vi.useRealTimers()
+  })
+
+  it('afterHistory waits for a pending back before a new entry', () => {
+    vi.useFakeTimers()
+    const win = fakeWindow('/photos')
+    const go = win.history.go.bind(win.history)
+    win.history.go = (n) => setTimeout(() => go(n), 5)
+    const v = backLayerOnMount(() => {}, win)
+    v()
+    let ran = false
+    afterHistory(() => {
+      ran = true
+      win.history.pushState(null, '', '/files')
+    }, win)
+    expect(ran).toBe(false)
+    vi.runAllTimers()
+    expect(ran).toBe(true)
+    expect(win.entries[win.pos].url).toBe('/files')
+    expect(win.entries.length).toBe(2)
+    vi.useRealTimers()
   })
 })

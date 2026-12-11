@@ -4,6 +4,7 @@
   // Öffnen und zum Löschen. Gelöscht wird wie überall über die Massenbearbeitung in den
   // Papierkorb, nur mit dem Recht Bearbeiten am jeweiligen Dokument.
   import { onMount, untrack } from 'svelte'
+  import { backLayerOnMount } from '../../lib/backlayer.js'
   import Icon from '../Icon.svelte'
   import PdfPages from '../files/PdfPages.svelte'
   import TagChips from './TagChips.svelte'
@@ -18,6 +19,8 @@
   // Löschen eines der beiden. Nach dem Löschen zeigt die Ansicht die nächste Dublette (Patrick,
   // 2026-12-11) und schließt sich erst, wenn keine mehr übrig ist.
   let { doc, areas = [], onclose, onopen = null, ondeleted = null } = $props()
+  // Zurück-Taste bzw. -Geste schließt diese Ebene statt die Seite zu verlassen (lib/backlayer.js).
+  onMount(() => backLayerOnMount(() => onclose?.()))
 
   // Startet mit der übergebenen Dublette, danach gehört der Stand der Ansicht.
   let cur = $state(untrack(() => doc))

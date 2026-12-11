@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The back button or gesture (phone and browser) now closes the topmost open view instead of leaving the page: the viewer (also in Photos), dialogs, editors, the book reader, the full player, the duplicate comparison and context menus. Opening Files no longer leaves an extra entry, so back from Files goes to the previous page.
+
 ## 0.9.12
 
 - Documents: an .eml file in an inbox that cannot be converted is remembered across restarts; before, every restart tried each such file again until the conversion timed out (3 minutes each), and new documents waited meanwhile.

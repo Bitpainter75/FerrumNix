@@ -11,13 +11,17 @@
   // sitzt ein normaler Dialog als Blatt unten, wide und large füllen als Vollbild-Blatt den
   // sichtbaren Bereich; Kopf und Fuß stehen fest, nur der Inhalt rollt. head ist ein
   // wahlweiser Teil im Kopf vor dem Schließen-Knopf (etwa Senden im Schreibfenster).
+  import { backLayerOnMount } from '../../lib/backlayer.js'
   import { onMount } from 'svelte'
   import Icon from '../Icon.svelte'
 
   // inline: kein Dialog, sondern eine Karte im Fluss der Seite (ohne Kopf, Fuß, Hintergrund und
   // ESC), damit ein Dialog auch als Inhalt einer Seite dienen kann (Verwalten in der Sicht
   // Dokumente); die Knöpfe des Fußes übernimmt dann die Leiste der Seite.
-  let { title, onclose, children, actions, head, wide = false, large = false, inline = false } = $props()
+  let { title, onclose, children, actions, head, wide = false, large = false, inline = false, back = true } = $props()
+  // Zurück-Taste bzw. -Geste schließt diese Ebene statt die Seite zu verlassen (lib/backlayer.js).
+  // back={false}: die Seite führt die Ebene selbst (Schreibfenster der Mail).
+  onMount(() => (inline || !back ? undefined : backLayerOnMount(() => onclose?.())))
 
   // Der Dialog hängt am Ende der Seite (portal) wie die Aufklappmenüs: so liegt er über
   // Player-Leiste, unterer Leiste und Volldarstellung des Players, auch wenn er aus einem Teil

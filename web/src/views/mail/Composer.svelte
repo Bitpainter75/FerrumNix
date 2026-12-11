@@ -371,7 +371,7 @@
   const savedText = $derived(savedAt ? t('mailclient.compose.savedAt', { time: new Date(savedAt).toLocaleTimeString(currentLanguage(), { hour: '2-digit', minute: '2-digit' }) }) : '')
 </script>
 
-<Dialog {title} onclose={close} large>
+<Dialog {title} onclose={close} large back={false}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="composer" class:drag={dragOver} onkeydown={onkey} {ondrop} {ondragover} ondragleave={() => (dragOver = false)}>
     {#if error}<p class="error">{error}</p>{/if}

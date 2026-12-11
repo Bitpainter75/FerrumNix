@@ -7,6 +7,42 @@
 
 let seq = 0
 
+// Zurückgehen, das close() angestoßen hat, läuft im Browser später ab (popstate). Bis dahin darf
+// niemand einen neuen Eintrag anlegen, sonst nähme das Zurückgehen ihn wieder weg (etwa "Im Ordner
+// zeigen" aus dem Betrachter: Betrachter schließt, dann navigate). Je Fenster ein Zähler.
+const pendingOf = new WeakMap()
+
+function pendingState(win) {
+  let p = pendingOf.get(win)
+  if (!p) {
+    p = { count: 0, steps: 0, waiters: [], timer: null }
+    pendingOf.set(win, p)
+    win.addEventListener('popstate', () => {
+      if (p.count === 0) return
+      // Nach den übrigen popstate-Empfängern (Router), damit Wartende den Stand danach sehen.
+      setTimeout(() => settle(p, false), 0)
+    })
+  }
+  return p
+}
+
+function settle(p, all) {
+  p.count = all ? 0 : Math.max(0, p.count - 1)
+  if (p.count > 0) return
+  p.steps = 0
+  clearTimeout(p.timer)
+  p.timer = null
+  const w = p.waiters.splice(0)
+  for (const fn of w) fn()
+}
+
+// afterHistory führt fn aus, sobald kein von close() angestoßenes Zurückgehen mehr aussteht.
+export function afterHistory(fn, win = typeof window === 'undefined' ? null : window) {
+  const p = win && pendingOf.get(win)
+  if (!p || p.count === 0) return fn()
+  p.waiters.push(fn)
+}
+
 // layersOf liefert die Kette der offenen Ebenen aus einem Verlaufszustand.
 export function layersOf(state) {
   return state && Array.isArray(state.fnxLayers) ? state.fnxLayers : []
@@ -48,7 +84,17 @@ export function createBackLayer(onback, win = typeof window === 'undefined' ? nu
       win.removeEventListener('popstate', onpop)
       const chain = layersOf(win.history.state)
       const i = chain.indexOf(key)
-      if (i >= 0) win.history.go(i - chain.length)
+      const p = pendingState(win)
+      // Ebenen darüber, die gerade selbst zurückgehen, zählen nicht mehr mit.
+      const top = chain.length - p.steps
+      if (i < 0 || i >= top) return
+      const steps = top - i
+      p.steps += steps
+      p.count++
+      clearTimeout(p.timer)
+      // Sicherheitsnetz: meldet der Browser kein popstate, nicht ewig warten.
+      p.timer = setTimeout(() => settle(p, true), 1000)
+      win.history.go(-steps)
     },
     // dispose vergisst die Ebene, ohne den Verlauf anzufassen (Seite wird verlassen).
     dispose() {
@@ -56,5 +102,30 @@ export function createBackLayer(onback, win = typeof window === 'undefined' ? nu
       active = false
       win.removeEventListener('popstate', onpop)
     },
+  }
+}
+
+// backLayerOnMount: eine Ebene (Betrachter, Dialog, Editor), die beim Einhängen einen
+// Verlaufseintrag anlegt und beim Aushängen wieder wegnimmt; die Zurück-Taste ruft onback (wie
+// der Knopf Schließen). Bleibt die Ebene danach offen (etwa eine Rückfrage wegen ungespeicherter
+// Änderungen), steht ihr Eintrag wieder da, weil er vor onback neu angelegt wird.
+// Aufruf in onMount: return backLayerOnMount(() => onclose?.())
+export function backLayerOnMount(onback, win = typeof window === 'undefined' ? null : window) {
+  if (!win) return () => {}
+  let alive = true
+  const layer = createBackLayer(() => {
+    if (!alive) return
+    afterHistory(() => {
+      if (!alive) return
+      layer.open()
+      onback?.()
+    }, win)
+  }, win)
+  afterHistory(() => {
+    if (alive) layer.open()
+  }, win)
+  return () => {
+    alive = false
+    layer.close()
   }
 }

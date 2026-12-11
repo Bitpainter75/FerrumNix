@@ -777,7 +777,7 @@
     }
     if (!l.area || !areas.some((a) => a.id === l.area)) {
       const own = areas.find((a) => a.own) ?? areas[0]
-      navigate(routeFor(own.id, own.entryPoints[0]))
+      navigate(routeFor(own.id, own.entryPoints[0]), { replace: true })
       return
     }
     untrack(() => {

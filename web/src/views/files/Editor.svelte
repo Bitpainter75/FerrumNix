@@ -5,6 +5,7 @@
   // Einfügen oder Hineinziehen landen im Ordner "assets" neben der Seite. Bilder aus der Ablage
   // werden verlinkt, wenn sie im Ordner der Seite oder darunter liegen, sonst nach "assets" kopiert.
   import { onMount, onDestroy, tick } from 'svelte'
+  import { backLayerOnMount } from '../../lib/backlayer.js'
   import Icon from '../Icon.svelte'
   import WidthMenu from '../WidthMenu.svelte'
   import { reading, readingPx } from '../../lib/reading.svelte.js'
@@ -23,6 +24,8 @@
   // inline: in eine Seite eingebettet (Wiki-Ansicht) statt über der ganzen Seite.
   // suggestLinks(query): Vorschläge für Links auf andere Seiten beim Tippen von "[" und "](".
   let { area, path, canWrite = true, onclose, onsaved, onopenpath, inline = false, suggestLinks = null, resolveImage = null } = $props()
+  // Zurück-Taste bzw. -Geste schließt diese Ebene statt die Seite zu verlassen (lib/backlayer.js).
+  onMount(() => (inline ? undefined : backLayerOnMount(() => close())))
 
   let host = $state()
   let view = null
