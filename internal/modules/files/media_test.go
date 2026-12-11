@@ -154,8 +154,12 @@ func TestThumbnailPNG(t *testing.T) {
 	if entries, _ := os.ReadDir(e.m.cacheDir); len(entries) != 3 {
 		t.Fatalf("%d files in cache after 1024", len(entries))
 	}
-	if rec := e.thumb(e.anna, a.ID, "gross.png", "2048", nil); rec.Code != http.StatusBadRequest {
+	// 2048 für den Betrachter; nicht erlaubte Kanten weist der Server ab.
+	if rec := e.thumb(e.anna, a.ID, "gross.png", "2048", nil); rec.Code != 200 {
 		t.Fatalf("thumb 2048: %d", rec.Code)
+	}
+	if rec := e.thumb(e.anna, a.ID, "gross.png", "4096", nil); rec.Code != http.StatusBadRequest {
+		t.Fatalf("thumb 4096: %d", rec.Code)
 	}
 	// Kleine Bilder werden nicht vergrößert.
 	e.upload(e.anna, a.ID, "", "klein.png", string(pngBytes(t, 40, 30)))

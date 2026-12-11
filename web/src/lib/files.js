@@ -326,3 +326,19 @@ export function sortEntries(entries, by = 'name', desc = false) {
 
 // Stufen der Rechte, wie sie der Server kennt.
 export const Level = { none: 0, read: 1, write: 2, manage: 3 }
+
+// Bildquellen im Betrachter (Patrick, 2026-12-11: Blättern war langsam, jedes Foto kam als ganzes
+// Original von mehreren MB). Große JPEG zeigt er in der Fassung mit Kante 2048 (Zwischenspeicher
+// des Servers), das Original erst beim stärkeren Zoomen; davor steht sofort die Kachel 512.
+// Andere Formate und kleine Dateien kommen wie bisher als Original.
+export const VIEWER_SCREEN_EDGE = 2048
+const screenMinBytes = 1_000_000
+
+export function viewerImage(area, file, original) {
+  const big = /\.(jpe?g|jpe|jfif)$/i.test(file.name || file.path || '') && (file.size || 0) > screenMinBytes
+  return {
+    src: big ? thumbUrl(area, file.path, VIEWER_SCREEN_EDGE, file.mtime) : original,
+    full: big ? original : '',
+    placeholder: hasThumb(file.name || file.path || '') ? thumbUrl(area, file.path, 512, file.mtime) : '',
+  }
+}

@@ -21,7 +21,7 @@
   import { isEditableImage } from '../../lib/imageedit.js'
   import { navigate } from '../../lib/router.svelte.js'
   import { t } from '../../lib/i18n.js'
-  import { fileKind, fileUrl, joinPath, parentPath, needsPreview, previewUrl } from '../../lib/files.js'
+  import { fileKind, fileUrl, joinPath, parentPath, needsPreview, previewUrl, viewerImage } from '../../lib/files.js'
   import { renderMarkdown, isRelativeUrl, enhanceMarkdown } from '../../lib/markdown.js'
   import { parseFileUrl, isMarkdown } from '../../lib/wiki.js'
   import { formatBytes, formatDateTime } from '../../lib/format.js'
@@ -80,6 +80,15 @@
 
   const srcOf = (p) => (fileUrls ? fileUrls.file(p) : fileUrl(area, p))
   let src = $derived(!file ? '' : viaPreview && kind === 'image' ? (fileUrls ? fileUrls.preview(path) : previewUrl(area, path, file.mtime)) : srcOf(path))
+  // Fotos im eigenen Betrachter (nicht über Freigabelinks oder Anhänge): bildschirmgerechte
+  // Fassung, Kachel als Platzhalter, Original erst beim Zoomen.
+  let img = $derived.by(() => {
+    if (!file || kind !== 'image' || viaPreview || fileUrls) return { src, full: '', placeholder: '' }
+    const v = viewerImage(area, file, src)
+    // Schon vorausgeladen: kein Platzhalter nötig (er kostete nur eine Anfrage).
+    if (preloadedSrcs.has(v.src)) v.placeholder = ''
+    return v
+  })
   let downloadHref = $derived(!file ? null : fileUrls ? (fileUrls.download ? fileUrls.download(path) : null) : fileUrl(area, path, true))
 
   // Text und Markdown werden geholt und hier dargestellt; alles andere lädt der Browser selbst.
@@ -163,6 +172,27 @@
     }
   }
 
+  // Nachbarn vorausladen (das nächste und vorige Bild, dazu das übernächste), damit Blättern
+  // sofort zeigt; die Image-Objekte bleiben bis zum nächsten Wechsel gehalten.
+  let preloaded = []
+  // Adressen, die fertig geladen sind (für den Platzhalter oben); nur beim Laden ergänzt.
+  const preloadedSrcs = new Set()
+  $effect(() => {
+    if (!file || fileUrls) return
+    const next = []
+    for (const d of [1, -1, 2]) {
+      const it = items[index + d]
+      if (!it || fileKind(it.name) !== 'image' || needsPreview(it.name)) continue
+      const im = new Image()
+      im.decoding = 'async'
+      const u = viewerImage(it.area, it, fileUrl(it.area, it.path)).src
+      im.onload = () => preloadedSrcs.add(u)
+      im.src = u
+      next.push(im)
+    }
+    preloaded = next
+  })
+
   function step(d) {
     const next = index + d
     if (next >= 0 && next < items.length) onindex(next)
@@ -245,7 +275,7 @@
       {#if isArchive}
         <ArchiveView {area} {path} canWrite={canEdit} {onextracted} />
       {:else if kind === 'image'}
-        <ZoomImage {src} alt={file.name} bind:zoomed />
+        <ZoomImage src={img.src} full={img.full} placeholder={img.placeholder} alt={file.name} bind:zoomed />
       {:else if kind === 'video'}
         <!-- svelte-ignore a11y_media_has_caption -->
         <video src={src} controls playsinline></video>

@@ -2,10 +2,11 @@
   // Bild im Betrachter mit Zoom (Patrick, 2026-12-11): Mausrad zoomt um den Zeiger, Ziehen
   // verschiebt das gezoomte Bild, Doppelklick wechselt zwischen eingepasst und 2,5-fach, auf dem
   // Handy zoomen zwei Finger. Ein neues Bild beginnt eingepasst. zoomed meldet dem Betrachter, ob
-  // gerade gezoomt ist (dann blättert Wischen nicht).
+  // gerade gezoomt ist (dann blättert Wischen nicht). placeholder (die Kachel) steht da, bis src
+  // geladen ist; full (das Original) ersetzt src, sobald stärker als 1,5-fach gezoomt wird.
   import { zoomAt, clampPan } from '../../lib/zoom.js'
 
-  let { src, alt = '', zoomed = $bindable(false) } = $props()
+  let { src, full = '', placeholder = '', alt = '', zoomed = $bindable(false) } = $props()
 
   let box = $state()
   let img = $state()
@@ -19,11 +20,15 @@
     src
     z = { s: 1, x: 0, y: 0 }
     loaded = false
+    useFull = false
     readyAt = Date.now() + 500
   })
   $effect(() => {
     zoomed = z.s > 1.001
+    if (full && z.s > 1.5) useFull = true
   })
+  let useFull = $state(false)
+  let shown = $derived(useFull && full ? full : src)
 
   // Lage des Bildes ohne Verschiebung und Zoom (Ursprung der Umformung oben links).
   function base() {
@@ -44,7 +49,7 @@
   $effect(() => {
     if (!box) return
     const wheel = (e) => {
-      if (!img) return
+      if (!img || !loaded) return
       e.preventDefault()
       const f = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015))
       zoomTo(z.s * f, e.clientX, e.clientY)
@@ -121,9 +126,11 @@
   onpointerup={up}
   onpointercancel={up}
 >
+  {#if placeholder && !loaded}<img class="ph" src={placeholder} alt="" draggable="false" />{/if}
   <img
     bind:this={img}
-    {src}
+    class:pending={!!placeholder && !loaded}
+    src={shown}
     {alt}
     draggable="false"
     onload={() => (loaded = true)}
@@ -148,6 +155,16 @@
 
   .zoom.dragging {
     cursor: grabbing;
+  }
+
+  img.pending {
+    display: none;
+  }
+
+  /* Die Kachel füllt den Platz wie das Bild später, unscharf ist hier besser als leer. */
+  img.ph {
+    width: 100%;
+    height: 100%;
   }
 
   img {

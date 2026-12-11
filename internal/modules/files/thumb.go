@@ -30,9 +30,10 @@ import (
 )
 
 // Erlaubte Kantenlängen der Vorschaubilder. Wenige feste Größen halten den Zwischenspeicher
-// klein: jedes Bild liegt dort höchstens viermal. 1024 ist für große Kacheln auf Bildschirmen mit
-// hoher Pixeldichte; sie entsteht wie jede Größe nur auf Anfrage, nie vorab.
-var thumbSizes = map[int]bool{128: true, 256: true, 512: true, 1024: true}
+// klein. 1024 ist für große Kacheln auf Bildschirmen mit hoher Pixeldichte, 2048 für den
+// Betrachter (große JPEG statt des ganzen Originals, Patrick, 2026-12-11: Blättern war langsam);
+// jede Größe entsteht nur auf Anfrage, nie vorab.
+var thumbSizes = map[int]bool{128: true, 256: true, 512: true, 1024: true, 2048: true}
 
 // maxThumbPixels schützt vor Bildern, deren Dekodieren den Speicher sprengen würde.
 const maxThumbPixels = 100_000_000
