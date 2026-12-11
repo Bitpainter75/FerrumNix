@@ -4,7 +4,7 @@
   // Leiste mit dem Weg zurück.
   import { onMount, untrack } from 'svelte'
   import { get } from '../lib/api.js'
-  import { t } from '../lib/i18n.js'
+  import { t, currentLanguage } from '../lib/i18n.js'
   import { route, navigate } from '../lib/router.svelte.js'
   import { modulePath, legacyPath } from '../lib/routes.js'
   import AppFrame from './AppFrame.svelte'
@@ -18,6 +18,9 @@
   import Deploy from './modules/Deploy.svelte'
   import ConnectionsPage from './deploy/ConnectionsPage.svelte'
   import AreasPage from './AreasPage.svelte'
+  import PluginsPage from './PluginsPage.svelte'
+  import PluginPage from './PluginPage.svelte'
+  import { pluginsAdminPath } from '../lib/plugins.js'
   import { connectionsPath } from '../lib/remote.js'
   import Bookmarks from './modules/Bookmarks.svelte'
   import Watch from './modules/Watch.svelte'
@@ -62,6 +65,9 @@
   // Administratoren; die frühere Adresse in der Ablage (/m/files/areas) zeigt sie ebenfalls
   // (parseRoute) und wird in der Adresszeile ersetzt.
   let isAreas = $derived(current.view === 'module' && current.id === 'areas')
+  // "Plugins" (/m/plugins) ist wie "Bereiche" eine Seite unter Einstellungen ohne eigenes Modul,
+  // nur für Administratoren (internal/plugins).
+  let isPlugins = $derived(current.view === 'module' && current.id === 'plugins' && !!me.isAdmin)
   $effect(() => {
     current
     const next = legacyPath(location.pathname)
@@ -78,7 +84,7 @@
   // Ist die Ablage aus, führt die Startseite (/) auf die Übersicht oder den ersten
   // freigeschalteten Bereich; ist gar nichts frei, steht dort der Hinweis ohne Bereich.
   let needed = $derived(routeSection(current))
-  let start = $derived(startPath(visibleRail(railEntries(nav.modules, wikiData.list, nav.sections), nav.layout), nav.sections))
+  let start = $derived(startPath(visibleRail(railEntries(nav.modules, wikiData.list, nav.sections, nav.plugins, currentLanguage()), nav.layout), nav.sections))
   // Hat das Konto die Ablage in der Navigation ausgeblendet, beginnt die App beim nächsten
   // sichtbaren Eintrag. Nur beim Einstieg über / (die Ablage bleibt eingeschaltet und über / bzw.
   // Links weiter erreichbar); gewartet wird auf die Module, damit der Eintrag feststeht.
@@ -121,6 +127,8 @@
   {#if !start}<SectionOff {me} {onLogout} />{/if}
 {:else if blocked}
   <SectionOff {me} {onLogout} section={needed} start={start === location.pathname ? '' : start} />
+{:else if current.view === 'plugin'}
+  {#key current.id}<PluginPage {me} {onLogout} id={current.id} rest={current.rest} />{/key}
 {:else if current.view === 'overview'}
   <Overview {me} {onLogout} sub={current.sub || ''} />
 {:else if current.view === 'account'}
@@ -176,6 +184,11 @@
             </a>
           {/if}
         {/each}
+        {#if me.isAdmin}
+          <a href={pluginsAdminPath} class:active={isPlugins} onclick={(e) => go(e, pluginsAdminPath)}>
+            <Icon name="puzzle" />{t('plugins.title')}
+          </a>
+        {/if}
         {/if}
       </nav>
     {/snippet}
@@ -187,6 +200,8 @@
     <div class="page" class:wide={backupPage !== null}>
       {#if isAreas}
         <AreasPage {me} />
+      {:else if isPlugins}
+        <PluginsPage />
       {:else if current.view === 'module' && active}
         {@const Page = connectionsPage ? ConnectionsPage : pages[active.id]}
         {#if Page}<Page {me} rest={current.rest} icon={active?.icon} title={active ? label(active) : ""} />{:else}<p class="dim">{t('module.missing')}</p>{/if}

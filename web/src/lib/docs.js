@@ -1,5 +1,6 @@
 // Sicht Dokumente: alle Aufrufe an den Server an einer Stelle (Vertrag in docs/dokumente-api.md)
 // und kleine Hilfen für die Anzeige. Weicht der Server vom Vertrag ab, wird nur hier angepasst.
+import { pluginNoteText } from './plugins.js'
 import { api } from './api.js'
 import { isEditableImage } from './imageedit.js'
 import { currentLanguage, errorText } from './i18n.js'
@@ -293,6 +294,9 @@ export function byId(list) {
 // Meldung des Werkzeugs. Unbekannte Arten erscheinen so, wie sie kommen.
 export function notificationText(n, tr) {
   switch (n.kind) {
+    case 'plugin':
+      // Hinweis eines Plugins (internal/plugins): Texte je Sprache stehen in der Angabe.
+      return pluginNoteText(n.body, currentLanguage())
     case 'inbox': {
       const count = Number(n.body) || 1
       return {

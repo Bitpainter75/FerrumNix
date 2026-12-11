@@ -125,7 +125,7 @@
 
   // Sprache als Einstellung des Kontos: gilt auf jedem Gerät. "Wie der Browser" löscht die
   // eigene Wahl.
-  let rail = $derived(railEntries(nav.modules, wikiData.list, nav.sections))
+  let rail = $derived(railEntries(nav.modules, wikiData.list, nav.sections, nav.plugins, currentLanguage()))
   let railHere = $derived(railActive(activeNav(route.current)))
   // Das Konto hat keinen Eintrag in der Symbolleiste, aber einen Namen über seiner Leiste.
   let sectionLabel = $derived(rail.find((e) => e.id === railHere)?.label || (railHere === 'account' ? 'account.title' : ''))

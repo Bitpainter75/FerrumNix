@@ -7,7 +7,7 @@
   import { onMount } from 'svelte'
   import Icon from './Icon.svelte'
   import Menu from './Menu.svelte'
-  import { t } from '../lib/i18n.js'
+  import { t, currentLanguage } from '../lib/i18n.js'
   import { navigate, route } from '../lib/router.svelte.js'
   import ContextMenu from './files/ContextMenu.svelte'
   import { activeNav, isFixedNav, logoPath, orderRail, railActive, railEntries, visibleRail } from '../lib/appnav.js'
@@ -30,7 +30,7 @@
 
   // Nur die sichtbaren Einträge in der eigenen Reihenfolge (Seite "Navigation" im Bereich Konto);
   // ausgeblendete zeigen auch keine Zahl.
-  let entries = $derived(visibleRail(railEntries(nav.modules, wikiData.list, nav.sections), nav.layout))
+  let entries = $derived(visibleRail(railEntries(nav.modules, wikiData.list, nav.sections, nav.plugins, currentLanguage()), nav.layout))
   let active = $derived(railActive(activeNav(route.current)))
   let currentWiki = $derived(activeNav(route.current))
   // Das Logo führt zum ersten sichtbaren Eintrag nach der Übersicht (eigene Reihenfolge).
@@ -50,7 +50,7 @@
   }
   function hideEntry(id) {
     const l = nav.layout
-    updateNavLayout({ order: orderRail(railEntries(nav.modules, wikiData.list, nav.sections), l).map((x) => x.id).filter((x) => !isFixedNav(x)), hidden: [...l.hidden.filter((x) => x !== id), id] })
+    updateNavLayout({ order: orderRail(railEntries(nav.modules, wikiData.list, nav.sections, nav.plugins, currentLanguage()), l).map((x) => x.id).filter((x) => !isFixedNav(x)), hidden: [...l.hidden.filter((x) => x !== id), id] })
   }
 
   // Zahl am Symbol: nur was seit dem letzten Besuch des Abschnitts neu ist (lib/navseen.js); im

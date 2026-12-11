@@ -10,6 +10,7 @@
 export const iconMap = {
   'eye-slash': 'eye-slash',
   sliders: 'sliders-horizontal',
+  puzzle: 'puzzle-piece',
   sidebar: 'sidebar-simple',
   'lock-open': 'lock-open',
   'lock-key': 'lock-key',

@@ -1,6 +1,7 @@
 // Übersicht (Dashboard): Aufrufe der neuen Wege und die Hilfen für Anordnung und Anzeige der
 // Kacheln. Vertrag in docs/uebersicht-api.md; die übrigen Kacheln nutzen die Hilfen ihrer Module
 // (docs.js, watch.js, backup.js).
+import { textIn, pluginPath } from './plugins.js'
 import { api, get } from './api.js'
 import { routeFor } from './files.js'
 import { sectionOn } from './sections.js'
@@ -40,16 +41,42 @@ export const tiles = [
 // GET /modules (Objekte mit id) oder null, solange sie noch nicht geladen ist; dann zählen nur
 // Kern-Kacheln (inbox, recent) und die Rolle. enabled: die eingeschalteten Bereiche des Kontos
 // (lib/sections.js, null heißt alle); eine Kachel mit section erscheint nur, wenn er an ist.
-export function availableTiles(isAdmin, modules, enabled = null) {
+// plugins: die Plugins des Kontos (GET /api/plugins); ihre Kacheln kommen am Ende dazu, mit
+// der Kennung "x:<plugin>:<kachel>" und der schon übersetzten Beschriftung text (lang).
+export function availableTiles(isAdmin, modules, enabled = null, plugins = null, lang = 'en') {
   const ids = modules ? new Set(modules.map((m) => m.id)) : null
-  return tiles.filter((tl) => {
+  const core = tiles.filter((tl) => {
     if (tl.admin && !isAdmin) return false
     if (tl.section && !sectionOn(enabled, tl.section)) return false
     if (!tl.module) return true
     if (!ids) return tl.module === 'files'
     return ids.has(tl.module)
   })
+  return [...core, ...pluginTiles(plugins, lang)]
 }
+
+// pluginTiles macht aus der Liste der Plugins die Kacheln der Übersicht. Gesperrte Plugins
+// (falsches Netz) liefern keine Kacheln.
+export function pluginTiles(plugins, lang = 'en') {
+  const out = []
+  for (const p of Array.isArray(plugins) ? plugins : []) {
+    if (!p || p.blocked) continue
+    for (const td of p.tiles || []) {
+      out.push({
+        id: `x:${p.id}:${td.tile}`,
+        icon: p.icon || 'server',
+        plugin: p.id,
+        tile: td.tile,
+        text: textIn(td.label, lang) || textIn(p.name, lang) || p.id,
+        href: p.nav?.length ? pluginPath(p.id, p.nav[0].path) : '',
+      })
+    }
+  }
+  return out
+}
+
+// isPluginTile erkennt die Kennung einer Kachel eines Plugins.
+export const isPluginTile = (id) => /^x:[a-z][a-z0-9-]{0,31}:[a-z][a-z0-9_-]{0,47}$/.test(String(id || ''))
 
 // layoutOf liefert die vollständige Anordnung [{id, on}] für den Dialog: zuerst die gespeicherten
 // Einträge in ihrer Reihenfolge (unbekannte oder nicht verfügbare fallen heraus, doppelte zählen
@@ -110,7 +137,8 @@ export function keepHidden(body, saved, available, layout, cols = 0) {
   const avail = new Set(available.map((tl) => tl.id))
   const known = new Set(tiles.map((tl) => tl.id))
   const entry = (e) => (cols && e.col ? { id: e.id, on: e.on !== false, col: e.col } : { id: e.id, on: e.on !== false })
-  const hidden = (Array.isArray(saved) ? saved : []).filter((e) => e && known.has(e.id) && !avail.has(e.id))
+  // Kacheln eines gerade nicht erreichbaren oder gesperrten Plugins bleiben ebenfalls stehen.
+  const hidden = (Array.isArray(saved) ? saved : []).filter((e) => e && (known.has(e.id) || isPluginTile(e.id)) && !avail.has(e.id))
   if (!hidden.length) return body
   const base = body.length ? body : layout.map(entry)
   return [...base, ...hidden.map(entry)]

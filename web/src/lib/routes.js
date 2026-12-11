@@ -16,6 +16,7 @@
 //                 bzw. "?tab=broken" zeigt statt der Seite Veröffentlichen bzw. defekte Links (tab)
 //   "/m/areas"    Seite Bereiche unter Einstellungen; die alte Adresse "/m/files/areas" zeigt sie
 //                 ebenfalls, legacyPath nennt die neue
+//   "/x/<id>/..." ergibt { view: 'plugin', id, rest } (Seite eines Plugins, internal/plugins)
 //   alles andere  ergibt { view: 'notfound' }
 // Eine Abfrage ("?inbox=3") hängt unverändert am Ende von rest, damit das Modul sie selbst
 // auswerten kann.
@@ -59,6 +60,9 @@ export function parseRoute(pathname) {
     const tab = new URLSearchParams(query || '').get('tab')
     if (wikiTabs.includes(tab)) out.tab = tab
     return out
+  }
+  if (parts[0] === 'x' && parts.length >= 2 && /^[a-z][a-z0-9-]{0,31}$/.test(parts[1])) {
+    return { view: 'plugin', id: parts[1], rest: parts.slice(2).join('/') + (query ? '?' + query : '') }
   }
   if (parts[0] === 'm' && parts[1] === 'files' && parts[2] === 'areas' && parts.length === 3) return { view: 'module', id: 'areas', rest: '' }
   if (parts[0] === 'm' && parts.length >= 2 && /^[a-z][a-z0-9-]{0,31}$/.test(parts[1])) {

@@ -1,0 +1,76 @@
+import { describe, it, expect } from 'vitest'
+import { textIn, pluginPath, railPluginEntries, pluginNoteText, rightsOf } from './plugins.js'
+import { pluginTiles, availableTiles, isPluginTile, keepHidden } from './overview.js'
+import { sparkPath, stateClass } from './pluginview.js'
+import { parseRoute } from './routes.js'
+import { activeNav, railEntries } from './appnav.js'
+
+const linux = {
+  id: 'linux',
+  name: { en: 'Linux', de: 'Linux-Server' },
+  icon: 'server',
+  nav: [{ path: '', label: { en: 'Servers', de: 'Server' } }],
+  tiles: [{ tile: 'status', kind: 'status-list', label: { en: 'Servers', de: 'Server' }, data: null }],
+  reachable: true,
+  blocked: false,
+}
+
+describe('plugins', () => {
+  it('picks texts by language', () => {
+    expect(textIn({ en: 'A', de: 'B' }, 'de-DE')).toBe('B')
+    expect(textIn({ en: 'A', de: 'B' }, 'fr')).toBe('A')
+    expect(textIn({ nl: 'C' }, 'fr')).toBe('C')
+    expect(textIn(null, 'de')).toBe('')
+  })
+
+  it('builds paths and routes', () => {
+    expect(pluginPath('linux')).toBe('/x/linux')
+    expect(pluginPath('linux', '/hosts/1')).toBe('/x/linux/hosts/1')
+    expect(parseRoute('/x/linux/hosts/1?tab=log')).toEqual({ view: 'plugin', id: 'linux', rest: 'hosts/1?tab=log' })
+    expect(parseRoute('/x/Bad').view).toBe('notfound')
+    expect(activeNav({ view: 'plugin', id: 'linux' })).toBe('x:linux')
+  })
+
+  it('adds rail entries before the administration', () => {
+    const e = railPluginEntries([linux], 'de')
+    expect(e).toEqual([{ id: 'x:linux', icon: 'server', label: 'Server', path: '/x/linux', plugin: true }])
+    const all = railEntries(['settings'], [], null, [linux], 'en')
+    expect(all.map((x) => x.id).slice(-2)).toEqual(['x:linux', 'admin'])
+    expect(railPluginEntries([{ ...linux, nav: [] }], 'en')).toEqual([])
+  })
+
+  it('reads plugin notifications', () => {
+    const body = JSON.stringify({ title: { en: 'nas is down', de: 'nas ist nicht erreichbar' } })
+    expect(pluginNoteText(body, 'de')).toEqual({ title: 'nas ist nicht erreichbar', body: '' })
+    expect(pluginNoteText('nonsense', 'de').title).toBe('FerrumNix')
+  })
+
+  it('describes rights', () => {
+    const r = rightsOf({ adminOnly: true, permissions: { secrets: [{ name: 'ssh', type: 'ssh-key' }], notify: true, outbound: ['home'] } })
+    expect(r.map((x) => x.key)).toEqual(['plugins.right.adminOnly', 'plugins.right.homeNetwork', 'plugins.right.secret', 'plugins.right.notify', 'plugins.right.home'])
+  })
+})
+
+describe('plugin tiles', () => {
+  it('lists tiles of reachable, not blocked plugins', () => {
+    const t = pluginTiles([linux, { ...linux, id: 'docker', blocked: true }], 'de')
+    expect(t).toEqual([{ id: 'x:linux:status', icon: 'server', plugin: 'linux', tile: 'status', text: 'Server', href: '/x/linux' }])
+    expect(availableTiles(true, [{ id: 'system' }], null, [linux]).some((x) => x.id === 'x:linux:status')).toBe(true)
+    expect(isPluginTile('x:linux:status')).toBe(true)
+    expect(isPluginTile('system')).toBe(false)
+  })
+
+  it('keeps hidden plugin tiles in the saved layout', () => {
+    const avail = availableTiles(true, [{ id: 'system' }], null, [])
+    const saved = [{ id: 'system', on: true }, { id: 'x:linux:status', on: true }]
+    const out = keepHidden([{ id: 'system', on: true }], saved, avail, [], 0)
+    expect(out.some((e) => e.id === 'x:linux:status')).toBe(true)
+  })
+
+  it('draws sparklines and states', () => {
+    expect(sparkPath([1])).toBe('')
+    expect(sparkPath([0, 50, 100], 100)).toBe('M0.00 30.00 L50.00 15.00 L100.00 0.00')
+    expect(stateClass('error')).toBe('error')
+    expect(stateClass('<b>')).toBe('')
+  })
+})

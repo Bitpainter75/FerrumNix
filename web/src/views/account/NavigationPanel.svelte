@@ -5,7 +5,7 @@
   // Jede Änderung gilt sofort in der Leiste und wird gedrosselt gespeichert (lib/navstate).
   import { onDestroy } from 'svelte'
   import Icon from '../Icon.svelte'
-  import { t } from '../../lib/i18n.js'
+  import { t, currentLanguage } from '../../lib/i18n.js'
   import { isFixedNav, moveNavEntry, orderRail, pinnedNav, railEntries, visibleRail } from '../../lib/appnav.js'
   import { nav, ensureNav, flushNavLayout, updateNavLayout } from '../../lib/navstate.svelte.js'
   import { wikiData } from '../../lib/wikistore.svelte.js'
@@ -13,7 +13,7 @@
   ensureNav()
   onDestroy(() => flushNavLayout())
 
-  let all = $derived(railEntries(nav.modules, wikiData.list, nav.sections))
+  let all = $derived(railEntries(nav.modules, wikiData.list, nav.sections, nav.plugins, currentLanguage()))
   let ordered = $derived(orderRail(all, nav.layout))
   let entries = $derived(ordered.filter((e) => !isFixedNav(e.id)))
   let fixed = $derived(ordered.filter((e) => isFixedNav(e.id)))

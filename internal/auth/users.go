@@ -297,14 +297,18 @@ func (s *Users) SetDashboard(ctx context.Context, id int64, tiles []DashboardTil
 	return value, nil
 }
 
+// pluginTileID erkennt Kacheln von Plugins ("x:<plugin>:<kachel>", internal/plugins). Sie dürfen
+// in der Anordnung stehen; eine Kachel, die es nicht mehr gibt, zeigt die Oberfläche nicht.
+var pluginTileID = regexp.MustCompile(`^x:[a-z][a-z0-9-]{0,31}:[a-z][a-z0-9_-]{0,47}$`)
+
 // ValidateDashboard prüft eine Anordnung und Spaltenzahl, ohne sie zu speichern.
 func ValidateDashboard(tiles []DashboardTile, cols int) error {
-	if len(tiles) > 20 || cols < 0 || cols > MaxDashboardColumns {
+	if len(tiles) > 20+maxPluginNav || cols < 0 || cols > MaxDashboardColumns {
 		return ErrInvalidDashboard
 	}
 	seen := map[string]bool{}
 	for _, t := range tiles {
-		if !contains(DashboardTiles, t.ID) || seen[t.ID] || t.Col < 0 || t.Col > MaxDashboardColumns {
+		if !(contains(DashboardTiles, t.ID) || pluginTileID.MatchString(t.ID)) || seen[t.ID] || t.Col < 0 || t.Col > MaxDashboardColumns {
 			return ErrInvalidDashboard
 		}
 		seen[t.ID] = true

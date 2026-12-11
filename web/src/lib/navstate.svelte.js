@@ -17,7 +17,7 @@ import { appBadgeCount, applyAppBadge } from './appbadge.js'
 // sections: die für das Konto eingeschalteten Bereiche aus GET /api/me (lib/sections.js); null,
 // solange unbekannt (dann gilt alles als an).
 // layout: eigene Anordnung der Symbolleiste (Reihenfolge, ausgeblendet; lib/appnav.js).
-export const nav = $state({ modules: null, mail: null, watch: null, seen: null, fresh: { docs: 0, mail: 0, watch: 0, watchErrors: 0 }, sections: null, layout: emptyNavLayout(), appBadge: true, playerBarAlways: false })
+export const nav = $state({ plugins: null, modules: null, mail: null, watch: null, seen: null, fresh: { docs: 0, mail: 0, watch: 0, watchErrors: 0 }, sections: null, layout: emptyNavLayout(), appBadge: true, playerBarAlways: false })
 
 // setPlayerBarAlways übernimmt die Einstellung "Musikleiste immer anzeigen" des Kontos
 // (GET /api/me playerBarAlways, Seite Erscheinungsbild); PlayerHost liest nav.playerBarAlways.
@@ -156,6 +156,11 @@ export function ensureNav(force = false) {
         const mods = await get('/modules').catch(() => null)
         nav.modules = Array.isArray(mods) ? mods.map((m) => m.id) : null
       }
+      // Plugins (internal/plugins): ohne gekoppelte Plugins eine leere Liste.
+      if (!nav.plugins || force) {
+        const list = await get('/plugins').catch(() => null)
+        nav.plugins = Array.isArray(list) ? list : nav.plugins || []
+      }
       await Promise.all([loadCounts(), (wikiData.loaded && !force) || !hasSection('wiki') ? null : refreshWikis()])
       loadedAt = Date.now()
     } finally {
@@ -163,6 +168,12 @@ export function ensureNav(force = false) {
     }
   })()
   return pending
+}
+
+// refreshPlugins lädt die Plugins des Kontos neu (Navigation und Kacheln der Übersicht).
+export async function refreshPlugins() {
+  const list = await get('/plugins').catch(() => null)
+  if (Array.isArray(list)) nav.plugins = list
 }
 
 // refreshMailCounts lädt nur die Zahlen der Mail neu (nach einer Meldung über neue Mails).

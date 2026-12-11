@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"slices"
 	"strconv"
 )
@@ -32,11 +33,21 @@ type navLayoutStored struct {
 
 func navLayoutKey(id int64) string { return "nav.rail." + strconv.FormatInt(id, 10) }
 
+// pluginNavID erkennt Einträge von Plugins in der Symbolleiste ("x:<id>", internal/plugins).
+// Sie dürfen in der Anordnung stehen wie Bereiche; ein Plugin, das es nicht mehr gibt, zeigt die
+// Oberfläche einfach nicht.
+var pluginNavID = regexp.MustCompile(`^x:[a-z][a-z0-9-]{0,31}$`)
+
+// maxPluginNav begrenzt die Zahl der Plugin-Einträge in einer Anordnung.
+const maxPluginNav = 64
+
+func knownNavID(id string) bool { return slices.Contains(Sections, id) || pluginNavID.MatchString(id) }
+
 // cleanNavList behält nur bekannte Bereiche, jeden einmal, in der gegebenen Reihenfolge.
 func cleanNavList(list []string) []string {
 	out := []string{}
 	for _, id := range list {
-		if slices.Contains(Sections, id) && !slices.Contains(out, id) {
+		if knownNavID(id) && !slices.Contains(out, id) {
 			out = append(out, id)
 		}
 	}
@@ -64,12 +75,12 @@ func pinOverview(order []string) []string {
 // mindestens ein eingeschalteter Bereich des Kontos bleibt sichtbar.
 func ValidateNavLayout(u User, l NavLayout) error {
 	for _, list := range [][]string{l.Order, l.Hidden} {
-		if len(list) > len(Sections) {
+		if len(list) > len(Sections)+maxPluginNav {
 			return ErrInvalidNavLayout
 		}
 		seen := map[string]bool{}
 		for _, id := range list {
-			if !slices.Contains(Sections, id) || seen[id] {
+			if !knownNavID(id) || seen[id] {
 				return ErrInvalidNavLayout
 			}
 			seen[id] = true

@@ -147,7 +147,7 @@
               <Icon name={byId[e.id]?.icon} size={18} />
               <label class="name">
                 <input type="checkbox" bind:checked={layout[i].on} />
-                <span>{t('overview.' + e.id + '.title')}</span>
+                <span>{byId[e.id]?.text || t('overview.' + e.id + '.title')}</span>
               </label>
               {#if cols > 1}
                 <!-- Nur ohne Maus sichtbar: dort gibt es kein Ziehen zwischen Spalten. -->

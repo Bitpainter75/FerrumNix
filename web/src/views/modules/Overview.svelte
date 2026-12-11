@@ -19,9 +19,9 @@
   import CustomizePage from '../overview/CustomizePage.svelte'
   import PageBar from '../PageBar.svelte'
   import { navigate } from '../../lib/router.svelte.js'
-  import { nav } from '../../lib/navstate.svelte.js'
+  import { nav, refreshPlugins } from '../../lib/navstate.svelte.js'
   import { get } from '../../lib/api.js'
-  import { t } from '../../lib/i18n.js'
+  import { t, currentLanguage } from '../../lib/i18n.js'
   import { availableTiles, visibleTiles, arrangeColumns } from '../../lib/overview.js'
   import BooksTile from '../overview/BooksTile.svelte'
   import CalendarTile from '../overview/CalendarTile.svelte'
@@ -30,6 +30,7 @@
   import WeatherTile from '../overview/WeatherTile.svelte'
   import NoteTile from '../overview/NoteTile.svelte'
   import CalcTile from '../overview/CalcTile.svelte'
+  import PluginTile from '../overview/PluginTile.svelte'
 
   // sub: "customize" zeigt die Seite Anpassen (/overview/customize) statt der Kacheln.
   let { me, onLogout, sub = '' } = $props()
@@ -47,7 +48,11 @@
   let customizing = $derived(sub === 'customize')
 
   // Kacheln abgeschalteter Bereiche (Bereiche je Konto) fallen weg.
-  let available = $derived(availableTiles(!!me?.isAdmin, modules, nav.sections))
+  let available = $derived(availableTiles(!!me?.isAdmin, modules, nav.sections, nav.plugins, currentLanguage()))
+  // Werte der Plugin-Kacheln mit jedem Auffrischen der Übersicht neu holen.
+  $effect(() => {
+    if (version > 0) refreshPlugins()
+  })
   let shown = $derived(visibleTiles(me?.dashboard, available))
 
   // Spalten wie eine Pinnwand: Breite messen, Zahl der Spalten daraus, Kacheln der Reihe nach
@@ -141,8 +146,12 @@
       {#each columns as col, ci (ci)}
         <div class="col">
           {#each col as tl (tl.id)}
-            {@const Tile = components[tl.id]}
-            <Tile {version} {modules} />
+            {#if tl.plugin}
+              <PluginTile {tl} />
+            {:else}
+              {@const Tile = components[tl.id]}
+              <Tile {version} {modules} />
+            {/if}
           {/each}
         </div>
       {/each}

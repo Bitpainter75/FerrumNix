@@ -57,9 +57,9 @@ func TestTokenRoundTrip(t *testing.T) {
 
 func baseManifest() Manifest {
 	return Manifest{API: 1, ID: "linux", Version: "0.1.0", Name: Text{"en": "Linux"}, AdminOnly: true,
-		Permissions: Permissions{Secrets: []Secret{{Name: "ssh", Type: "ssh-key"}}, Notify: true},
-		Tiles:       []Tile{{ID: "status", Kind: "status-list", Label: Text{"en": "Linux"}}},
-		Jobs:        []JobSpec{{ID: "refresh", Every: "5m"}},
+		Permissions:   Permissions{Secrets: []Secret{{Name: "ssh", Type: "ssh-key"}}, Notify: true},
+		Tiles:         []Tile{{ID: "status", Kind: "status-list", Label: Text{"en": "Linux"}}},
+		Jobs:          []JobSpec{{ID: "refresh", Every: "5m"}},
 		Notifications: map[string]Text{"down": {"en": "{host} is down", "de": "{host} ist nicht erreichbar"}}}
 }
 

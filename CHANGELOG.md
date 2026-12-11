@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Plugins: administrators can pair plugins under Settings, Plugins. A plugin is a separate program in its own container next to FerrumNix; it can bring its own pages, tiles for the overview, notifications and jobs. Pairing shows the rights a plugin asks for and needs a code from the plugin log; a new version that asks for more rights waits for approval. Credentials of a plugin are stored encrypted and only that plugin can read them. Plugins limited to the home network can only be used from the allowed networks (for example the home network or your VPN). Every change made through a plugin is logged. Without plugins nothing changes.
+
 ## 0.9.14
 
 - Photos: share a photo or a whole selection (also from different folders) with one link, from the selection bar or below the picture in the large view; the link shows the photos as a small gallery with optional ZIP download. "Send" hands the photo files to another app through the share menu of the device (where the browser supports it).

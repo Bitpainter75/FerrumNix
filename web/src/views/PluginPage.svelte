@@ -1,0 +1,125 @@
+<script>
+  // Seite eines Plugins (/x/<id>/...). Die Oberfläche bringt das Plugin als Web Component in
+  // einem ES-Modul mit; der Kern liefert es aus der eigenen Herkunft (/plugins/<id>/<sha>.js),
+  // nur wenn sein Hash zur Zustimmung passt. Das Element bekommt die Eigenschaft "ferrumnix" mit
+  // den Bausteinen des Kerns (API, Rückfragen, Navigation, Sprache) und die Eigenschaft "path"
+  // (Unterpfad nach /x/<id>/). Farben und Schriften erbt es über die CSS-Variablen der Seite.
+  import { onDestroy } from 'svelte'
+  import AppFrame from './AppFrame.svelte'
+  import PageBar from './PageBar.svelte'
+  import Icon from './Icon.svelte'
+  import { t, currentLanguage, errorText } from '../lib/i18n.js'
+  import { nav, ensureNav } from '../lib/navstate.svelte.js'
+  import { navigate } from '../lib/router.svelte.js'
+  import { askConfirm, askText, askChoice } from '../lib/ask.svelte.js'
+  import { pluginApi, pluginPath, textIn } from '../lib/plugins.js'
+
+  let { me, onLogout, id, rest = '' } = $props()
+
+  let host = $state(null)
+  let error = $state('')
+  let el = null
+  let loadedFor = ''
+
+  let entry = $derived((nav.plugins || []).find((p) => p.id === id) || null)
+  let lang = $derived(currentLanguage())
+  let title = $derived(entry ? textIn(entry.name, lang) || id : id)
+
+  $effect(() => {
+    if (nav.plugins === null) ensureNav()
+  })
+
+  // Bausteine des Kerns für das Plugin. Alles läuft über den Kern; das Plugin kennt keine
+  // Sitzung und kein Cookie.
+  function coreFor(pluginId) {
+    return {
+      id: pluginId,
+      apiBase: '/api/x/' + pluginId,
+      get lang() {
+        return currentLanguage()
+      },
+      api: (method, path, body) => pluginApi(pluginId, method, path, body),
+      get: (path) => pluginApi(pluginId, 'GET', path),
+      post: (path, body) => pluginApi(pluginId, 'POST', path, body ?? {}),
+      wsUrl: (path) => (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/x/' + pluginId + '/' + String(path || '').replace(/^\/+/, ''),
+      confirm: (message, opts) => askConfirm(message, opts),
+      ask: (message, initial, opts) => askText(message, initial, opts),
+      choose: (title, message, choices, opts) => askChoice(title, message, choices, opts),
+      navigate: (sub) => navigate(pluginPath(pluginId, sub)),
+      errorText: (err) => errorText(err),
+    }
+  }
+
+  // Modul laden und Element einhängen, einmal je Plugin und Fassung des Moduls.
+  $effect(() => {
+    const e = entry
+    const target = host
+    if (!e || !target || e.blocked || !e.module || !e.element) return
+    const key = e.id + '|' + e.module
+    if (key === loadedFor) return
+    loadedFor = key
+    error = ''
+    ;(async () => {
+      try {
+        await import(/* @vite-ignore */ e.module)
+        await customElements.whenDefined(e.element)
+        if (loadedFor !== key) return
+        el?.remove()
+        el = document.createElement(e.element)
+        el.ferrumnix = coreFor(e.id)
+        el.path = rest
+        target.replaceChildren(el)
+      } catch (err) {
+        loadedFor = ''
+        error = t('plugins.loadFailed')
+        console.warn('plugin ui', e.id, err)
+      }
+    })()
+  })
+
+  // Unterpfad weitergeben, ohne das Element neu zu bauen.
+  $effect(() => {
+    const r = rest
+    if (el) el.path = r
+  })
+
+  onDestroy(() => {
+    el?.remove()
+    el = null
+  })
+</script>
+
+<AppFrame {me} {onLogout}>
+  <PageBar icon={entry?.icon || 'server'} {title} />
+  {#if nav.plugins === null}
+    <p class="dim">{t('app.loading')}</p>
+  {:else if !entry}
+    <p class="dim">{t('notfound')}</p>
+  {:else if entry.blocked}
+    <div class="card note"><Icon name="lock" size={20} /><p>{t('plugins.blocked')}</p></div>
+  {:else if !entry.reachable}
+    <div class="card note"><Icon name="info" size={20} /><p>{t('plugins.unreachable')}</p></div>
+  {:else if !entry.module}
+    <p class="dim">{t('plugins.noUi')}</p>
+  {/if}
+  {#if error}<p class="error">{error}</p>{/if}
+  <div class="plugin-host" bind:this={host} class:hidden={!entry || entry.blocked || !entry.module}></div>
+</AppFrame>
+
+<style>
+  .note {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 14px 16px;
+  }
+  .note p {
+    margin: 0;
+  }
+  .plugin-host {
+    min-height: 200px;
+  }
+  .plugin-host.hidden {
+    display: none;
+  }
+</style>

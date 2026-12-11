@@ -10,6 +10,7 @@ import { docsRoute } from './files.js'
 import { wikiRoute } from './wiki.js'
 import { backupPath } from './backup.js'
 import { sectionOn } from './sections.js'
+import { railPluginEntries } from './plugins.js'
 
 // activeNav bestimmt aus einer zerlegten Route (parseRoute) den aktiven Eintrag.
 export function activeNav(route) {
@@ -28,6 +29,8 @@ export function activeNav(route) {
       return route.view
     case 'wiki':
       return 'wiki:' + route.id
+    case 'plugin':
+      return 'x:' + route.id
     case 'module': {
       if (route.id === 'files') {
         const rest = route.rest || ''
@@ -53,7 +56,9 @@ export { overviewPath }
 // Zahl (neu seit dem letzten Besuch, lib/navseen.js) am Symbol steht. admin: Backup nur für
 // Administratoren (der Server meldet das Modul ohnehin nur ihnen). enabled: die für das Konto
 // eingeschalteten Bereiche (GET /api/me, lib/sections.js); null heißt alle.
-export function railEntries(mods, wikis = [], enabled = null) {
+// plugins: die Plugins des Kontos (GET /api/plugins) mit ihrer Sprache lang; sie stehen vor der
+// Verwaltung.
+export function railEntries(mods, wikis = [], enabled = null, plugins = null, lang = 'en') {
   const on = (id) => sectionOn(enabled, id)
   const has = (id) => !!mods && mods.includes(id) && on(id)
   const out = []
@@ -83,6 +88,7 @@ export function railEntries(mods, wikis = [], enabled = null) {
   // 2026-12-11: eigener Eintrag über den Einstellungen, öffnet die Übersicht, Symbol der Pläne) und
   // "Einstellungen", dessen Leiste Einstellungen, Konten, Auf Server übertragen und System nennt.
   // Verwaltung ist kein Bereich und bleibt Administratoren immer.
+  out.push(...railPluginEntries(plugins, lang))
   const admin = (id) => !!mods && mods.includes(id)
   if (admin('backup')) out.push({ id: 'backup', icon: 'backup', label: 'module.backup', path: backupPath('') })
   if (admin('settings') || admin('accounts')) {
