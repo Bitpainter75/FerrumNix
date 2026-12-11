@@ -223,6 +223,65 @@
     else if (e.key === 'ArrowRight') step(1)
   }
 
+  // Bilder randlos (Patrick, 2026-12-11): Leisten liegen über dem Bild und blenden nach kurzer
+  // Ruhe der Maus aus, Bewegung blendet sie ein; auf dem Handy schaltet ein Tipp. Dazu Vollbild.
+  let immersive = $derived(kind === 'image')
+  let chromeHidden = $state(false)
+  let overChrome = false
+  let hideTimer = null
+  function wake() {
+    chromeHidden = false
+    clearTimeout(hideTimer)
+    if (!immersive) return
+    hideTimer = setTimeout(() => {
+      // Nicht, solange die Maus auf einer Leiste steht oder ein Dialog bzw. Menü offen ist.
+      if (overChrome || sharing || document.querySelector('[role="dialog"]:not(.viewer), [role="menu"]')) return wake()
+      chromeHidden = true
+    }, 2500)
+  }
+  $effect(() => {
+    immersive
+    file?.path
+    wake()
+    return () => clearTimeout(hideTimer)
+  })
+  function pointermove(e) {
+    if (e.pointerType === 'mouse') wake()
+  }
+  // Tipp auf das Bild (nicht nach Ziehen oder zwei Fingern) schaltet die Leisten.
+  let tapStart = null
+  function stageDown(e) {
+    tapStart = e.pointerType === 'mouse' || !e.isPrimary ? null : { x: e.clientX, y: e.clientY, t: Date.now() }
+  }
+  function stageUp(e) {
+    if (!tapStart || !immersive) return (tapStart = null)
+    const moved = Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y)
+    if (moved < 10 && Date.now() - tapStart.t < 400) {
+      if (chromeHidden) wake()
+      else {
+        clearTimeout(hideTimer)
+        chromeHidden = true
+      }
+    }
+    tapStart = null
+  }
+
+  let viewerEl = $state()
+  let isFullscreen = $state(false)
+  function toggleFullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
+    else viewerEl?.requestFullscreen?.().catch(() => {})
+  }
+  $effect(() => {
+    const on = () => (isFullscreen = !!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', on)
+    return () => {
+      document.removeEventListener('fullscreenchange', on)
+      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
+    }
+  })
+  const canFullscreen = typeof document !== 'undefined' && !!document.documentElement.requestFullscreen
+
   // Gezoomtes Bild (ZoomImage): Wischen verschiebt dann das Bild statt zu blättern.
   let zoomed = $state(false)
   let touchX = null
@@ -247,8 +306,9 @@
     {/key}
   {/await}
 {:else if file}
-  <div class="viewer" class:doc={kind === 'text' || kind === 'markdown' || kind === 'other' || isArchive} role="dialog" tabindex="-1" aria-modal="true" aria-label={file.name} ontouchstart={touchstart} ontouchend={touchend}>
-    <header>
+  <div class="viewer" class:doc={kind === 'text' || kind === 'markdown' || kind === 'other' || isArchive} class:immersive class:hidden-chrome={immersive && chromeHidden} role="dialog" tabindex="-1" aria-modal="true" aria-label={file.name} ontouchstart={touchstart} ontouchend={touchend} onpointermove={pointermove} bind:this={viewerEl}>
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <header onpointerenter={() => (overChrome = true)} onpointerleave={() => (overChrome = false)}>
       <div class="title">
         <strong>{file.name}</strong>
         <span class="dim"><span>{formatBytes(file.size)}</span> {#if file.mtime}<span>{formatDateTime(file.mtime * 1000)}</span>{/if}</span>
@@ -264,6 +324,7 @@
       {#if kind === 'markdown' || kind === 'text'}<WidthMenu />{/if}
       {#if kind === 'image' && onimageedit && isEditableImage(file.name) && (file.docId ? file.canEditDoc : canImage && !fileUrls)}<button class="btn" data-write onclick={() => onimageedit(file)} title={t('image.edit')} aria-label={t('image.edit')}><Icon name="crop" /></button>{/if}
       {#if kind === 'pdf' && onpdfedit && (file.docId ? file.canEditDoc && pdfok : canPdf)}<button class="btn" onclick={() => onpdfedit(file)} title={t('pdf.edit')}><Icon name="pages" /></button>{/if}
+      {#if immersive && canFullscreen}<button class="btn" onclick={toggleFullscreen} title={t('books.fullscreen')} aria-label={t('books.fullscreen')}><Icon name={isFullscreen ? 'collapse' : 'expand'} /></button>{/if}
       {#if downloadHref}<a class="btn" href={downloadHref} title={t('files.download')}><Icon name="download" /></a>{/if}
       {#if file.docId && file.canShare}<button class="btn" data-write onclick={() => (sharing = file)} title={t('share.action')} aria-label={t('share.action')}><Icon name="share" /></button>{/if}
       {#if file.docId && canMail}<button class="btn" data-write onclick={() => navigate(mailDocsPath([file.docId]))} title={t('docmail.send')} aria-label={t('docmail.send')}><Icon name="mail" /></button>{/if}
@@ -271,7 +332,8 @@
       <button class="btn" onclick={onclose} title={t('files.close')}><Icon name="close" /></button>
     </header>
 
-    <div class="stage" class:doc={kind === 'text' || kind === 'markdown'} bind:this={stageEl} style:--md-width={readingPx(reading.width) + 'px'}>
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="stage" class:doc={kind === 'text' || kind === 'markdown'} bind:this={stageEl} style:--md-width={readingPx(reading.width) + 'px'} onpointerdown={stageDown} onpointerup={stageUp}>
       {#if isArchive}
         <ArchiveView {area} {path} canWrite={canEdit} {onextracted} />
       {:else if kind === 'image'}
@@ -318,7 +380,8 @@
       {/if}
     </div>
 
-    {#if footer}<div class="vfoot">{@render footer(file)}</div>{/if}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    {#if footer}<div class="vfoot" onpointerenter={() => (overChrome = true)} onpointerleave={() => (overChrome = false)}>{@render footer(file)}</div>{/if}
     {#if index > 0}
       <button class="nav prev" onclick={() => step(-1)} aria-label="previous"><Icon name="chevron-left" size={28} /></button>
     {/if}
@@ -425,6 +488,51 @@
     padding: 6px 12px;
     padding-bottom: calc(6px + env(safe-area-inset-bottom));
     border-top: 1px solid rgb(255 255 255 / 0.08);
+  }
+
+  /* Bilder randlos: Leisten über dem Bild, mit Verlauf, blenden aus (hidden-chrome). */
+  .viewer.immersive header,
+  .viewer.immersive .vfoot {
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: 2;
+    border: none;
+    transition: opacity 0.25s ease;
+  }
+
+  .viewer.immersive header {
+    top: 0;
+    background: linear-gradient(rgb(0 0 0 / 0.65), rgb(0 0 0 / 0));
+  }
+
+  .viewer.immersive .vfoot {
+    bottom: 0;
+    background: linear-gradient(rgb(0 0 0 / 0), rgb(0 0 0 / 0.65));
+  }
+
+  .viewer.immersive {
+    background: #000;
+  }
+
+  .viewer.immersive .stage {
+    padding: 0;
+  }
+
+  .viewer.immersive .nav {
+    z-index: 2;
+    transition: opacity 0.25s ease;
+  }
+
+  .viewer.hidden-chrome header,
+  .viewer.hidden-chrome .vfoot,
+  .viewer.hidden-chrome .nav {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .viewer.hidden-chrome {
+    cursor: none;
   }
 
   .stage {
