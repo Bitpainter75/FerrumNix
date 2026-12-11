@@ -27,8 +27,10 @@ describe('activeNav', () => {
 
 describe('railEntries', () => {
   it('lists the sections with module checks and badges', () => {
-    const r = railEntries(['mail', 'music', 'backup'], [{ id: 3, alias: 'Doku', site: null }])
-    expect(r.map((e) => e.id)).toEqual(['overview', 'files', 'docs', 'mail', 'wiki', 'books', 'photos', 'music', 'admin'])
+    const r = railEntries(['mail', 'music', 'backup', 'settings'], [{ id: 3, alias: 'Doku', site: null }])
+    // Backup steht über den Einstellungen (Patrick, 2026-12-11).
+    expect(r.map((e) => e.id)).toEqual(['overview', 'files', 'docs', 'mail', 'wiki', 'books', 'photos', 'music', 'backup', 'admin'])
+    expect(r.find((e) => e.id === 'backup')).toMatchObject({ icon: 'backup', path: '/m/backup' })
     expect(r.filter((e) => e.badge).map((e) => e.badge)).toEqual(['docs', 'mail'])
     expect(r.find((e) => e.id === 'wiki').menu).toHaveLength(1)
   })
@@ -41,7 +43,7 @@ describe('railEntries', () => {
     expect(railActive('docs:inbox:4')).toBe('docs')
     expect(railActive('wiki:2')).toBe('wiki')
     expect(railActive('mail')).toBe('mail')
-    expect(railActive('backup')).toBe('admin')
+    expect(railActive('backup')).toBe('backup')
     // Bereiche liegt unter Einstellungen, auch über die frühere Adresse in der Ablage.
     expect(railActive(activeNav(parseRoute('/m/areas')))).toBe('admin')
     expect(railActive(activeNav(parseRoute('/m/files/areas')))).toBe('admin')
@@ -117,6 +119,9 @@ describe('nav layout', () => {
   })
 
   it('never moves the overview or settings and nothing past them', () => {
+    // Backup und Einstellungen bleiben unten, nichts kommt dahinter.
+    expect(moveNavEntry(['overview', 'files', 'mail', 'backup', 'admin'], 'files', 9)).toEqual(['overview', 'mail', 'files', 'backup', 'admin'])
+    expect(moveNavEntry(['overview', 'files', 'backup', 'admin'], 'backup', 0)).toEqual(['overview', 'files', 'backup', 'admin'])
     const list = ['overview', 'files', 'mail', 'admin']
     expect(moveNavEntry(list, 'overview', 2)).toEqual(list)
     expect(moveNavEntry(list, 'admin', 0)).toEqual(list)

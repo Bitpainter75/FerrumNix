@@ -69,7 +69,6 @@
   })
   // Backup hat einen eigenen Abschnitt mit Unterseiten statt eines Eintrags unter Verwaltung.
   let adminModules = $derived(modules.filter((m) => m.id !== 'files' && m.id !== 'backup' && m.id !== 'bookmarks' && m.id !== 'watch' && m.id !== 'contacts' && m.id !== 'calendar' && m.id !== 'mail' && m.id !== 'music' && m.id !== 'lyrion' && m.id !== 'widgets' && m.id !== 'vault'))
-  let hasBackup = $derived(modules.some((m) => m.id === 'backup'))
   let backupPage = $derived(active?.id === 'backup' ? pageOf(current.rest).page : null)
   // "Verbindungen" (SFTP für die Zwei-Fenster-Ansicht) ist eine Unterseite des Moduls deploy
   // mit eigenem Eintrag in der Leiste.
@@ -152,6 +151,15 @@
   <AppFrame {me} {onLogout}>
     {#snippet sidebar()}
       <nav class="nav">
+        {#if active?.id === 'backup'}
+          <!-- Backup hat einen eigenen Eintrag in der Symbolleiste (Patrick, 2026-12-11). -->
+          <div class="section">{t('module.backup')}</div>
+          {#each backupPages as p (p.id)}
+            <a href={backupPath(p.id)} class:active={backupPage === p.id} onclick={(e) => go(e, backupPath(p.id))}>
+              <Icon name={p.icon} />{t(p.label)}
+            </a>
+          {/each}
+        {:else}
         <div class="section">{t('frame.admin')}</div>
         {#each adminModules as m (m.id)}
           <a href={modulePath(m.id)} class:active={active?.id === m.id && !(m.id === 'deploy' && connectionsPage)} onclick={(e) => go(e, modulePath(m.id))}>
@@ -168,13 +176,6 @@
             </a>
           {/if}
         {/each}
-        {#if hasBackup}
-          <div class="section">{t('module.backup')}</div>
-          {#each backupPages as p (p.id)}
-            <a href={backupPath(p.id)} class:active={backupPage === p.id} onclick={(e) => go(e, backupPath(p.id))}>
-              <Icon name={p.icon} />{t(p.label)}
-            </a>
-          {/each}
         {/if}
       </nav>
     {/snippet}

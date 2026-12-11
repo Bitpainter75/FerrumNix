@@ -10,7 +10,7 @@
   import { t } from '../lib/i18n.js'
   import { navigate, route } from '../lib/router.svelte.js'
   import ContextMenu from './files/ContextMenu.svelte'
-  import { activeNav, logoPath, orderRail, railActive, railEntries, visibleRail } from '../lib/appnav.js'
+  import { activeNav, isFixedNav, logoPath, orderRail, railActive, railEntries, visibleRail } from '../lib/appnav.js'
   import { nav, ensureNav, startNavRefresh, updateNavLayout } from '../lib/navstate.svelte.js'
   import { startPath } from '../lib/sections.js'
   import { accountPath } from '../lib/account.js'
@@ -42,7 +42,7 @@
   function openCtx(ev, e) {
     ev.preventDefault()
     const items = []
-    if (e.id !== 'admin' && entries.filter((x) => x.id !== 'admin').length > 1) {
+    if (!isFixedNav(e.id) && entries.filter((x) => !isFixedNav(x.id)).length > 1) {
       items.push({ icon: 'eye-slash', label: t('navlayout.hide'), action: () => hideEntry(e.id) })
     }
     items.push({ icon: 'sliders', label: t('navlayout.customize'), action: () => go(accountPath('navigation')) })
@@ -50,7 +50,7 @@
   }
   function hideEntry(id) {
     const l = nav.layout
-    updateNavLayout({ order: orderRail(railEntries(nav.modules, wikiData.list, nav.sections), l).map((x) => x.id).filter((x) => x !== 'admin'), hidden: [...l.hidden.filter((x) => x !== id), id] })
+    updateNavLayout({ order: orderRail(railEntries(nav.modules, wikiData.list, nav.sections), l).map((x) => x.id).filter((x) => !isFixedNav(x)), hidden: [...l.hidden.filter((x) => x !== id), id] })
   }
 
   // Zahl am Symbol: nur was seit dem letzten Besuch des Abschnitts neu ist (lib/navseen.js); im

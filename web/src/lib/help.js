@@ -23,6 +23,7 @@ const chapters = {
   watch: '11-bookmarks-watch.html',
   vault: '12-passwords.html',
   admin: '14-administration.html',
+  backup: '14-administration.html',
 }
 
 // Seiten des Kontos (lib/account.js): beschrieben sind sie dort, wo die Funktion erklärt wird.

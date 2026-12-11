@@ -79,15 +79,22 @@ export function railEntries(mods, wikis = [], enabled = null) {
   if (has('bookmarks')) out.push({ id: 'bookmarks', icon: 'bookmark', label: 'bookmarks.title', path: bookmarksPath(null) })
   if (has('vault')) out.push({ id: 'vault', icon: 'key', label: 'vault.title', path: '/m/vault' })
   if (has('watch')) out.push({ id: 'watch', icon: 'eye', label: 'watch.title', path: watchPath(), badge: 'watch' })
-  // Verwaltung (nur Administratoren, der Server meldet ihnen die Module): ein Eintrag
-  // "Einstellungen", dessen Leiste Einstellungen, Konten, System und Backup nennt.
+  // Verwaltung (nur Administratoren, der Server meldet ihnen die Module): "Backup" (Patrick,
+  // 2026-12-11: eigener Eintrag über den Einstellungen, öffnet die Übersicht, Symbol der Pläne) und
+  // "Einstellungen", dessen Leiste Einstellungen, Konten, Auf Server übertragen und System nennt.
   // Verwaltung ist kein Bereich und bleibt Administratoren immer.
   const admin = (id) => !!mods && mods.includes(id)
-  if (admin('settings') || admin('accounts') || admin('backup')) {
-    out.push({ id: 'admin', icon: 'settings', label: 'module.settings', path: admin('settings') ? '/m/settings' : backupPath('') })
+  if (admin('backup')) out.push({ id: 'backup', icon: 'backup', label: 'module.backup', path: backupPath('') })
+  if (admin('settings') || admin('accounts')) {
+    out.push({ id: 'admin', icon: 'settings', label: 'module.settings', path: admin('settings') ? '/m/settings' : '/m/accounts' })
   }
   return out
 }
+
+// fixedNav: Einträge am Ende der Symbolleiste in fester Reihenfolge (Backup, dann Einstellungen),
+// weder verschiebbar noch ausblendbar.
+export const fixedNav = ['backup', 'admin']
+export const isFixedNav = (id) => fixedNav.includes(id)
 
 // Eigene Anordnung der Symbolleiste je Konto (GET/PUT /api/me/nav-layout): order nennt die
 // Kennungen der Einträge in der gewünschten Reihenfolge, hidden die ausgeblendeten. Die
@@ -115,8 +122,8 @@ export function normalizeNavLayout(l) {
 // nächsten Vorgänger der Vorgabe, der schon steht, sonst an den Anfang. Die Übersicht immer
 // zuerst, "Einstellungen" zuletzt, egal was in order steht.
 export function orderRail(entries, layout) {
-  const list = (entries || []).filter((e) => e.id !== 'admin' && e.id !== pinnedNav)
-  const admin = (entries || []).filter((e) => e.id === 'admin')
+  const list = (entries || []).filter((e) => !isFixedNav(e.id) && e.id !== pinnedNav)
+  const admin = fixedNav.map((id) => (entries || []).find((e) => e.id === id)).filter(Boolean)
   const first = (entries || []).filter((e) => e.id === pinnedNav)
   const order = layout?.order || []
   const out = order.map((id) => list.find((e) => e.id === id)).filter(Boolean)
@@ -140,8 +147,8 @@ export function orderRail(entries, layout) {
 export function visibleRail(entries, layout) {
   const ordered = orderRail(entries, layout)
   const hidden = layout?.hidden || []
-  const shown = ordered.filter((e) => e.id === 'admin' || !hidden.includes(e.id))
-  return shown.some((e) => e.id !== 'admin') ? shown : ordered
+  const shown = ordered.filter((e) => isFixedNav(e.id) || !hidden.includes(e.id))
+  return shown.some((e) => !isFixedNav(e.id)) ? shown : ordered
 }
 
 // moveNavEntry verschiebt in der Liste ids den Eintrag id an die Stelle to und liefert die neue
@@ -149,11 +156,12 @@ export function visibleRail(entries, layout) {
 // bewegen sich nicht, nichts kommt vor die Übersicht und nichts hinter die Einstellungen.
 export function moveNavEntry(ids, id, to) {
   const from = ids.indexOf(id)
-  if (from < 0 || id === pinnedNav || id === 'admin') return ids.slice()
+  if (from < 0 || id === pinnedNav || isFixedNav(id)) return ids.slice()
   const out = ids.slice()
   out.splice(from, 1)
   const min = out[0] === pinnedNav ? 1 : 0
-  const max = out[out.length - 1] === 'admin' ? out.length - 1 : out.length
+  let max = out.length
+  while (max > 0 && isFixedNav(out[max - 1])) max--
   out.splice(Math.max(min, Math.min(to, max)), 0, id)
   return out
 }
@@ -161,12 +169,12 @@ export function moveNavEntry(ids, id, to) {
 // bottomTabs: die Einträge der unteren Leiste auf dem Handy, die ersten vier sichtbaren ohne
 // "Einstellungen" (die stehen in der Schublade).
 export function bottomTabs(visible, n = 4) {
-  return (visible || []).filter((e) => e.id !== 'admin').slice(0, n)
+  return (visible || []).filter((e) => !isFixedNav(e.id)).slice(0, n)
 }
 
 // Module der Verwaltung, die unter dem Eintrag "Einstellungen" liegen ("deploy" ist die Seite
 // "Auf Server übertragen", "areas" die Seite Bereiche ohne eigenes Modul unter /m/areas).
-const adminIds = ['settings', 'accounts', 'areas', 'system', 'backup', 'deploy']
+const adminIds = ['settings', 'accounts', 'areas', 'system', 'deploy']
 
 // railActive ordnet den aktiven Eintrag der Navigation (activeNav) einem Eintrag der
 // Symbolleiste zu: alle Dokument-Ansichten gehören zu "docs", jedes Wiki zu "wiki".
@@ -182,6 +190,6 @@ export function railActive(active) {
 // eigenen Reihenfolge, die Übersicht und die Einstellungen übersprungen. Gibt es keinen solchen,
 // der übergebene Rückfall (Startseite).
 export function logoPath(visible, fallback = '/') {
-  const e = (visible || []).find((x) => x.id !== 'overview' && x.id !== 'admin' && x.path)
+  const e = (visible || []).find((x) => x.id !== 'overview' && !isFixedNav(x.id) && x.path)
   return e ? e.path : fallback
 }

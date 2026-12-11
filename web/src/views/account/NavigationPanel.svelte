@@ -6,7 +6,7 @@
   import { onDestroy } from 'svelte'
   import Icon from '../Icon.svelte'
   import { t } from '../../lib/i18n.js'
-  import { moveNavEntry, orderRail, pinnedNav, railEntries, visibleRail } from '../../lib/appnav.js'
+  import { isFixedNav, moveNavEntry, orderRail, pinnedNav, railEntries, visibleRail } from '../../lib/appnav.js'
   import { nav, ensureNav, flushNavLayout, updateNavLayout } from '../../lib/navstate.svelte.js'
   import { wikiData } from '../../lib/wikistore.svelte.js'
 
@@ -15,10 +15,10 @@
 
   let all = $derived(railEntries(nav.modules, wikiData.list, nav.sections))
   let ordered = $derived(orderRail(all, nav.layout))
-  let entries = $derived(ordered.filter((e) => e.id !== 'admin'))
-  let admin = $derived(ordered.find((e) => e.id === 'admin'))
+  let entries = $derived(ordered.filter((e) => !isFixedNav(e.id)))
+  let fixed = $derived(ordered.filter((e) => isFixedNav(e.id)))
   let hidden = $derived(nav.layout.hidden)
-  let visibleCount = $derived(visibleRail(all, nav.layout).filter((e) => e.id !== 'admin').length)
+  let visibleCount = $derived(visibleRail(all, nav.layout).filter((e) => !isFixedNav(e.id)).length)
   let custom = $derived(nav.layout.order.length > 0 || nav.layout.hidden.length > 0)
   // Die ersten vier sichtbaren stehen auf dem Handy in der unteren Leiste.
   let tabIds = $derived(entries.filter((e) => !hidden.includes(e.id)).slice(0, 4).map((e) => e.id))
@@ -121,13 +121,13 @@
         {/if}
       </li>
     {/each}
-    {#if admin}
+    {#each fixed as admin (admin.id)}
       <li class="card row fixed">
         <span class="grip"></span>
         <span class="ico"><Icon name={admin.icon} size={20} /></span>
         <span class="name">{t(admin.label)} <span class="tag dim">{t('navlayout.alwaysLast')}</span></span>
       </li>
-    {/if}
+    {/each}
   </ul>
 
   <p class="dim hint">{t('navlayout.adminHint')}</p>
