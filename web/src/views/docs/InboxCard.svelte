@@ -204,10 +204,10 @@
         <span class="lbl">{t('docs.correspondent')}</span>
         <CorrespondentPicker value={correspondentId} disabled={!canWrite} onchange={(id) => (correspondentId = id)} />
       </div>
-      <label>
+      <div>
         <span class="lbl">{t('docs.date')}</span>
-        <DateInput value={date} disabled={!canWrite} onchange={(v) => (date = v)} />
-      </label>
+        <DateInput value={date} disabled={!canWrite} onchange={(v) => (date = v)} aria-label={t('docs.date')} />
+      </div>
       {#if docData.types.length}
         <div>
           <span class="lbl">{t('doctypes.type')}</span>
@@ -382,7 +382,7 @@
   }
 
   label input,
-  label :global(input[type='date']) {
+  .grid :global(input[type='date']) {
     margin: 0;
   }
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Documents: on the inbox card the date field lines up with the correspondent field next to it (same height and text size).
+
 ## 0.9.11
 
 - Documents: the date field can be typed in again. In the details panel the cursor no longer jumps out after the day or month, the year takes all four digits, and half typed dates are not saved; the same field is used on inbox cards, in bulk editing and for the date range filter.
