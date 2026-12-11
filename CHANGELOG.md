@@ -2,16 +2,16 @@
 
 ## 0.9.13
 
+- Documents: an .eml file in an inbox that cannot be converted is remembered across restarts; before, every restart tried each such file again until the conversion timed out (3 minutes each), and new documents waited meanwhile.
+- Documents: a picture that text recognition cannot read (for example a CMYK JPEG or an HEIC photo saved as .jpg) is converted first and recognized again instead of failing.
+- Documents: the details panel and the inbox card of a duplicate show where the existing document is stored (area, folder and file).
+- Documents: "Compare" on a duplicate (inbox card, context menu, details panel) shows the new and the existing document large side by side with their details, and either one can be deleted from there.
+- Documents: after deleting one of the two in "Compare", the view moves on to the next duplicate and only closes when none is left.
+- Documents: new setting "Pictures in the inbox". With "Recognize on request or when filing" a photo or scan in an inbox stays a picture, so it can be cropped and rotated first; "Recognize text" on the inbox card, in the details panel or the selection bar turns it into a searchable PDF, and filing does the same at the new place. The default stays as before: pictures are recognized right away.
 - The back button or gesture (phone and browser) now closes the topmost open view instead of leaving the page: the viewer (also in Photos), dialogs, editors, the book reader, the full player, the duplicate comparison and context menus. Opening Files no longer leaves an extra entry, so back from Files goes to the previous page.
 
 ## 0.9.12
 
-- Documents: an .eml file in an inbox that cannot be converted is remembered across restarts; before, every restart tried each such file again until the conversion timed out (3 minutes each), and new documents waited meanwhile.
-- Documents: a picture that text recognition cannot read (for example a CMYK JPEG or an HEIC photo saved as .jpg) is converted first and recognized again instead of failing.
-- Documents: the details panel and the inbox card of a duplicate show where the existing document is stored (area, folder and file).
-- Documents: after deleting one of the two in "Compare", the view moves on to the next duplicate and only closes when none is left.
-- Documents: new setting "Pictures in the inbox". With "Recognize on request or when filing" a photo or scan in an inbox stays a picture, so it can be cropped and rotated first; "Recognize text" on the inbox card, in the details panel or the selection bar turns it into a searchable PDF, and filing does the same at the new place. The default stays as before: pictures are recognized right away.
-- Documents: "Compare" on a duplicate (inbox card, context menu, details panel) shows the new and the existing document large side by side with their details, and either one can be deleted from there.
 - Photos: as soon as photo folders are chosen, the server makes the thumbnails in the background, newest photos first, so the Photos view does not have to be open; tiles you are looking at still come first.
 - Photos: thumbnails load in order, the tiles you can see first, then those below and above, at most four at a time; tiles outside the view no longer hold up the visible ones.
 - Photos: opening a picture no longer stays black while thumbnails are still being made; the grid pauses new thumbnails while the large view is open. Thumbnails that were started are finished and kept even when you leave the page, and thumbnails of large JPEG photos are made several times faster.
