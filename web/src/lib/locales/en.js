@@ -3889,6 +3889,7 @@ export default {
   "error.doc_load_failed": "The editor could not open the file.",
   "about.purpose.eo-cryptpad": "Build of the Euro-Office editors for use without a Document Server",
   "about.purpose.eo-x2t": "Conversion between office files and the editor format in the browser",
+  "about.purpose.eo-core": "Thumbnails of office and text files on the server, font list of the editors",
   "about.purpose.font-liberation": "Fonts (metric compatible with Arial, Times New Roman, Courier New)",
   "about.purpose.font-crosextra": "Fonts (metric compatible with Calibri and Cambria)",
   "about.purpose.font-dejavu": "Fonts",

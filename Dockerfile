@@ -25,12 +25,13 @@ RUN if [ -f /src/help/cloud/de/index.html ]; then FERRUMNIX_HELP=/src/help/cloud
     else FERRUMNIX_NO_HELP=1 npm run build; fi
 
 # Office-Editor (Euro-Office): Editoren, x2t als WebAssembly und Schriften als Ordner,
-# dazu das Werkzeug für eigene Schriften, zusammengestellt von docker/eurooffice/prepare.sh
+# dazu das Werkzeug für eigene Schriften und x2t für Vorschaubilder, zusammengestellt von
+# docker/eurooffice/prepare.sh
 # (Fassungen, Prüfsummen und Schriftliste stehen dort). Ubuntu wie in FerrumPix: dieselben
 # Schriftpakete, und allfontsgen ist gegen glibc gebaut.
 FROM docker.io/library/ubuntu:26.04 AS eurooffice
 ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip brotli binutils xz-utils \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip brotli binutils xz-utils gcc libc6-dev \
         fonts-noto-core fonts-roboto-unhinted fonts-open-sans fonts-lato fonts-montserrat fonts-adobe-sourcesans3 \
         fonts-nunito fonts-inter \
     && rm -rf /var/lib/apt/lists/*

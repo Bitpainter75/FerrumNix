@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Bitpainter75/FerrumNix/internal/eurooffice"
 	"github.com/dhowden/tag"
 	"golang.org/x/image/tiff"
 )
@@ -41,6 +42,7 @@ const (
 	srcOffice              // gespeicherte Miniatur in OpenDocument und Office Open XML
 	srcFFImage             // Bildformate über ffmpeg (thumbextra.go), auch lineares Licht
 	srcLayered             // Gesamtbild aus .ora und .kra (thumbextra.go)
+	srcRender              // erste Seite über x2t aus Euro-Office (thumbrender.go)
 )
 
 var thumbSourceByExt = map[string]thumbSource{
@@ -57,6 +59,7 @@ var thumbSourceByExt = map[string]thumbSource{
 	".oga": srcAudio, ".opus": srcAudio,
 	".odt": srcOffice, ".ods": srcOffice, ".odp": srcOffice, ".odg": srcOffice,
 	".docx": srcOffice, ".xlsx": srcOffice, ".pptx": srcOffice,
+	".doc": srcRender, ".xls": srcRender, ".ppt": srcRender, ".rtf": srcRender, ".txt": srcRender,
 	".jpe": srcImage, ".jfif": srcImage, ".jps": srcImage, ".apng": srcImage,
 	".ora": srcLayered, ".kra": srcLayered,
 }
@@ -111,12 +114,16 @@ func (m *Module) thumbAvailable(src thumbSource) bool {
 		return m.ffmpeg != "" && toolsSupported()
 	case srcHEIF:
 		return (m.heifThumb != "" || m.heifDec != "") && toolsSupported()
+	case srcRender:
+		return m.renderOK()
 	}
 	return true
 }
 
 func (m *Module) initThumbTools() {
 	m.toolSem = make(chan struct{}, 2)
+	m.renderPage = eurooffice.Render
+	m.renderReady = eurooffice.RenderAvailable
 	for name, dst := range map[string]*string{"ffmpeg": &m.ffmpeg, "ffprobe": &m.ffprobe, "heif-thumbnailer": &m.heifThumb, "heif-dec": &m.heifDec} {
 		if p, err := exec.LookPath(name); err == nil {
 			*dst = p
@@ -158,6 +165,13 @@ func (m *Module) makeThumbFrom(ctx context.Context, root *os.Root, t target, src
 		return m.heifThumbnail(ctx, root, t, edge)
 	case srcFFImage:
 		return m.ffImageThumb(ctx, root, t, edge)
+	case srcRender:
+		return m.renderThumb(ctx, root, t, edge)
+	case srcOffice:
+		// Erst die echte erste Seite, sonst die Miniatur, die das Office-Programm abgelegt hat.
+		if data, err := m.renderThumb(ctx, root, t, edge); err == nil || ctx.Err() != nil {
+			return data, err
+		}
 	}
 	f, err := root.Open(t.path)
 	if err != nil {

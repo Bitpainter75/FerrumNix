@@ -107,7 +107,7 @@ func (m *Module) serveThumbEdge(w http.ResponseWriter, r *http.Request, t target
 		return
 	}
 
-	key := thumbKey(t.area.ID, t.path, st.ModTime(), st.Size(), edge)
+	key := thumbKey(t.area.ID, t.path+m.thumbKeySuffix(src), st.ModTime(), st.Size(), edge)
 	etag := `"` + key + `"`
 	h := w.Header()
 	h.Set("Cache-Control", "private, max-age=86400")
@@ -307,7 +307,7 @@ var ErrNoThumb = errors.New("no thumbnail")
 // (toolSem), damit ein langsames Video die Fotos nicht aufhält.
 func (m *Module) makeThumb(ctx context.Context, root *os.Root, t target, src thumbSource, edge int) ([]byte, error) {
 	sem := m.thumbSem
-	if src == srcVideo || src == srcHEIF || src == srcFFImage {
+	if src == srcVideo || src == srcHEIF || src == srcFFImage || src == srcRender || src == srcOffice {
 		sem = m.toolSem
 	}
 	select {

@@ -80,10 +80,12 @@ assembled by docker/eurooffice/prepare.sh, served only under /office/eo/ inside 
       Nunito; Inter; Asana Math. SIL Open Font License 1.0: OpenSymbol.
     Apache-2.0: Roboto. Bitstream Vera license (DejaVu changes public domain): DejaVu Sans, Serif,
       Sans Mono.
-  allfontsgen and its libraries (Euro-Office core, AGPL-3.0) with the glibc runtime (LGPL-2.1),
-    libstdc++ and libgcc (GPL-3.0 with GCC Runtime Library Exception) and ICU (Unicode-3.0) in
-    /usr/local/lib/ferrumnix/eo-fonttool: builds the font list of the editors, including fonts
-    from the folder fonts in the data directory.
+  allfontsgen and x2t with their libraries (Euro-Office core 9.3.8 from the Euro-Office Document
+    Server package, AGPL-3.0, https://github.com/Euro-Office/core; including the V8 based
+    renderer) with the glibc runtime (LGPL-2.1), libstdc++ and libgcc (GPL-3.0 with GCC Runtime
+    Library Exception) and ICU (Unicode-3.0) in /usr/local/lib/ferrumnix/eo-fonttool: builds the
+    font list of the editors, including fonts from the folder fonts in the data directory, and
+    draws thumbnails of office and text files. nonet.so in the same folder is FerrumNix code.
 
 Programs in the container image (called as separate programs, not compiled in):
   WeasyPrint                                BSD-3-Clause (mails as PDF)

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Files and documents: thumbnails for Word, Excel and PowerPoint files (also the old .doc, .xls and .ppt), OpenDocument, RTF and text files show the real first page, drawn on the server by the office core. Linked pictures from the internet are never loaded.
 - Documents: edit PDF pages and pictures right in the documents view (details panel, viewer, context menu and inbox card). The Edit permission on the document is enough; replacing the file keeps all details of the document.
 - Documents: changing more than 500 selected documents at once (filing, tags, correspondent and the other bulk actions) no longer fails with "Something went wrong"; the same for book categories.
 

@@ -50,6 +50,10 @@ type Module struct {
 	pdfToPPM string
 	// Hilfsprogramme für Vorschaubilder von Videos und HEIF (thumbformats.go), mit eigener Grenze.
 	toolSem   chan struct{}
+	// renderPage zeichnet die erste Seite einer Office- oder Textdatei (eurooffice.Render),
+	// renderReady sagt, ob das geht; in Tests ersetzbar.
+	renderPage  func(ctx context.Context, f *os.File, ext string, edge int) ([]byte, error)
+	renderReady func() bool
 	ffmpeg    string
 	ffprobe   string
 	heifThumb string

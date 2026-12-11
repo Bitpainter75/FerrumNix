@@ -256,6 +256,8 @@ const thumbExts = new Set([
   'heic', 'heif', 'hif', 'avif', 'tif', 'tiff', 'ico', 'cur',
   'mp3', 'm4a', 'm4b', 'flac', 'ogg', 'oga', 'opus',
   'odt', 'ods', 'odp', 'odg', 'docx', 'xlsx', 'pptx',
+  // erste Seite über x2t (Euro-Office) auf dem Server; ohne x2t zeigt die Oberfläche das Symbol
+  'doc', 'xls', 'ppt', 'rtf', 'txt',
   'svg', ...rawExts, ...extraImageExts,
 ])
 

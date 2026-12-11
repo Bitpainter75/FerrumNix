@@ -146,14 +146,14 @@ describe('filters and sorting', () => {
   it('knows which files get thumbnails', () => {
     expect(hasThumb('a.jpg')).toBe(true)
     expect(hasThumb('a.pdf')).toBe(true)
-    expect(hasThumb('a.txt')).toBe(false)
+    expect(hasThumb('a.md')).toBe(false)
     expect(thumbUrl(1, 'x y.jpg', 512)).toBe('/api/m/files/thumb?area=1&path=x+y.jpg&size=512')
     expect(thumbUrl(1, 'a.jpg', 256, 1700000000)).toBe('/api/m/files/thumb?area=1&path=a.jpg&size=256&v=1700000000')
-    for (const n of ['a.CR3', 'b.nef', 'c.dng', 'd.mkv', 'e.heic', 'f.avif', 'g.tif', 'h.ico', 'i.mp3', 'j.odt', 'k.docx', 'l.mobi', 'm.svg']) {
+    for (const n of ['a.CR3', 'b.nef', 'c.dng', 'd.mkv', 'e.heic', 'f.avif', 'g.tif', 'h.ico', 'i.mp3', 'j.odt', 'k.docx', 'l.mobi', 'm.svg', 'n.doc', 'o.xls', 'p.txt', 'q.ppt', 'r.rtf']) {
       expect(hasThumb(n)).toBe(true)
     }
     expect(hasThumb('a.ts')).toBe(false)
-    expect(hasThumb('a.doc')).toBe(false)
+    expect(hasThumb('a.docm')).toBe(false)
   })
 
   it('shows SVG as the file itself and previews formats browsers cannot show', () => {

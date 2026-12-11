@@ -1,11 +1,15 @@
 #!/bin/bash
 # Stellt die Dateien des Office-Editors (Euro-Office) für FerrumNix zusammen:
 #   prepare.sh <Zwischenspeicher für Downloads> <Zielordner> <Ordner für das Schriftwerkzeug>
+#              [<Ort des Zielordners im Abbild>]
 # Läuft in der Stufe eurooffice des Dockerfile (Ubuntu mit den Schriftpaketen aus SYSTEM_FONTS).
 # Der Zielordner wird von FerrumNix unter /office/eo/<Fassung>/ ausgeliefert
 # (FERRUMNIX_EUROOFFICE, im Abbild /usr/local/share/ferrumnix/eurooffice); das Werkzeug für
 # eigene Schriften (allfontsgen mit Bibliotheken und Lader für glibc) liegt im Abbild unter
-# /usr/local/lib/ferrumnix/eo-fonttool (FERRUMNIX_EUROOFFICE_FONTTOOL).
+# /usr/local/lib/ferrumnix/eo-fonttool (FERRUMNIX_EUROOFFICE_FONTTOOL). Im selben Ordner liegt
+# x2t aus dem Paket (nativ, mit Renderer) für Vorschaubilder von Office- und Textdateien
+# (internal/eurooffice/render.go), dazu die Netzsperre nonet.so (nonet.c) und DoctRenderer.config
+# mit festen Pfaden auf den Zielordner im Abbild (vierter Parameter).
 #
 # Alle Fassungen, Prüfsummen, Wörterbücher und Schriften stehen an dieser einen Stelle (PIN
 # unten). Aktualisieren:
@@ -72,6 +76,7 @@ fonts-inter:opentype/inter/Inter-*.otf'
 CACHE=${1:?Zwischenspeicher fehlt}
 OUT=${2:?Zielordner fehlt}
 TOOL=${3:?Ordner für das Schriftwerkzeug fehlt}
+FINAL=${4:-/usr/local/share/ferrumnix/eurooffice}
 mkdir -p "$CACHE"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -173,6 +178,29 @@ for l in ld-linux-x86-64.so.2 libc.so.6 libm.so.6 libstdc++.so.6 libgcc_s.so.1; 
 	cp -L "/lib/x86_64-linux-gnu/$l" "$TOOL/"
 done
 
+# Vorschaubilder: x2t mit genau den Bibliotheken aus FileConverter/bin, die es lädt (laut ldd,
+# unter dem Namen, den es sucht; cp -L über alle Verweise hätte ICU dreifach kopiert). Der
+# Renderer führt sdkjs aus dem Zielordner aus; die Pfade in DoctRenderer.config zeigen auf dessen
+# Ort im Abbild. x2t sucht die Datei neben dem Programm; gestartet über den Lader ist das der
+# Werkzeugordner.
+FC="$BIN/FileConverter/bin"
+cp "$FC/x2t" "$TOOL/"
+LD_LIBRARY_PATH="$FC" ldd "$FC/x2t" | awk -v d="$FC/" 'index($3, d) == 1 {print $1}' | while read -r l; do
+	[ -e "$TOOL/$l" ] || cp -L "$FC/$l" "$TOOL/"
+done
+LD_LIBRARY_PATH="$TOOL" ldd "$TOOL/x2t" | grep -q 'not found' && { echo "x2t: missing libraries" >&2; exit 1; }
+cat > "$TOOL/DoctRenderer.config" <<EOF
+<Settings>
+<file>$FINAL/sdkjs/common/Native/native.js</file>
+<file>$FINAL/sdkjs/common/Native/jquery_native.js</file>
+<allfonts>./AllFonts.js</allfonts>
+<file>$FINAL/web-apps/vendor/xregexp/xregexp-all-min.js</file>
+<sdkjs>$FINAL/sdkjs</sdkjs>
+<dictionaries>$FINAL/dictionaries</dictionaries>
+</Settings>
+EOF
+gcc -shared -fPIC -O2 -Wall -o "$TOOL/nonet.so" "$(dirname "$0")/nonet.c" -ldl
+
 # Schriftliste mit relativen Pfaden ("fonts/<Datei>"), wie FerrumNix sie im Betrieb für eigene
 # Schriften erzeugt (internal/eurooffice/fonts.go); erzeugt mit dem Werkzeug von oben.
 mkdir -p "$WORK/gen/images" "$WORK/run"
@@ -200,7 +228,7 @@ printf '%s\n' "$EO_VERSION" > "$OUT/VERSION"
 cat > "$OUT/SOURCES.txt" <<EOF
 Euro-Office editors (sdkjs, web-apps) as built by CryptPad: $EO_EDITOR_URL ($EO_EDITOR_TAG)
 x2t WebAssembly: $EO_X2T_URL ($EO_X2T_TAG)
-allfontsgen and core-fonts from: $EO_DS_URL ($EO_DS_TAG)
+allfontsgen, x2t (thumbnails) and core-fonts from: $EO_DS_URL ($EO_DS_TAG)
 Source code: https://github.com/cryptpad/onlyoffice-editor https://github.com/cryptpad/onlyoffice-x2t-wasm
   https://github.com/Euro-Office/sdkjs https://github.com/Euro-Office/web-apps https://github.com/Euro-Office/core
 License: GNU AGPL 3.0; fonts under their own licenses, see fonts/licenses
