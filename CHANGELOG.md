@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Documents: create a rule from a document. On the inbox card and in the details panel, "Rule from this document" opens the rule form filled in with what is set on the document (correspondent, document type, tags, storage path) and with conditions from the file name and the mail sender; the rule starts switched off until you have checked it. If a rule made the suggestion, "Edit matching rule" opens that rule.
 - Documents: on the inbox card the date field lines up with the correspondent field next to it (same height and text size).
 
 ## 0.9.11

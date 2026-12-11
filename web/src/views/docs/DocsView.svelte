@@ -745,6 +745,7 @@
         <InboxCard
           doc={d}
           {areas}
+          isAdmin={me?.isAdmin}
           onfiled={() => filed(d)}
           onopen={(doc) => onopen?.(doc, visible)}
           onopenother={(o) => onopen?.(o, [o])}

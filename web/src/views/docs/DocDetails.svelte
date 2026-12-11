@@ -16,10 +16,13 @@
   import { formatBytes, formatDateTime } from '../../lib/format.js'
   import { navigate } from '../../lib/router.svelte.js'
   import { calendarLink } from '../../lib/calendar.js'
-  import { t } from '../../lib/i18n.js'
+  import { t, errorText } from '../../lib/i18n.js'
   import ShareDialog from '../files/ShareDialog.svelte'
   import { canSendMail, mailDocsPath } from '../../lib/docmail.js'
   import { onMount } from 'svelte'
+  import RulesDialog from './RulesDialog.svelte'
+  import { ruleFromDoc, loadMatchedRule, matchedRuleId } from '../../lib/rulefromdoc.js'
+  import { docData } from '../../lib/docstore.svelte.js'
 
   // docs: die ausgewählten Dokumente (Einträge der Liste); areas für den Namen des Bereichs.
   // onopen(doc) zeigt ein Dokument im Betrachter, ongoto(area, dir) öffnet den Ordner,
@@ -63,6 +66,32 @@
   function toggleOffline() {
     if (!offlineItem) return
     return offlineOn ? unmark(offlineItem) : mark(offlineItem)
+  }
+
+  // Regel aus diesem Dokument bzw. die Regel, die den Vorschlag geliefert hat (Issue 16).
+  let ruleEdit = $state(null)
+  let ruleError = $state('')
+  $effect(() => {
+    doc?.id
+    ruleError = ''
+  })
+  function newRule() {
+    ruleError = ''
+    const corr = docData.correspondents.find((c) => c.id === doc.correspondentId)
+    ruleEdit = {
+      initial: ruleFromDoc(doc, { correspondentId: doc.correspondentId, docTypeId: doc.docTypeId, tagIds: doc.tagIds, storagePathId: doc.storagePathId }, { correspondent: corr?.name, fallbackName: docTitle(doc) }),
+      hint: t('docs.ruleFromDocHint'),
+    }
+  }
+  async function editRule() {
+    ruleError = ''
+    try {
+      const res = await loadMatchedRule(doc, isAdmin)
+      if (res.error) ruleError = t('error.' + res.error)
+      else ruleEdit = { initial: res.rule, hint: '' }
+    } catch (err) {
+      ruleError = errorText(err)
+    }
   }
 
   function openDuplicate() {
@@ -135,10 +164,19 @@
         {#if doc.id && canMail}
           <button data-write onclick={() => navigate(mailDocsPath([doc.id]))}><Icon name="mail" size={16} />{t('docmail.send')}</button>
         {/if}
+        {#if doc.id}
+          <button data-write onclick={newRule}><Icon name="wand" size={16} />{t('docs.ruleFromDoc')}</button>
+          {#if matchedRuleId(doc)}<button data-write onclick={editRule}><Icon name="edit" size={16} />{t('docs.editMatchedRule')}</button>{/if}
+        {/if}
       </div>
+      {#if ruleError}<p class="error small pad">{ruleError}</p>{/if}
     {/if}
   </div>
 </aside>
+
+{#if ruleEdit && doc}
+  <RulesDialog me={{ isAdmin }} {areas} initial={ruleEdit.initial} hint={ruleEdit.hint} sample={doc} onclose={() => (ruleEdit = null)} />
+{/if}
 
 {#if sharing}
   <ShareDialog docId={sharing.id} name={docTitle(sharing)} onclose={() => (sharing = null)} />

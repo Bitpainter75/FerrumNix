@@ -48,6 +48,8 @@ type Document struct {
 	// Texterkennung gescheitert ist (ocr = failed).
 	OCRError       string `json:"ocrError,omitempty"`
 	OCRErrorDetail string `json:"ocrErrorDetail,omitempty"`
+	// Sender: Absenderadresse bei Dokumenten aus Mails (für "Regel aus diesem Dokument").
+	Sender string `json:"sender,omitempty"`
 }
 
 // DuplicateRef verweist auf das vorhandene Dokument einer Dublette.
@@ -78,7 +80,7 @@ func (m *Module) toDocument(ctx context.Context, acc *docAcc, a Area, d docRow, 
 	doc := Document{
 		ID: d.ID, AreaID: a.ID, AreaName: a.Name, Path: d.Path, Name: lastSegment(d.Path), Size: size, Mtime: mtime,
 		Title: d.Title, CorrespondentID: d.CorrespondentID, DocTypeID: d.DocTypeID, Date: d.Date, TagIDs: tags,
-		Status: d.Status, InboxID: d.InboxID, OCR: d.OCR, OCRError: d.OCRError, OCRErrorDetail: d.OCRErrorDetail, AddedAt: d.AddedAt, FiledAt: d.FiledAt, Suggestion: sug,
+		Status: d.Status, InboxID: d.InboxID, OCR: d.OCR, OCRError: d.OCRError, OCRErrorDetail: d.OCRErrorDetail, AddedAt: d.AddedAt, FiledAt: d.FiledAt, Suggestion: sug, Sender: d.Sender,
 		Level: acc.level(ctx, d), StoragePathID: d.StoragePathID, PathManaged: d.PathManaged,
 	}
 	if d.DuplicateOf != 0 {

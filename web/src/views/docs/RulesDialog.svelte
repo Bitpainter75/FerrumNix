@@ -22,7 +22,9 @@
 
   // initial: gesetzt (eine Regel oder null für neu), öffnet der Dialog gleich das Formular und
   // schließt nach Speichern oder Abbrechen (Seite "Regeln" unter Verwalten); onsaved danach.
-  let { me, areas, onclose, initial = undefined, onsaved = null } = $props()
+  // sample: Dokument, aus dem die Regel kommt (Eingangskarte, Detailleiste); es steht im Test
+  // vorn und ist gewählt. hint: Satz über dem Formular.
+  let { me, areas, onclose, initial = undefined, onsaved = null, sample = null, hint = '' } = $props()
   const direct = untrack(() => initial !== undefined)
 
   let rules = $state([])
@@ -45,7 +47,12 @@
     await ensureDocData()
     if (!direct) await load()
     const res = await listDocs({ limit: 50, sort: 'added', desc: true }).catch(() => ({ items: [] }))
-    samples = res.items
+    const items = res.items || []
+    if (sample) {
+      const key = sample.areaId + ':' + sample.path
+      samples = [sample, ...items.filter((d) => d.areaId + ':' + d.path !== key)]
+      sampleKey = key
+    } else samples = items
   })
 
   const canEdit = (rule) => !rule.shared || me.isAdmin
@@ -201,6 +208,7 @@
     {/each}
   {:else}
     <form id="rule-form" class="form" onsubmit={save}>
+      {#if hint}<p class="dim">{hint}</p>{/if}
       <label>{t('docs.ruleName')}<input bind:value={editing.name} required maxlength="80" /></label>
 
       <fieldset>

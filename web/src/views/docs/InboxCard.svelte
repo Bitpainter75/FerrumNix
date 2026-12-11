@@ -28,9 +28,11 @@
   import ContextMenu from '../files/ContextMenu.svelte'
   import { longpress } from '../files/press.js'
   import { nativeTarget } from './ctxtarget.js'
+  import RulesDialog from './RulesDialog.svelte'
+  import { ruleFromDoc, loadMatchedRule } from '../../lib/rulefromdoc.js'
 
   // onopenother(doc): ein anderes Dokument (das Vorhandene einer Dublette) im Betrachter zeigen.
-  let { doc, areas, onfiled, onopen, onopenother, onlater, onchanged } = $props()
+  let { doc, areas, isAdmin = false, onfiled, onopen, onopenother, onlater, onchanged } = $props()
 
   // Startwerte: was am Dokument schon gesetzt ist, sonst der Vorschlag. Danach gehört der Stand
   // der Karte; ein neu geladenes Dokument erzeugt eine neue Karte.
@@ -99,6 +101,28 @@
   let editKind = $derived(docEditKind(doc, pdfOk))
   pdfTools().then((r) => (pdfOk = !!r.available))
 
+  // Regel aus dieser Karte (Issue 16): neu mit den Angaben, wie sie gerade auf der Karte stehen,
+  // oder die Regel öffnen, die den Vorschlag geliefert hat.
+  let ruleEdit = $state(null)
+  function newRule() {
+    const corr = docData.correspondents.find((c) => c.id === correspondentId)
+    const sp = storage === 'auto' ? 0 : Number(storage) || 0
+    ruleEdit = {
+      initial: ruleFromDoc(doc, { correspondentId, docTypeId, tagIds, storagePathId: sp }, { correspondent: corr?.name, fallbackName: title || docTitle(doc) }),
+      hint: t('docs.ruleFromDocHint'),
+    }
+  }
+  async function editRule() {
+    error = ''
+    try {
+      const res = await loadMatchedRule(doc, isAdmin)
+      if (res.error) error = t('error.' + res.error)
+      else ruleEdit = { initial: res.rule, hint: '' }
+    } catch (err) {
+      error = errorText(err)
+    }
+  }
+
   async function file() {
     // Eine Dublette wird nicht abgelegt (der Server weist es ab, Knopf und Menü fehlen dann).
     if (doc.duplicateOf) return
@@ -158,6 +182,8 @@
     if (editKind) items.push({ icon: editKind === 'pdf' ? 'pages' : 'crop', label: t(editKind === 'pdf' ? 'pdf.edit' : 'image.edit'), action: () => (editingPages = true) })
     if (hasSection('calendar')) items.push({ icon: 'calendar', label: t('calendar.fromDocument'), action: () => navigate(calendarLink({ doc: { area: doc.areaId, path: doc.path } })) })
     if (doc.duplicateOf) items.push({ icon: 'eye', label: t('docs.openExisting'), action: openExisting })
+    items.push({ icon: 'wand', label: t('docs.ruleFromDoc'), action: newRule })
+    if (suggested) items.push({ icon: 'edit', label: t('docs.editMatchedRule'), action: editRule })
     items.push({ divider: true })
     items.push({ icon: 'clock', label: t('docs.later'), action: () => onlater?.(doc) })
     if (canWrite && !doc.duplicateOf) items.push({ icon: 'check', label: t('docs.file'), disabled: busy || !effectiveSP, action: file })
@@ -243,12 +269,21 @@
     <div class="actions">
       {#if editKind}<button onclick={() => (editingPages = true)}><Icon name={editKind === 'pdf' ? 'pages' : 'crop'} size={16} /> {t(editKind === 'pdf' ? 'pdf.edit' : 'image.edit')}</button>{/if}
       {#if hasSection('calendar')}<button onclick={() => navigate(calendarLink({ doc: { area: doc.areaId, path: doc.path } }))} title={t('calendar.fromDocument')}><Icon name="calendar" size={16} /> {t('calendar.fromDocumentShort')}</button>{/if}
+      {#if suggested}
+        <button onclick={editRule} title={t('docs.editMatchedRule')}><Icon name="wand" size={16} /> {t('docs.ruleShort')}</button>
+      {:else}
+        <button onclick={newRule} title={t('docs.ruleFromDoc')}><Icon name="wand" size={16} /> {t('docs.ruleShort')}</button>
+      {/if}
       {#if canWrite && !doc.duplicateOf}<button class="danger-text del" onclick={deleteDoc}><Icon name="trash" size={16} /> {t('files.delete')}</button>{/if}
       <button onclick={() => onlater?.(doc)}>{t('docs.later')}</button>
       {#if canWrite && !doc.duplicateOf}<button class="accent" disabled={busy || !effectiveSP} onclick={file}><Icon name="check" size={16} /> {t('docs.file')}</button>{/if}
     </div>
   </div>
 </article>
+
+{#if ruleEdit}
+  <RulesDialog me={{ isAdmin }} {areas} initial={ruleEdit.initial} hint={ruleEdit.hint} sample={doc} onclose={() => (ruleEdit = null)} />
+{/if}
 
 {#if ctx}
   <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
@@ -381,7 +416,6 @@
     font-size: 0.82rem;
   }
 
-  label input,
   .grid :global(input[type='date']) {
     margin: 0;
   }
