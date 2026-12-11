@@ -1,0 +1,57 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+// fakePlugins antwortet je Weg mit dem Pfad, den der Handler sieht.
+type fakePlugins struct{}
+
+func echoPath(kind string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]string{"kind": kind, "path": r.URL.Path, "method": r.Method})
+	})
+}
+
+func (fakePlugins) UserHandler() http.Handler      { return echoPath("user") }
+func (fakePlugins) ProxyHandler() http.Handler     { return echoPath("proxy") }
+func (fakePlugins) UIHandler() http.Handler        { return echoPath("ui") }
+func (fakePlugins) PluginAPIHandler() http.Handler { return echoPath("pluginapi") }
+func (fakePlugins) AdminHandler() http.Handler     { return echoPath("admin") }
+
+// Die Verwaltung der Plugins muss auch ohne Schrägstrich am Ende (Liste, Koppeln) bei der
+// Verwaltung ankommen und nicht per Umleitung bei der Oberfläche.
+func TestPluginRoutes(t *testing.T) {
+	e := newEnv(t)
+	e.s.o.Plugins = fakePlugins{}
+	e.srv.Close()
+	e.srv = httptest.NewServer(e.s.Handler())
+	e.setupAdminWithTOTP()
+	cases := []struct{ method, path, kind, seen string }{
+		{"GET", "/api/admin/plugins", "admin", "/"},
+		{"POST", "/api/admin/plugins", "admin", "/"},
+		{"POST", "/api/admin/plugins/preview", "admin", "/preview"},
+		{"GET", "/api/plugins", "user", "/api/plugins"},
+		{"POST", "/api/x/linux/hosts", "proxy", "/api/x/linux/hosts"},
+	}
+	for _, c := range cases {
+		st, body := e.call(c.method, c.path, map[string]string{})
+		if c.method == "GET" {
+			st, body = e.call(c.method, c.path, nil)
+		}
+		if st != 200 || body["kind"] != c.kind || body["path"] != c.seen || body["method"] != c.method {
+			t.Errorf("%s %s: %d %v", c.method, c.path, st, body)
+		}
+	}
+	// Ohne CSRF-Kopfzeile nichts Änderndes, auch nicht durchgereicht.
+	if st, _ := e.raw("POST", "/api/x/linux/hosts", map[string]string{}, false); st != http.StatusForbidden {
+		t.Errorf("proxy without csrf header: %d", st)
+	}
+	// Der Rückkanal liegt außerhalb von /api/ und braucht keine CSRF-Kopfzeile.
+	if st, body := e.raw("POST", "/plugin-api/notify", map[string]string{}, false); st != 200 || body["kind"] != "pluginapi" {
+		t.Errorf("plugin api: %d %v", st, body)
+	}
+}

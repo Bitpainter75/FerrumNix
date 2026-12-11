@@ -442,6 +442,13 @@ func (s *Server) pluginRoutes(mux *http.ServeMux) {
 	mux.Handle("/api/x/", s.requireUser(false, p.ProxyHandler()))
 	mux.Handle("GET /plugins/", s.requireUser(false, p.UIHandler()))
 	mux.Handle("/plugin-api/", p.PluginAPIHandler())
-	mux.Handle("/api/admin/plugins/", s.requireUser(false, requireAdmin(http.StripPrefix("/api/admin/plugins", p.AdminHandler()))))
-	mux.Handle("/api/admin/plugins", s.requireUser(false, requireAdmin(http.StripPrefix("/api/admin/plugins", p.AdminHandler()))))
+	admin := p.AdminHandler()
+	mux.Handle("/api/admin/plugins/", s.requireUser(false, requireAdmin(http.StripPrefix("/api/admin/plugins", admin))))
+	// Ohne Schrägstrich am Ende (Liste, Koppeln): StripPrefix ließe einen leeren Pfad übrig, den
+	// der ServeMux auf "/" umleitet; dann landete die Anfrage bei der Oberfläche.
+	mux.Handle("/api/admin/plugins", s.requireUser(false, requireAdmin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r2 := r.Clone(r.Context())
+		r2.URL.Path, r2.URL.RawPath = "/", ""
+		admin.ServeHTTP(w, r2)
+	}))))
 }
