@@ -10,6 +10,7 @@
   import Resizer from '../Resizer.svelte'
   import { panelStyle } from '../../lib/panels.svelte.js'
   import ArchiveView from './ArchiveView.svelte'
+  import ZoomImage from './ZoomImage.svelte'
   import { archiveSupported } from '../../lib/archive.js'
   import { reading, readingPx } from '../../lib/reading.svelte.js'
   import { headingId } from '../../lib/sites.js'
@@ -192,6 +193,8 @@
     else if (e.key === 'ArrowRight') step(1)
   }
 
+  // Gezoomtes Bild (ZoomImage): Wischen verschiebt dann das Bild statt zu blättern.
+  let zoomed = $state(false)
   let touchX = null
   function touchstart(e) {
     touchX = e.touches.length === 1 ? e.touches[0].clientX : null
@@ -199,7 +202,7 @@
   function touchend(e) {
     if (touchX === null) return
     const dx = e.changedTouches[0].clientX - touchX
-    if (Math.abs(dx) > 60 && (kind === 'image' || kind === 'pdf' || kind === 'video')) step(dx < 0 ? 1 : -1)
+    if (Math.abs(dx) > 60 && !zoomed && (kind === 'image' || kind === 'pdf' || kind === 'video')) step(dx < 0 ? 1 : -1)
     touchX = null
   }
 </script>
@@ -242,7 +245,7 @@
       {#if isArchive}
         <ArchiveView {area} {path} canWrite={canEdit} {onextracted} />
       {:else if kind === 'image'}
-        <img src={src} alt={file.name} />
+        <ZoomImage {src} alt={file.name} bind:zoomed />
       {:else if kind === 'video'}
         <!-- svelte-ignore a11y_media_has_caption -->
         <video src={src} controls playsinline></video>
@@ -408,7 +411,6 @@
     overflow: auto;
   }
 
-  img,
   video {
     max-width: 100%;
     max-height: 100%;

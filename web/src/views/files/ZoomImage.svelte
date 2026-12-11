@@ -1,0 +1,161 @@
+<script>
+  // Bild im Betrachter mit Zoom (Patrick, 2026-12-11): Mausrad zoomt um den Zeiger, Ziehen
+  // verschiebt das gezoomte Bild, Doppelklick wechselt zwischen eingepasst und 2,5-fach, auf dem
+  // Handy zoomen zwei Finger. Ein neues Bild beginnt eingepasst. zoomed meldet dem Betrachter, ob
+  // gerade gezoomt ist (dann blättert Wischen nicht).
+  import { zoomAt, clampPan } from '../../lib/zoom.js'
+
+  let { src, alt = '', zoomed = $bindable(false) } = $props()
+
+  let box = $state()
+  let img = $state()
+  let z = $state({ s: 1, x: 0, y: 0 })
+
+  // Doppelklick erst, wenn das Bild da ist und nicht gerade erst geöffnet wurde: wer ein Foto per
+  // Doppelklick öffnet, träfe mit dem zweiten Klick sonst schon den Betrachter.
+  let readyAt = $state(0)
+  let loaded = $state(false)
+  $effect(() => {
+    src
+    z = { s: 1, x: 0, y: 0 }
+    loaded = false
+    readyAt = Date.now() + 500
+  })
+  $effect(() => {
+    zoomed = z.s > 1.001
+  })
+
+  // Lage des Bildes ohne Verschiebung und Zoom (Ursprung der Umformung oben links).
+  function base() {
+    const r = img.getBoundingClientRect()
+    return { left: r.left - z.x, top: r.top - z.y, w: r.width / z.s, h: r.height / z.s }
+  }
+
+  function apply(next) {
+    z = clampPan(next, base(), box.getBoundingClientRect())
+  }
+
+  function zoomTo(s, px, py) {
+    const b = base()
+    apply(zoomAt(z, s, px - b.left, py - b.top))
+  }
+
+  // Das Mausrad braucht einen nicht passiven Empfänger, sonst rollt die Seite mit.
+  $effect(() => {
+    if (!box) return
+    const wheel = (e) => {
+      if (!img) return
+      e.preventDefault()
+      const f = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015))
+      zoomTo(z.s * f, e.clientX, e.clientY)
+    }
+    box.addEventListener('wheel', wheel, { passive: false })
+    return () => box.removeEventListener('wheel', wheel)
+  })
+
+  function dblclick(e) {
+    if (!loaded || Date.now() < readyAt) return
+    zoomTo(z.s > 1.001 ? 1 : 2.5, e.clientX, e.clientY)
+  }
+
+  // Zeiger: einer verschiebt (nur gezoomt), zwei zoomen um ihre Mitte.
+  const pts = new Map()
+  let pinch = null
+  let drag = $state(null)
+
+  function down(e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()]
+      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, s: z.s }
+      drag = null
+    } else if (pts.size === 1 && z.s > 1.001) {
+      drag = { x: e.clientX, y: e.clientY, zx: z.x, zy: z.y }
+      box.setPointerCapture?.(e.pointerId)
+    }
+  }
+
+  function move(e) {
+    if (!pts.has(e.pointerId)) return
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (pinch && pts.size === 2) {
+      const [a, b] = [...pts.values()]
+      const d = Math.hypot(a.x - b.x, a.y - b.y)
+      zoomTo(pinch.s * (d / pinch.d), (a.x + b.x) / 2, (a.y + b.y) / 2)
+    } else if (drag) {
+      apply({ s: z.s, x: drag.zx + e.clientX - drag.x, y: drag.zy + e.clientY - drag.y })
+    }
+  }
+
+  function up(e) {
+    pts.delete(e.pointerId)
+    if (pts.size < 2) pinch = null
+    if (pts.size === 0) drag = null
+  }
+
+  // Tasten + und - zoomen um die Mitte (0 bis 5 gehören in Fotos den Sternen).
+  function key(e) {
+    if (!img || e.ctrlKey || e.metaKey || e.altKey) return
+    const t = e.target?.tagName
+    if (t === 'INPUT' || t === 'TEXTAREA' || e.target?.isContentEditable) return
+    const c = box.getBoundingClientRect()
+    if (e.key === '+' || e.key === '=') zoomTo(z.s * 1.25, c.left + c.width / 2, c.top + c.height / 2)
+    else if (e.key === '-') zoomTo(z.s / 1.25, c.left + c.width / 2, c.top + c.height / 2)
+    else return
+    e.preventDefault()
+  }
+</script>
+
+<svelte:window onkeydown={key} />
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+  class="zoom"
+  class:on={z.s > 1.001}
+  class:dragging={!!drag}
+  bind:this={box}
+  ondblclick={dblclick}
+  onpointerdown={down}
+  onpointermove={move}
+  onpointerup={up}
+  onpointercancel={up}
+>
+  <img
+    bind:this={img}
+    {src}
+    {alt}
+    draggable="false"
+    onload={() => (loaded = true)}
+    style:transform={`translate(${z.x}px, ${z.y}px) scale(${z.s})`}
+  />
+</div>
+
+<style>
+  .zoom {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    touch-action: none;
+  }
+
+  .zoom.on {
+    cursor: grab;
+  }
+
+  .zoom.dragging {
+    cursor: grabbing;
+  }
+
+  img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    transform-origin: 0 0;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+</style>
