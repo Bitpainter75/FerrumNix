@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Documents: new setting "Pictures in the inbox". With "Recognize on request or when filing" a photo or scan in an inbox stays a picture, so it can be cropped and rotated first; "Recognize text" on the inbox card, in the details panel or the selection bar turns it into a searchable PDF, and filing does the same at the new place. The default stays as before: pictures are recognized right away.
+
 ## 0.9.12
 
 - Documents: "Compare" on a duplicate (inbox card, context menu, details panel) shows the new and the existing document large side by side with their details, and either one can be deleted from there.

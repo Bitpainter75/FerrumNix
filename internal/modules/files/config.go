@@ -46,6 +46,12 @@ func (m *Module) ocrKeepPDF(ctx context.Context) bool {
 	return m.cfg().Value(ctx, settings.OCRPDFMode) != "pdfLayer"
 }
 
+// ocrImagesManual: Bilder im Eingang warten mit der Texterkennung, bis jemand sie anstößt
+// oder sie ablegt (cfg.docs.ocrImages, Issue 10).
+func (m *Module) ocrImagesManual(ctx context.Context) bool {
+	return m.cfg().Value(ctx, settings.OCRImages) == "imagesManual"
+}
+
 func (m *Module) ocrLanguages(ctx context.Context) string {
 	return usableOCRLanguages(m.cfg().Value(ctx, settings.OCRLanguages), settings.InstalledOCRLanguages())
 }

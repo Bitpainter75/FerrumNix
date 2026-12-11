@@ -75,6 +75,7 @@ const (
 	OCREnabled        = Prefix + "docs.ocrEnabled"
 	OCRLanguages      = Prefix + "docs.ocrLanguages"
 	OCRPDFMode        = Prefix + "docs.ocrPdfMode"
+	OCRImages         = Prefix + "docs.ocrImages"
 	IntakeMinutes     = Prefix + "docs.intakeMinutes"
 	DefaultFileTarget = Prefix + "docs.defaultTarget"
 	DocDateLabels     = Prefix + "docs.dateLabels"
@@ -181,6 +182,10 @@ var Schema = []Def{
 	// unverändert und speichert den Text nur in der Datenbank, pdfLayer schreibt eine Textebene
 	// in die PDF (ersetzt sie). Bilder werden in beiden Fällen zu einer PDF mit Textebene.
 	{Key: OCRPDFMode, Section: SectionDocuments, Type: TypeEnum, Default: "pdfKeep", Options: []string{"pdfKeep", "pdfLayer"}},
+	// Bilder im Eingang (Issue 10): imagesAuto erkennt sie gleich (sie werden zur PDF),
+	// imagesManual lässt sie Bild, bis jemand "Text erkennen" wählt oder sie ablegt, damit sie
+	// sich vorher zuschneiden und drehen lassen.
+	{Key: OCRImages, Section: SectionDocuments, Type: TypeEnum, Default: "imagesAuto", Options: []string{"imagesAuto", "imagesManual"}},
 	{Key: IntakeMinutes, Section: SectionDocuments, Type: TypeInt, Default: "2", Min: 1, Max: 1440},
 	{Key: DefaultFileTarget, Section: SectionDocuments, Type: TypeString, Default: "", validate: validateTemplate},
 	// Eigene Beschriftungen vor dem Dokumentdatum (Komma), Vorrang vor den eingebauten.

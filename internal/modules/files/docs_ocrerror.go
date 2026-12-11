@@ -142,7 +142,27 @@ func (m *Module) queueReprocess(ctx context.Context, d docRow) error {
 	default:
 		return errNotInInbox
 	}
-	_, err := m.db.ExecContext(ctx, `UPDATE documents SET ocr_state = 'pending', ocr_error = '', ocr_error_detail = ''
-		WHERE id = ? AND trash_id IS NULL`, d.ID)
+	// Nach einem Fehlschlag soll die Erkennung wirklich laufen, auch wenn Bilder sonst warten
+	// (cfg.docs.ocrImages); sonst stellt pending ein wartendes Bild wieder auf wartend.
+	state := "pending"
+	if d.OCR == "failed" && isImageDoc(d.Path) {
+		state = "queued"
+	}
+	_, err := m.db.ExecContext(ctx, `UPDATE documents SET ocr_state = ?, ocr_error = '', ocr_error_detail = ''
+		WHERE id = ? AND trash_id IS NULL`, state, d.ID)
+	return err
+}
+
+// queueRecognize stößt die Texterkennung eines Bildes an, das im Eingang wartet
+// (cfg.docs.ocrImages imagesManual, Issue 10). Den Lauf stößt der Aufrufer an.
+func (m *Module) queueRecognize(ctx context.Context, d docRow) error {
+	if d.Status != "inbox" {
+		return errNotInInbox
+	}
+	if d.OCR != "waiting" {
+		return nil
+	}
+	_, err := m.db.ExecContext(ctx, `UPDATE documents SET ocr_state = 'queued', ocr_error = '', ocr_error_detail = ''
+		WHERE id = ? AND trash_id IS NULL AND ocr_state = 'waiting'`, d.ID)
 	return err
 }

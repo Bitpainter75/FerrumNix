@@ -547,7 +547,7 @@
       reloadFacets()
       reloadViews()
       const removes = action === 'file' || action === 'delete'
-      if (removes || action === 'reprocess') reloadInboxes()
+      if (removes || action === 'reprocess' || action === 'recognize') reloadInboxes()
       // Nach dem Zuweisen bleibt die Auswahl, damit weitere Angaben an dieselben Dokumente gehen.
       await load(true, !removes)
       bulkResult = msg
@@ -614,6 +614,7 @@
     out.push({ icon: 'calendar', label: t('docbulk.date'), action: () => (bulkMode = 'setDate') })
     if (docData.storagePaths.length) out.push({ icon: 'folder', label: t('docbulk.storagePath'), action: () => (bulkMode = 'setStoragePath') })
     if (anyReprocess) out.push({ icon: 'refresh', label: t('docbulk.reprocess'), action: () => runBulk('reprocess') })
+    if (anyWaiting) out.push({ icon: 'scan', label: t('docbulk.recognize'), action: () => runBulk('recognize') })
     out.push({ divider: true })
     if (one && (d.level || 0) >= 2) out.push({ icon: 'share', label: t('share.action'), action: () => (sharing = d) })
     if (canMail) out.push({ icon: 'mail', label: t('docmail.send'), action: () => navigate(mailDocsPath(selectedDocs.map((x) => x.id))) })
@@ -627,6 +628,8 @@
   let anyInbox = $derived(items.some((d) => selected.has(d.id) && d.status === 'inbox' && !d.duplicateOf))
   // Erneut verarbeiten: Dokumente im Eingang und abgelegte mit gescheiterter Texterkennung.
   let anyReprocess = $derived(items.some((d) => selected.has(d.id) && (d.status === 'inbox' || d.ocr === 'failed')))
+  // Text erkennen: Bilder im Eingang, die mit der Texterkennung warten (cfg.docs.ocrImages).
+  let anyWaiting = $derived(items.some((d) => selected.has(d.id) && d.status === 'inbox' && d.ocr === 'waiting'))
 
   // Kacheln: ein Klick öffnet, das Kästchen wählt aus (wie in der Tabelle).
   function thumbFailed(d) {
@@ -839,6 +842,7 @@
     {#if docData.storagePaths.length}<button data-prio="4" title={t('docbulk.storagePath')} onclick={() => (bulkMode = 'setStoragePath')}><Icon name="folder" size={16} /><span class="lbl">{t('docbulk.storagePath')}</span></button>{/if}
     {#if anyInbox}<button data-prio="1" title={t('docbulk.file')} onclick={() => (bulkMode = 'file')}><Icon name="check" size={16} /><span class="lbl">{t('docbulk.file')}</span></button>{/if}
     {#if anyReprocess}<button data-prio="5" title={t('docbulk.reprocessHint')} onclick={() => runBulk('reprocess')}><Icon name="refresh" size={16} /><span class="lbl">{t('docbulk.reprocess')}</span></button>{/if}
+    {#if anyWaiting}<button data-prio="4" title={t('docs.recognizeHint')} onclick={() => runBulk('recognize')}><Icon name="scan" size={16} /><span class="lbl">{t('docbulk.recognize')}</span></button>{/if}
     {#if selectedDocs.length === 1 && (selectedDocs[0].level || 0) >= 2}<button data-prio="3" title={t('share.action')} onclick={() => (sharing = selectedDocs[0])}><Icon name="share" size={16} /><span class="lbl">{t('share.action')}</span></button>{/if}
     {#if canMail && selectedDocs.length}<button data-prio="3" title={t('docmail.send')} onclick={() => navigate(mailDocsPath(selectedDocs.map((d) => d.id)))}><Icon name="mail" size={16} /><span class="lbl">{t('docmail.send')}</span></button>{/if}
     {#if offline.supported}<button data-prio="5" title={t('offline.mark')} onclick={bulkOffline}><Icon name="download" size={16} /><span class="lbl">{t('offline.mark')}</span></button>{/if}

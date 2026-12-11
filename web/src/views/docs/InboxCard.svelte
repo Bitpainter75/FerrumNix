@@ -176,6 +176,21 @@
     return a.own ? t('files.myFiles') : a.kind === 'personal' ? t('files.sharedBy', { name: a.ownerName }) : a.name
   }
 
+  // Texterkennung eines wartenden Bildes anstoßen (cfg.docs.ocrImages, Issue 10).
+  async function recognize() {
+    busy = true
+    error = ''
+    try {
+      const res = await bulkDocs([doc.id], 'recognize')
+      if (res.errors?.length) error = errorText({ code: res.errors[0].error })
+      else onchanged?.()
+    } catch (err) {
+      error = errorText(err)
+    } finally {
+      busy = false
+    }
+  }
+
   // Kontextmenü der Karte (Rechtsklick, auf dem Handy langes Drücken) mit den Knöpfen der Karte
   // und denselben Bedingungen; in Eingabefeldern bleibt das Menü des Browsers.
   let ctx = $state(null)
@@ -183,6 +198,7 @@
     if (e) e.preventDefault()
     const items = [{ icon: 'eye', label: t('files.open'), action: () => onopen?.(doc) }]
     if (editKind) items.push({ icon: editKind === 'pdf' ? 'pages' : 'crop', label: t(editKind === 'pdf' ? 'pdf.edit' : 'image.edit'), action: () => (editingPages = true) })
+    if (canWrite && doc.ocr === 'waiting') items.push({ icon: 'scan', label: t('docs.recognize'), action: recognize })
     if (hasSection('calendar')) items.push({ icon: 'calendar', label: t('calendar.fromDocument'), action: () => navigate(calendarLink({ doc: { area: doc.areaId, path: doc.path } })) })
     if (doc.duplicateOf) items.push({ icon: 'copy', label: t('docs.compare'), action: () => (comparing = true) })
     if (doc.duplicateOf) items.push({ icon: 'eye', label: t('docs.openExisting'), action: openExisting })
@@ -210,7 +226,8 @@
     {:else}
       <Icon name={iconFor(doc.name)} size={44} />
     {/if}
-    {#if doc.ocr === 'pending'}<span class="state">{t('docs.ocrPending')}</span>{/if}
+    {#if doc.ocr === 'pending' || doc.ocr === 'queued'}<span class="state">{t('docs.ocrPending')}</span>{/if}
+    {#if doc.ocr === 'waiting'}<span class="state">{t('docs.ocrWaiting')}</span>{/if}
     {#if doc.ocr === 'failed'}<span class="state bad">{t('docs.ocrFailed')}</span>{/if}
   </button>
 
@@ -269,10 +286,12 @@
       </p>
     {/if}
     {#if !effectiveSP && canWrite}<p class="dim small">{docData.storagePaths.length ? t('storage.requiredHint') : t('storage.noneYetHint')}</p>{/if}
+    {#if doc.ocr === 'waiting' && canWrite}<p class="dim small">{t('docs.ocrWaitingHint')}</p>{/if}
     {#if date && doc.suggestion?.date === date}<p class="dim small">{t('docs.dateDetected', { date: formatDocDate(date) })}</p>{/if}
     {#if error}<p class="error small">{error}</p>{/if}
     <div class="actions">
       {#if editKind}<button onclick={() => (editingPages = true)}><Icon name={editKind === 'pdf' ? 'pages' : 'crop'} size={16} /> {t(editKind === 'pdf' ? 'pdf.edit' : 'image.edit')}</button>{/if}
+      {#if canWrite && doc.ocr === 'waiting'}<button disabled={busy} onclick={recognize} title={t('docs.recognizeHint')} data-write><Icon name="scan" size={16} /> {t('docs.recognize')}</button>{/if}
       {#if hasSection('calendar')}<button onclick={() => navigate(calendarLink({ doc: { area: doc.areaId, path: doc.path } }))} title={t('calendar.fromDocument')}><Icon name="calendar" size={16} /> {t('calendar.fromDocumentShort')}</button>{/if}
       {#if suggested}
         <button onclick={editRule} title={t('docs.editMatchedRule')}><Icon name="wand" size={16} /> {t('docs.ruleShort')}</button>

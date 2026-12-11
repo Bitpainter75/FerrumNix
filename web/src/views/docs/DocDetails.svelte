@@ -11,7 +11,7 @@
   import DocMeta from './DocMeta.svelte'
   import { panelStyle } from '../../lib/panels.svelte.js'
   import { offline, isMarked, mark, unmark } from '../../lib/offlinestore.svelte.js'
-  import { docTitle, docThumbUrl, docThumbSrcset, docFileUrl } from '../../lib/docs.js'
+  import { docTitle, docThumbUrl, docThumbSrcset, docFileUrl, bulkDocs } from '../../lib/docs.js'
   import { hasThumb, parentPath } from '../../lib/files.js'
   import { formatBytes, formatDateTime } from '../../lib/format.js'
   import { navigate } from '../../lib/router.svelte.js'
@@ -85,6 +85,18 @@
       hint: t('docs.ruleFromDocHint'),
     }
   }
+  // Texterkennung eines wartenden Bildes anstoßen (cfg.docs.ocrImages, Issue 10).
+  async function recognize() {
+    ruleError = ''
+    try {
+      const res = await bulkDocs([doc.id], 'recognize')
+      if (res.errors?.length) throw { code: res.errors[0].error }
+      window.dispatchEvent(new CustomEvent('fnx-docs-changed'))
+    } catch (err) {
+      ruleError = errorText(err)
+    }
+  }
+
   async function editRule() {
     ruleError = ''
     try {
@@ -156,6 +168,7 @@
 
       <div class="more">
         {#if ek}<button data-write onclick={() => onedit?.(doc)}><Icon name={ek === 'pdf' ? 'pages' : 'crop'} size={16} />{t(ek === 'pdf' ? 'pdf.edit' : 'image.edit')}</button>{/if}
+        {#if doc.id && doc.status === 'inbox' && doc.ocr === 'waiting' && (doc.level || 0) >= 2}<button data-write title={t('docs.recognizeHint')} onclick={recognize}><Icon name="scan" size={16} />{t('docs.recognize')}</button>{/if}
         <button onclick={() => ongoto?.(doc.areaId, parentPath(doc.path))}><Icon name="folder" size={16} />{t('files.showInFolder')}</button>
         {#if hasSection('calendar')}<button onclick={() => navigate(calendarLink({ doc: { area: doc.areaId, path: doc.path } }))}><Icon name="calendar" size={16} />{t('calendar.fromDocument')}</button>{/if}
         {#if offline.supported && doc.id}

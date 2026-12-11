@@ -114,7 +114,8 @@
   {#if heading}<h4>
     {t('docs.document')}
     {#if doc.status === 'inbox'}<span class="badge">{t('docs.statusInbox')}</span>{/if}
-    {#if doc.ocr === 'pending'}<span class="badge dim">{t('docs.ocrPending')}</span>{/if}
+    {#if doc.ocr === 'pending' || doc.ocr === 'queued'}<span class="badge dim">{t('docs.ocrPending')}</span>{/if}
+    {#if doc.ocr === 'waiting'}<span class="badge dim">{t('docs.ocrWaiting')}</span>{/if}
     {#if doc.ocr === 'failed'}<span class="badge bad">{t('docs.ocrFailed')}</span>{/if}
   </h4>{/if}
   <div class="meta">

@@ -938,6 +938,14 @@ func (m *Module) fileDoc(ctx context.Context, v *Viewer, req docFileReq) (Area, 
 	if _, err := m.db.ExecContext(ctx, "UPDATE documents SET status = 'filed', filed_at = ? WHERE id = ?", m.now().Unix(), docID); err != nil {
 		return Area{}, "", err
 	}
+	// Ein Bild, das mit der Texterkennung wartete (cfg.docs.ocrImages), wird jetzt am neuen Ort
+	// erkannt und dort zur PDF.
+	if d.OCR == "waiting" {
+		if _, err := m.db.ExecContext(ctx, "UPDATE documents SET ocr_state = 'queued' WHERE id = ? AND ocr_state = 'waiting'", docID); err != nil {
+			return Area{}, "", err
+		}
+		m.kickDocs()
+	}
 	return finalArea, finalPath, nil
 }
 

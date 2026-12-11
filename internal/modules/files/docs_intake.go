@@ -150,7 +150,7 @@ func (m *Module) runIntake(ctx context.Context) (int, error) {
 	}
 
 	rows, err := m.db.QueryContext(ctx, "SELECT "+docColumns+` FROM documents d
-		WHERE d.trash_id IS NULL AND d.ocr_state = 'pending' AND (d.status = 'inbox' OR d.status = 'filed')
+		WHERE d.trash_id IS NULL AND d.ocr_state IN ('pending', 'queued') AND (d.status = 'inbox' OR d.status = 'filed')
 		ORDER BY d.id LIMIT 100`)
 	if err != nil {
 		return 0, err
@@ -335,7 +335,13 @@ func (m *Module) processDoc(ctx context.Context, d docRow) error {
 	p := d.Path
 	state := "skipped"
 	var ocrCode, ocrDetail string
-	if m.ocrPath != "" && m.ocrEnabled(ctx) && !isTextDoc(d.Path) {
+	// Bilder im Eingang warten mit cfg.docs.ocrImages imagesManual (Issue 10): sie bleiben Bild
+	// (zuschneiden, drehen), der Vorschlag kommt aus Name und Ordnern. "queued" heißt, jemand
+	// hat die Erkennung angestoßen oder das Dokument abgelegt.
+	hold := inInbox && d.OCR == "pending" && isImageDoc(d.Path) && m.ocrImagesManual(ctx)
+	if m.ocrPath != "" && m.ocrEnabled(ctx) && !isTextDoc(d.Path) && hold {
+		state = "waiting"
+	} else if m.ocrPath != "" && m.ocrEnabled(ctx) && !isTextDoc(d.Path) {
 		newPath, err := m.ocrDoc(ctx, root, a, d)
 		if err != nil && ctx.Err() != nil {
 			// Beim Beenden abgebrochen: das Dokument bleibt wartend und kommt beim nächsten Lauf

@@ -755,7 +755,7 @@ func (m *Module) markDuplicate(ctx context.Context, root *os.Root, d *docRow, ow
 // backfillChecksums trägt Prüfsummen vorhandener Dokumente nach, höchstens limit je Lauf.
 func (m *Module) backfillChecksums(ctx context.Context, limit int) {
 	rows, err := m.db.QueryContext(ctx, `SELECT id, area_id, path FROM documents
-		WHERE trash_id IS NULL AND checksum = '' AND (status = 'filed' OR ocr_state <> 'pending') ORDER BY id LIMIT ?`, limit)
+		WHERE trash_id IS NULL AND checksum = '' AND (status = 'filed' OR ocr_state NOT IN ('pending', 'queued')) ORDER BY id LIMIT ?`, limit)
 	if err != nil {
 		return
 	}

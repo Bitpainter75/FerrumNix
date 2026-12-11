@@ -162,7 +162,7 @@ func (m *Module) handleDocBulk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch req.Action {
-	case "addTags", "removeTags", "setCorrespondent", "setDocType", "setDate", "setStoragePath", "file", "delete", "reprocess":
+	case "addTags", "removeTags", "setCorrespondent", "setDocType", "setDate", "setStoragePath", "file", "delete", "reprocess", "recognize":
 	default:
 		m.fail(w, errBadRequest)
 		return
@@ -232,7 +232,7 @@ func (m *Module) handleDocBulk(w http.ResponseWriter, r *http.Request) {
 		}
 		done++
 	}
-	if req.Action == "reprocess" && done > 0 {
+	if (req.Action == "reprocess" || req.Action == "recognize") && done > 0 {
 		m.kickDocs()
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"done": done, "errors": errs, "warnings": warnings})
@@ -261,6 +261,11 @@ func (m *Module) bulkOne(ctx context.Context, v *Viewer, acc *docAcc, id int64, 
 			return errForbidden
 		}
 		return m.queueReprocess(ctx, d)
+	case "recognize":
+		if lvl < Write {
+			return errForbidden
+		}
+		return m.queueRecognize(ctx, d)
 	case "delete":
 		if lvl < Write {
 			return errForbidden
