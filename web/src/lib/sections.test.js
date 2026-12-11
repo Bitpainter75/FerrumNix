@@ -79,7 +79,7 @@ describe('sections', () => {
     const mods = ['mail', 'calendar', 'music', 'bookmarks', 'vault', 'watch', 'contacts']
     const wikis = [{ id: 1, alias: 'W', site: null }]
     const ids = (en) => railEntries(mods, wikis, en).map((e) => e.id)
-    expect(ids(null)).toEqual(['overview', 'files', 'docs', 'mail', 'calendar', 'contacts', 'wiki', 'books', 'music', 'bookmarks', 'vault', 'watch'])
+    expect(ids(null)).toEqual(['overview', 'files', 'docs', 'mail', 'calendar', 'contacts', 'wiki', 'books', 'photos', 'music', 'bookmarks', 'vault', 'watch'])
     expect(ids(effectiveSections(['files', 'mail', 'overview']))).toEqual(['calendar', 'contacts', 'music', 'bookmarks', 'vault', 'watch'])
 
     const tiles = (en) => availableTiles(false, [{ id: 'files' }, { id: 'mail' }, { id: 'calendar' }, { id: 'widgets' }], en).map((t) => t.id)

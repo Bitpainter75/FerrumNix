@@ -18,6 +18,7 @@ const chapters = {
   calendar: '06-contacts-calendar.html',
   music: '09-music.html',
   books: '08-books.html',
+  photos: '15-photos.html',
   bookmarks: '10-bookmarks-watch.html',
   watch: '10-bookmarks-watch.html',
   vault: '11-passwords.html',
@@ -49,12 +50,15 @@ const sections = {
   books: {
     roots: { de: 'bücherordner-wählen', en: 'choosing-your-book-folders' },
   },
+  photos: {
+    roots: { de: 'fotoordner-wählen', en: 'choosing-your-photo-folders' },
+  },
 }
 
 // helpSection nennt den Anker zur Seite einer Route ('' heißt keiner).
 export function helpSection(lang, route) {
   const view = route?.view
-  if (view !== 'music' && view !== 'books') return ''
+  if (view !== 'music' && view !== 'books' && view !== 'photos') return ''
   const tab = new URLSearchParams(route.query || '').get('tab') || ''
   return sections[view][tab]?.[helpLang(lang)] || ''
 }

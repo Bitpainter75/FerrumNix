@@ -38,7 +38,8 @@
   // mit Recht Bearbeiten am Dokument, canEditDoc). pdfok: der Server hat die PDF-Werkzeuge.
   // ondelete(file): Löschen in der Kopfleiste (mit Rückfrage beim Aufrufer); nur gesetzt, wenn das Recht
   // vorhanden ist; einzelne Einträge können es mit canDelete: false abschalten.
-  let { items, index, onclose, onindex, canEdit = false, onedit, onopenpath, urls = null, canPdf = false, onpdfedit = null, canImage = false, onimageedit = null, pdfok = false, onextracted = null, ondelete = null, onoffice = null, officeok = {} } = $props()
+  // footer(file): eigene Leiste unter dem Bild (Sicht Fotos: Sterne, Favorit, Farbetikett).
+  let { items, index, onclose, onindex, footer = null, canEdit = false, onedit, onopenpath, urls = null, canPdf = false, onpdfedit = null, canImage = false, onimageedit = null, pdfok = false, onextracted = null, ondelete = null, onoffice = null, officeok = {} } = $props()
 
   let file = $derived(items[index])
   // Dokumente der Sicht Dokumente: Link teilen (canShare, Recht Bearbeiten) und Per Mail senden
@@ -281,6 +282,7 @@
       {/if}
     </div>
 
+    {#if footer}<div class="vfoot">{@render footer(file)}</div>{/if}
     {#if index > 0}
       <button class="nav prev" onclick={() => step(-1)} aria-label="previous"><Icon name="chevron-left" size={28} /></button>
     {/if}
@@ -380,6 +382,13 @@
     .btn.edit span {
       display: none;
     }
+  }
+
+  .vfoot {
+    flex: none;
+    padding: 6px 12px;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid rgb(255 255 255 / 0.08);
   }
 
   .stage {

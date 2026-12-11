@@ -1,0 +1,152 @@
+import { describe, it, expect } from 'vitest'
+import {
+  columnsFor,
+  clampZoom,
+  buildLayout,
+  rowAt,
+  rowOf,
+  visibleRange,
+  pagesFor,
+  groupTitle,
+  railMarks,
+  railY,
+  contentAt,
+  rangeKeys,
+  groupState,
+  markKey,
+  applyMark,
+  photoQuery,
+  emptyPhotoState,
+  stateFromQuery,
+  pathFor,
+  activeFilters,
+  clearFilters,
+  folderTree,
+  labelOf,
+  photoLabels,
+} from './photos.js'
+
+describe('photos layout', () => {
+  it('computes columns like the phone page', () => {
+    expect(columnsFor(390)).toBe(4)
+    expect(columnsFor(1200)).toBe(6)
+    expect(columnsFor(100)).toBe(2)
+    expect(columnsFor(20000, 0.4)).toBe(40)
+    expect(columnsFor(1200, 2)).toBe(3)
+    expect(clampZoom(10)).toBe(3)
+    expect(clampZoom('x')).toBe(1)
+  })
+
+  it('lays out heads and rows', () => {
+    const l = buildLayout([['2024-05-01', '', 5], ['2024-04-30', '', 2]], 398, 4)
+    expect(l.size).toBeCloseTo(98)
+    expect(l.heads.map((h) => [h.y, h.start, h.count])).toEqual([
+      [0, 0, 5],
+      [44 + 2 * 100, 5, 2],
+    ])
+    expect(l.rows.map((r) => [r.start, r.count, r.group])).toEqual([
+      [0, 4, 0],
+      [4, 1, 0],
+      [5, 2, 1],
+    ])
+    expect(l.height).toBe(44 * 2 + 3 * 100 + 16)
+    expect(rowOf(l.rows, 4).start).toBe(4)
+    expect(rowOf(l.rows, 6).start).toBe(5)
+    expect(rowOf(l.rows, 7)).toBe(null)
+    expect(rowAt(l.rows, 150, l.size)).toBe(1)
+    const v = visibleRange(l, 0, 300)
+    expect(v.rows.length).toBe(3)
+    expect(v.heads.length).toBe(2)
+  })
+
+  it('names missing pages', () => {
+    expect(pagesFor(250, 650, 300, new Set([0]))).toEqual([1, 2])
+    expect(pagesFor(5, 2, 300, new Set())).toEqual([])
+  })
+})
+
+describe('photos titles and rail', () => {
+  it('formats group titles in the given language', () => {
+    expect(groupTitle('day', '2022-08-27', '', 'de')).toBe('Sa., 27. Aug. 2022')
+    expect(groupTitle('month', '2022-08', '', 'en')).toBe('August 2022')
+    expect(groupTitle('year', '2022', '', 'de')).toBe('2022')
+    expect(groupTitle('camera', '', '', 'de', 'Ohne Kamera')).toBe('Ohne Kamera')
+    expect(groupTitle('folder', '1:a/b', 'Fotos / a/b', 'de')).toBe('Fotos / a/b')
+  })
+
+  it('places years with spacing and month dots when there is room', () => {
+    const rows = [
+      { y: 0, month: '2024-06' },
+      { y: 100, month: '2024-06' },
+      { y: 200, month: '2024-05' },
+      { y: 300, month: '2023-12' },
+      { y: 302, month: '2022-01' },
+      { y: 900, month: '2021-03' },
+    ]
+    const m = railMarks(rows, 600, 1000)
+    expect(m.years.map((y) => y.year)).toEqual(['2024', '2023', '2021'])
+    expect(m.dots.length).toBe(1)
+    expect(railY(0, 600, 1000)).toBe(10)
+    expect(contentAt(railY(500, 600, 1000), 600, 1000)).toBeCloseTo(500)
+  })
+})
+
+describe('photos selection and marks', () => {
+  const items = [{ area: 1, path: 'a' }, { area: 1, path: 'b' }, undefined, { area: 1, path: 'd' }]
+  it('selects ranges and reports group state', () => {
+    expect(rangeKeys(items, 3, 0)).toEqual(['1:a', '1:b', '1:d'])
+    expect(rangeKeys(items, 0, 3, 2)).toEqual(['1:a', '1:b'])
+    expect(groupState(items, 0, 2, new Set(['1:a']))).toBe('some')
+    expect(groupState(items, 0, 2, new Set(['1:a', '1:b']))).toBe('all')
+    expect(groupState(items, 0, 2, new Set())).toBe('')
+  })
+
+  it('maps keys to marks', () => {
+    expect(markKey({ key: '3', code: 'Digit3' })).toEqual({ rating: 3 })
+    expect(markKey({ key: '0', code: 'Digit0' })).toEqual({ rating: 0 })
+    expect(markKey({ key: '7', code: 'Digit7' })).toBe(null)
+    expect(markKey({ key: 'f' }, true)).toEqual({ favorite: false })
+    expect(markKey({ key: '¡', code: 'Digit1', altKey: true })).toEqual({ label: '#F08A1A' })
+    expect(markKey({ key: '0', code: 'Digit0', altKey: true })).toEqual({ label: '' })
+    expect(markKey({ key: 'a', ctrlKey: true })).toBe(null)
+    expect(applyMark({ fav: false, rating: 2 }, { favorite: true })).toEqual({ fav: true, rating: 2 })
+    expect(labelOf('#3b82f6').id).toBe('blue')
+    expect(photoLabels.length).toBe(9)
+  })
+})
+
+describe('photos query and state', () => {
+  it('builds the server query', () => {
+    const s = { ...emptyPhotoState(), q: ' urlaub ', fav: true, folderArea: 3, folder: 'Reise', sub: false, label: '#22C55E' }
+    const q = new URLSearchParams(photoQuery(s, { offset: 0, limit: 300 }).slice(1))
+    expect(q.get('q')).toBe('urlaub')
+    expect(q.get('fav')).toBe('1')
+    expect(q.get('folder')).toBe('Reise')
+    expect(q.get('sub')).toBe('0')
+    expect(q.get('desc')).toBe('1')
+    expect(q.get('limit')).toBe('300')
+    expect(q.has('camera')).toBe(false)
+  })
+
+  it('reads and writes the address', () => {
+    const s = stateFromQuery('view=month&fav=1&rated=3&label=%23f08a1a&keyword=7&folderArea=2&folder=x%2Fy')
+    expect(s.group).toBe('month')
+    expect(s.fav && s.minRating === 3 && s.label === '#F08A1A' && s.keyword === 7).toBe(true)
+    expect(s.folder).toBe('x/y')
+    expect(stateFromQuery('view=bad&rated=9').group).toBe('day')
+    expect(pathFor({ ...emptyPhotoState(), group: 'year', fav: true })).toBe('/photos?view=year&fav=1')
+    expect(pathFor(emptyPhotoState(), 'roots')).toBe('/photos?tab=roots')
+    expect(activeFilters({ ...emptyPhotoState(), camera: 'X', fav: true })).toEqual(['camera', 'fav'])
+    expect(activeFilters(clearFilters({ ...emptyPhotoState(), camera: 'X', q: 'a' }))).toEqual([])
+  })
+
+  it('builds the folder tree', () => {
+    const tree = folderTree([
+      { area: 1, areaName: 'Meine', path: 'Fotos', count: 1, total: 3 },
+      { area: 1, areaName: 'Meine', path: 'Fotos/2024', count: 2, total: 2 },
+      { area: 2, areaName: 'Familie', path: '', count: 1, total: 1 },
+    ])
+    expect(tree.map((n) => n.name)).toEqual(['Familie', 'Fotos'])
+    expect(tree[1].children[0].name).toBe('2024')
+  })
+})

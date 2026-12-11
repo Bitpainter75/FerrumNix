@@ -1,10 +1,10 @@
-// Bibliotheksordner, die Administratoren zentral zuweisen (Musik und Bücher), und ihre Anzeige
+// Bibliotheksordner, die Administratoren zentral zuweisen (Musik, Bücher und Fotos), und ihre Anzeige
 // in der Kontenverwaltung und im Dialog der Musik- bzw. Bücherordner. Reine Hilfen ohne Oberfläche.
 import { get, post, api } from './api.js'
 
 const base = '/m/files/admin/libroots'
 
-export const libraryKinds = ['music', 'books']
+export const libraryKinds = ['music', 'books', 'photos']
 
 export const listLibRoots = (kind = '') => get(base + (kind ? `?kind=${encodeURIComponent(kind)}` : ''))
 export const createLibRoot = (kind, area, path, targets) => post(base, { kind, area, path: path || '', ...targetBody(targets) })

@@ -5,10 +5,10 @@
 // keine Bereiche und bleiben immer.
 
 // sections in der Reihenfolge der Symbolleiste.
-export const sections = ['overview', 'files', 'docs', 'wiki', 'books', 'music', 'bookmarks', 'watch', 'mail', 'contacts', 'calendar', 'vault']
+export const sections = ['overview', 'files', 'docs', 'wiki', 'books', 'photos', 'music', 'bookmarks', 'watch', 'mail', 'contacts', 'calendar', 'vault']
 
-// sectionNeeds: Dokumente, Wiki und Bücher sind Sichten auf die Ablage.
-export const sectionNeeds = { docs: ['files'], wiki: ['files'], books: ['files'] }
+// sectionNeeds: Dokumente, Wiki, Bücher und Fotos sind Sichten auf die Ablage.
+export const sectionNeeds = { docs: ['files'], wiki: ['files'], books: ['files'], photos: ['files'] }
 
 // sectionIcons für die Schalter der Kontenverwaltung.
 export const sectionIcons = {
@@ -17,6 +17,7 @@ export const sectionIcons = {
   docs: 'file-text',
   wiki: 'book-open',
   books: 'book',
+  photos: 'image',
   music: 'music',
   bookmarks: 'bookmark',
   watch: 'eye',
@@ -63,6 +64,7 @@ export function routeSection(route) {
       return 'files'
     case 'overview':
     case 'books':
+    case 'photos':
     case 'music':
     case 'contacts':
     case 'mail':

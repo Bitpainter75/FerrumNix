@@ -24,6 +24,7 @@
   import Vault from './modules/Vault.svelte'
   import Overview from './modules/Overview.svelte'
   import Books from './modules/Books.svelte'
+  import Photos from './modules/Photos.svelte'
   import Contacts from './modules/Contacts.svelte'
   import Mail from './modules/Mail.svelte'
   import Calendar from './modules/Calendar.svelte'
@@ -127,6 +128,8 @@
   <Account {me} {onLogout} page={current.page} />
 {:else if current.view === 'books'}
   <Books {me} {onLogout} query={current.query} />
+{:else if current.view === 'photos'}
+  <Photos {me} {onLogout} query={current.query} />
 {:else if current.view === 'contacts'}
   <Contacts {me} {onLogout} sub={current.sub || ''} />
 {:else if current.view === 'mail'}

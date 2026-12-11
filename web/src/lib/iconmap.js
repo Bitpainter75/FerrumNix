@@ -176,6 +176,8 @@ export const iconMap = {
   'width-narrow': 'arrows-in-line-horizontal',
   'width-normal': 'arrows-horizontal',
   'width-wide': 'arrows-out-line-horizontal',
+  'zoom-in': 'magnifying-glass-plus',
+  'zoom-out': 'magnifying-glass-minus',
 }
 
 // phosphorFile zerlegt einen Eintrag in Gewicht und Dateiname.

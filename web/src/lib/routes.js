@@ -2,6 +2,7 @@
 //   "/"           ergibt { view: 'home' }
 //   "/overview"   ergibt { view: 'overview' } (Übersicht)
 //   "/books"      ergibt { view: 'books' } (Bibliothek der E-Books)
+//   "/photos"     ergibt { view: 'photos', query } (Fotos; die Abfrage wählt Ansicht und Filter)
 //   "/music"      ergibt { view: 'music', query } (Musik; die Abfrage wählt Album, Künstler, Liste)
 //   "/contacts"   ergibt { view: 'contacts' } (Kontakte)
 //   "/mail"       ergibt { view: 'mail' } (Mail-Client)
@@ -44,6 +45,7 @@ export function parseRoute(pathname) {
     return out
   }
   if (parts.length === 1 && parts[0] === 'books') return { view: 'books', query: query || '' }
+  if (parts.length === 1 && parts[0] === 'photos') return { view: 'photos', query: query || '' }
   if (parts.length === 1 && parts[0] === 'music') return { view: 'music', query: query || '' }
   if (parts[0] === 'account' && parts.length <= 2) return { view: 'account', page: parts[1] || '' }
   if (parts[0] === 'wiki' && /^[1-9][0-9]{0,15}$/.test(parts[1] || '')) {

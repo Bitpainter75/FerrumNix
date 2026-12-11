@@ -19,6 +19,7 @@ export function activeNav(route) {
       return 'files'
     case 'overview':
     case 'books':
+    case 'photos':
     case 'music':
     case 'contacts':
     case 'mail':
@@ -73,6 +74,7 @@ export function railEntries(mods, wikis = [], enabled = null) {
     })
   }
   if (mods && on('books')) out.push({ id: 'books', icon: 'book', label: 'books.title', path: booksPath })
+  if (mods && on('photos')) out.push({ id: 'photos', icon: 'image', label: 'photos.title', path: '/photos' })
   if (has('music')) out.push({ id: 'music', icon: 'music', label: 'music.title', path: '/music' })
   if (has('bookmarks')) out.push({ id: 'bookmarks', icon: 'bookmark', label: 'bookmarks.title', path: bookmarksPath(null) })
   if (has('vault')) out.push({ id: 'vault', icon: 'key', label: 'vault.title', path: '/m/vault' })
