@@ -1,13 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.9.12
 
 - Documents: the details panel and the inbox card of a duplicate show where the existing document is stored (area, folder and file).
 - Documents: after deleting one of the two in "Compare", the view moves on to the next duplicate and only closes when none is left.
 - Documents: new setting "Pictures in the inbox". With "Recognize on request or when filing" a photo or scan in an inbox stays a picture, so it can be cropped and rotated first; "Recognize text" on the inbox card, in the details panel or the selection bar turns it into a searchable PDF, and filing does the same at the new place. The default stays as before: pictures are recognized right away.
-
-## 0.9.12
-
 - Documents: "Compare" on a duplicate (inbox card, context menu, details panel) shows the new and the existing document large side by side with their details, and either one can be deleted from there.
 - Photos: as soon as photo folders are chosen, the server makes the thumbnails in the background, newest photos first, so the Photos view does not have to be open; tiles you are looking at still come first.
 - Photos: thumbnails load in order, the tiles you can see first, then those below and above, at most four at a time; tiles outside the view no longer hold up the visible ones.
