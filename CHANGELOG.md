@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Photos: thumbnails load in order, the tiles you can see first, then those below and above, at most four at a time; tiles outside the view no longer hold up the visible ones.
+
 ## 0.9.12
 
 - Photos: opening a picture no longer stays black while thumbnails are still being made; the grid pauses new thumbnails while the large view is open. Thumbnails that were started are finished and kept even when you leave the page, and thumbnails of large JPEG photos are made several times faster.

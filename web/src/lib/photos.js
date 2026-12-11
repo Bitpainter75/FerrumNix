@@ -243,6 +243,22 @@ export function visibleRange(layout, scrollTop, viewHeight) {
   return { rows: out, heads: layout.heads.filter((h) => h.y + HEAD >= from && h.y <= to) }
 }
 
+// thumbOrder: Reihenfolge, in der die Vorschaubilder der gezeichneten Zeilen geladen werden.
+// Zuerst die Zeilen im sichtbaren Ausschnitt von oben nach unten, dann die darunter (dorthin
+// rollt man meist), zuletzt die darüber von unten nach oben. Liefert die Nummern der Einträge.
+export function thumbOrder(rows, size, top, bottom) {
+  const seen = [], below = [], above = []
+  for (const r of rows) {
+    if (r.y + size > top && r.y < bottom) seen.push(r)
+    else if (r.y >= bottom) below.push(r)
+    else above.push(r)
+  }
+  above.reverse()
+  const out = []
+  for (const r of [...seen, ...below, ...above]) for (let k = 0; k < r.count; k++) out.push(r.start + k)
+  return out
+}
+
 // pagesFor: welche Seiten (zu pageSize Einträgen) für die Einträge first bis last fehlen.
 export function pagesFor(first, last, pageSize, loaded) {
   const out = []

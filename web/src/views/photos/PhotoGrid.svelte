@@ -19,6 +19,7 @@
     rowAt,
     rowOf,
     visibleRange,
+    thumbOrder,
     groupTitle,
     groupState,
     photoKey,
@@ -51,9 +52,16 @@
     paused = false,
   } = $props()
 
-  // Schon geladene Vorschaubilder bleiben beim Pausieren stehen (sie kommen aus dem Speicher des
-  // Browsers); nur noch nicht geladene werden entfernt, das bricht ihre Abrufe ab.
+  // Vorschaubilder laden der Reihe nach, höchstens MAX_LOADS zugleich: zuerst die sichtbaren
+  // Kacheln, dann die darunter, dann die darüber (thumbOrder). Ohne diese Schlange fragte das
+  // Raster alle gezeichneten Kacheln auf einmal an, und der Server erzeugte Bilder außerhalb des
+  // Ausschnitts, während die sichtbaren leer blieben. Geladene (auch gescheiterte) bleiben
+  // stehen, sie kommen aus dem Speicher des Browsers. Pausiert (Großansicht offen) startet
+  // nichts Neues, und noch nicht geladene Kacheln verlieren ihr Bild: das bricht ihre Abrufe ab.
+  const MAX_LOADS = 4
   const loaded = new Set()
+  const inflight = new Set()
+  let allowed = $state(new Set())
 
   let scroller = $state(null)
   let outerW = $state(0)
@@ -74,6 +82,39 @@
     const px = layout.size * (typeof devicePixelRatio === 'number' ? devicePixelRatio : 1)
     return px > 300 ? 512 : px > 140 ? 256 : 128
   })
+
+  // Adressen der gezeichneten Kacheln in Ladereihenfolge.
+  let wanted = $derived.by(() => {
+    const out = []
+    for (const i of thumbOrder(vis.rows, layout.size, scrollTop, scrollTop + viewH)) {
+      const it = items[i]
+      if (it) out.push(thumbUrl(it.area, it.path, edge, it.mtime))
+    }
+    return out
+  })
+
+  function pump() {
+    const want = new Set(wanted)
+    // Was nicht mehr gezeichnet wird, läuft nicht mehr (die Kachel ist weg, der Abruf abgebrochen).
+    for (const src of inflight) if (!want.has(src) || paused) inflight.delete(src)
+    if (!paused) {
+      for (const src of wanted) {
+        if (inflight.size >= MAX_LOADS) break
+        if (!loaded.has(src)) inflight.add(src)
+      }
+    }
+    allowed = new Set([...inflight])
+  }
+  $effect(() => {
+    wanted
+    paused
+    untrack(pump)
+  })
+  function settled(src) {
+    loaded.add(src)
+    inflight.delete(src)
+    pump()
+  }
 
   let raf = 0
   function onscroll() {
@@ -333,8 +374,18 @@
           >
             {#if it}
               {@const src = thumbUrl(it.area, it.path, edge, it.mtime)}
-              {#if !paused || loaded.has(src)}
-                <img {src} alt="" draggable="false" decoding="async" onload={() => loaded.add(src)} onerror={(e) => e.currentTarget.classList.add('broken')} />
+              {#if loaded.has(src) || allowed.has(src)}
+                <img
+                  {src}
+                  alt=""
+                  draggable="false"
+                  decoding="async"
+                  onload={() => settled(src)}
+                  onerror={(e) => {
+                    e.currentTarget.classList.add('broken')
+                    settled(src)
+                  }}
+                />
               {/if}
               <span class="fallback"><Icon name={it.kind === 'video' ? 'video' : 'image'} size={22} /></span>
               {#if it.label}<span class="tag" style:--label={it.label}></span>{/if}

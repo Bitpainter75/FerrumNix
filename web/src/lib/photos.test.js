@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  thumbOrder,
   columnsFor,
   clampZoom,
   buildLayout,
@@ -148,5 +149,16 @@ describe('photos query and state', () => {
     ])
     expect(tree.map((n) => n.name)).toEqual(['Familie', 'Fotos'])
     expect(tree[1].children[0].name).toBe('2024')
+  })
+})
+
+describe('thumbOrder', () => {
+  it('lädt erst den sichtbaren Ausschnitt, dann darunter, dann darüber', () => {
+    const rows = [0, 1, 2, 3, 4].map((r) => ({ start: r * 3, count: 3, y: r * 100 }))
+    // sichtbar 150 bis 350: Zeilen 1 (100..200), 2, 3 (300..400)
+    expect(thumbOrder(rows, 98, 150, 350)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 0, 1, 2])
+  })
+  it('liefert bei leerer Liste nichts', () => {
+    expect(thumbOrder([], 100, 0, 500)).toEqual([])
   })
 })
