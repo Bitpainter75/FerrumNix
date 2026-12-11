@@ -127,6 +127,7 @@ func (m *Module) serveThumbEdge(w http.ResponseWriter, r *http.Request, t target
 	}
 	data, err := os.ReadFile(cached)
 	if err != nil {
+		m.noteThumbDemand()
 		data, err = m.thumbOnce(r.Context(), key, func(ctx context.Context) ([]byte, error) {
 			// Inzwischen von einer anderen Anfrage oder vom Job angelegt?
 			if data, err := os.ReadFile(cached); err == nil {

@@ -566,3 +566,40 @@ func TestPhotoMetaJob(t *testing.T) {
 		t.Fatalf("status: %+v", st)
 	}
 }
+
+// TestPhotoThumbJob: der Job legt die Kacheln 512 und 256 der Fotoordner vorab an, eine
+// Anfrage danach kommt aus dem Zwischenspeicher, und ein zweiter Lauf hat nichts mehr zu tun.
+func TestPhotoThumbJob(t *testing.T) {
+	e := newEnv(t)
+	a := e.personal(e.anna)
+	for i := 0; i < 2; i++ {
+		e.upload(e.anna, a.ID, "Fotos", fmt.Sprintf("p%d.jpg", i), string(photoJPEG(t, "Canon", "Canon EOS R5", "2022:08:27 14:00:00")))
+	}
+	e.upload(e.anna, a.ID, "Andere", "x.jpg", string(photoJPEG(t, "Canon", "Canon EOS R5", "2022:08:27 14:00:00")))
+	e.do(e.anna, "PUT", "/photos/roots", map[string]any{"roots": []map[string]any{{"area": a.ID, "path": "Fotos"}}})
+	if _, err := e.m.index.ScanAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	msg, err := e.m.runPhotoThumbs(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg != "4 thumbnails made" {
+		t.Fatalf("first run: %q", msg)
+	}
+	e.m.photoThumbs.busyAt.Store(0)
+	if r := e.do(e.anna, "GET", "/thumb?area="+fmt.Sprint(a.ID)+"&path=Fotos/p0.jpg&size=256", nil); r.code != 200 {
+		t.Fatalf("thumb: %d", r.code)
+	}
+	if e.m.photoThumbs.busyAt.Load() != 0 {
+		t.Fatal("thumb was made on request, not taken from the cache")
+	}
+	if msg, _ := e.m.runPhotoThumbs(context.Background()); msg != "" {
+		t.Fatalf("second run: %q", msg)
+	}
+	var st map[string]any
+	e.do(e.anna, "GET", "/photos/meta-status", nil).json(t, &st)
+	if st["thumbsTotal"] != float64(2) || st["thumbsPending"] != float64(0) {
+		t.Fatalf("status: %+v", st)
+	}
+}

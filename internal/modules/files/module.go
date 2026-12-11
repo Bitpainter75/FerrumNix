@@ -47,7 +47,9 @@ type Module struct {
 	// Gleichzeitige Anfragen nach demselben Vorschaubild warten auf eine Erzeugung (thumbOnce).
 	flightMu sync.Mutex
 	flights  map[string]*thumbFlight
-	pdfToPPM string
+	// photoThumbs: Stand des Jobs photos-thumbs (Vorschaubilder der Sicht Fotos vorab).
+	photoThumbs photoThumbState
+	pdfToPPM    string
 	// Hilfsprogramme für Vorschaubilder von Videos und HEIF (thumbformats.go), mit eigener Grenze.
 	toolSem chan struct{}
 	// renderPage zeichnet die erste Seite einer Office- oder Textdatei (eurooffice.Render),
@@ -238,7 +240,7 @@ func (m *Module) Jobs() []jobs.Job {
 				return fmt.Sprintf("%d thumbnails removed", n), err
 			},
 		},
-	}, m.photoJobs()...)
+	}, append(m.photoJobs(), m.photoThumbJob())...)
 }
 
 // Start lässt den Textleser im Hintergrund laufen und gleicht beim Start einmal alles ab.

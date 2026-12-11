@@ -616,6 +616,9 @@ func (m *Module) handlePhotoMetaStatus(w http.ResponseWriter, r *http.Request) {
 	m.photos.mu.Lock()
 	total, pending, running, known := m.photos.total, m.photos.pending, m.photos.running, m.photos.known
 	m.photos.mu.Unlock()
+	m.photoThumbs.mu.Lock()
+	thumbsTotal, thumbsPending := m.photoThumbs.total, m.photoThumbs.pending
+	m.photoThumbs.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{"total": total, "read": total - pending, "pending": pending,
-		"running": running, "known": known})
+		"running": running, "known": known, "thumbsTotal": thumbsTotal, "thumbsPending": thumbsPending})
 }
