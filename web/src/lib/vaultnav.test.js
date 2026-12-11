@@ -18,6 +18,6 @@ describe('vault navigation', () => {
   it('has a rail entry and a help chapter', () => {
     expect(railEntries(['vault']).some((e) => e.id === 'vault' && e.path === '/m/vault')).toBe(true)
     expect(railEntries([]).some((e) => e.id === 'vault')).toBe(false)
-    expect(helpUrlForRoute('de', parseRoute('/m/vault'))).toBe('/help/de/11-passwords.html')
+    expect(helpUrlForRoute('de', parseRoute('/m/vault'))).toBe('/help/de/12-passwords.html')
   })
 })

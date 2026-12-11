@@ -16,13 +16,13 @@ const chapters = {
   mail: '05-mail.html',
   contacts: '06-contacts-calendar.html',
   calendar: '06-contacts-calendar.html',
-  music: '09-music.html',
+  music: '10-music.html',
   books: '08-books.html',
-  photos: '15-photos.html',
-  bookmarks: '10-bookmarks-watch.html',
-  watch: '10-bookmarks-watch.html',
-  vault: '11-passwords.html',
-  admin: '13-administration.html',
+  photos: '09-photos.html',
+  bookmarks: '11-bookmarks-watch.html',
+  watch: '11-bookmarks-watch.html',
+  vault: '12-passwords.html',
+  admin: '14-administration.html',
 }
 
 // Seiten des Kontos (lib/account.js): beschrieben sind sie dort, wo die Funktion erklärt wird.
@@ -30,11 +30,11 @@ const accountChapters = {
   appearance: '01-welcome.html',
   navigation: '01-welcome.html',
   recovery: '01-welcome.html',
-  notifications: '12-mobile.html',
-  offline: '12-mobile.html',
+  notifications: '13-mobile.html',
+  offline: '13-mobile.html',
   devices: '06-contacts-calendar.html',
   password: '01-welcome.html',
-  about: '13-administration.html',
+  about: '14-administration.html',
 }
 
 // Abschnitte für die eigenen Seiten der Musik und der Bücher (tab in der Adresse), je Sprache des
