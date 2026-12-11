@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.12
 
 - New section Photos: all photos and videos from the photo folders you choose, as a timeline by day, month or year with a year strip on the right for quick jumps, or grouped by camera, file type or folder (with a folder tree). The date comes from the EXIF data of JPEG, HEIC, AVIF, PNG, WebP, TIFF and camera RAW files, otherwise from the file name, otherwise from the last change. RAW and JPEG with the same name show as one entry. Sidecar files such as XMP never appear here (Files still shows them).
 - Photos: favourites, stars, colour labels and keywords are your own and stay in FerrumNix; files are never changed and no sidecar files are written. Set them from the heart on a tile, from the selection bar (long press on phones, Ctrl and Shift with the mouse, a whole day with its circle), with the keys 0 to 5, F and Alt+1 to 9, or below the picture in the full view.
