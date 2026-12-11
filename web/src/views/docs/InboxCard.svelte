@@ -29,6 +29,7 @@
   import { longpress } from '../files/press.js'
   import { nativeTarget } from './ctxtarget.js'
   import RulesDialog from './RulesDialog.svelte'
+  import DuplicateCompare from './DuplicateCompare.svelte'
   import { ruleFromDoc, loadMatchedRule } from '../../lib/rulefromdoc.js'
 
   // onopenother(doc): ein anderes Dokument (das Vorhandene einer Dublette) im Betrachter zeigen.
@@ -163,6 +164,8 @@
     }
   }
 
+  let comparing = $state(false)
+
   function openExisting() {
     const o = doc.duplicateOf
     onopenother?.({ id: o.id, areaId: o.areaId, path: o.path, name: o.path.split('/').pop(), title: o.title })
@@ -181,6 +184,7 @@
     const items = [{ icon: 'eye', label: t('files.open'), action: () => onopen?.(doc) }]
     if (editKind) items.push({ icon: editKind === 'pdf' ? 'pages' : 'crop', label: t(editKind === 'pdf' ? 'pdf.edit' : 'image.edit'), action: () => (editingPages = true) })
     if (hasSection('calendar')) items.push({ icon: 'calendar', label: t('calendar.fromDocument'), action: () => navigate(calendarLink({ doc: { area: doc.areaId, path: doc.path } })) })
+    if (doc.duplicateOf) items.push({ icon: 'copy', label: t('docs.compare'), action: () => (comparing = true) })
     if (doc.duplicateOf) items.push({ icon: 'eye', label: t('docs.openExisting'), action: openExisting })
     items.push({ icon: 'wand', label: t('docs.ruleFromDoc'), action: newRule })
     if (suggested) items.push({ icon: 'edit', label: t('docs.editMatchedRule'), action: editRule })
@@ -220,6 +224,7 @@
     {#if doc.duplicateOf}
       <div class="dupnote">
         <span>{t('docs.duplicateOf', { name: doc.duplicateOf.title || doc.duplicateOf.path })}</span>
+        <button onclick={() => (comparing = true)}><Icon name="copy" size={16} /> {t('docs.compare')}</button>
         <button onclick={openExisting}><Icon name="eye" size={16} /> {t('docs.openExisting')}</button>
         {#if canWrite}<button class="danger-text" onclick={deleteDoc}><Icon name="trash" size={16} /> {t('docs.deleteDuplicate')}</button>{/if}
       </div>
@@ -280,6 +285,16 @@
     </div>
   </div>
 </article>
+
+{#if comparing}
+  <DuplicateCompare
+    {doc}
+    {areas}
+    onclose={() => (comparing = false)}
+    onopen={(d) => (d.id === doc.id ? onopen?.(doc) : onopenother?.(d))}
+    ondeleted={(id) => (id === doc.id ? onfiled?.(doc) : onchanged?.())}
+  />
+{/if}
 
 {#if ruleEdit}
   <RulesDialog me={{ isAdmin }} {areas} initial={ruleEdit.initial} hint={ruleEdit.hint} sample={doc} onclose={() => (ruleEdit = null)} />

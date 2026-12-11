@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Documents: "Compare" on a duplicate (inbox card, context menu, details panel) shows the new and the existing document large side by side with their details, and either one can be deleted from there.
 - Photos: as soon as photo folders are chosen, the server makes the thumbnails in the background, newest photos first, so the Photos view does not have to be open; tiles you are looking at still come first.
 - Photos: thumbnails load in order, the tiles you can see first, then those below and above, at most four at a time; tiles outside the view no longer hold up the visible ones.
 

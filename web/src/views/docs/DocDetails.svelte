@@ -21,6 +21,7 @@
   import { canSendMail, mailDocsPath } from '../../lib/docmail.js'
   import { onMount } from 'svelte'
   import RulesDialog from './RulesDialog.svelte'
+  import DuplicateCompare from './DuplicateCompare.svelte'
   import { ruleFromDoc, loadMatchedRule, matchedRuleId } from '../../lib/rulefromdoc.js'
   import { docData } from '../../lib/docstore.svelte.js'
 
@@ -70,6 +71,7 @@
 
   // Regel aus diesem Dokument bzw. die Regel, die den Vorschlag geliefert hat (Issue 16).
   let ruleEdit = $state(null)
+  let comparing = $state(false)
   let ruleError = $state('')
   $effect(() => {
     doc?.id
@@ -134,6 +136,7 @@
       {#if doc.duplicateOf}
         <div class="dup" role="status">
           <span><strong>{t('docs.duplicate')}</strong>: {t('docs.duplicateOf', { name: doc.duplicateOf.title || doc.duplicateOf.path })}</span>
+          <button class="link" onclick={() => (comparing = true)}>{t('docs.compare')}</button>
           <button class="link" onclick={openDuplicate}>{t('docs.openExisting')}</button>
         </div>
       {/if}
@@ -173,6 +176,16 @@
     {/if}
   </div>
 </aside>
+
+{#if comparing && doc?.duplicateOf}
+  <DuplicateCompare
+    {doc}
+    {areas}
+    onclose={() => (comparing = false)}
+    onopen={(d) => onopen?.(d)}
+    ondeleted={() => window.dispatchEvent(new CustomEvent('fnx-docs-changed'))}
+  />
+{/if}
 
 {#if ruleEdit && doc}
   <RulesDialog me={{ isAdmin }} {areas} initial={ruleEdit.initial} hint={ruleEdit.hint} sample={doc} onclose={() => (ruleEdit = null)} />
