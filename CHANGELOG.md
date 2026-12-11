@@ -1,12 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.9.12
 
 - Documents: an .eml file in an inbox that cannot be converted is remembered across restarts; before, every restart tried each such file again until the conversion timed out (3 minutes each), and new documents waited meanwhile.
 - Documents: a picture that text recognition cannot read (for example a CMYK JPEG or an HEIC photo saved as .jpg) is converted first and recognized again instead of failing.
-
-## 0.9.12
-
 - Documents: the details panel and the inbox card of a duplicate show where the existing document is stored (area, folder and file).
 - Documents: after deleting one of the two in "Compare", the view moves on to the next duplicate and only closes when none is left.
 - Documents: new setting "Pictures in the inbox". With "Recognize on request or when filing" a photo or scan in an inbox stays a picture, so it can be cropped and rotated first; "Recognize text" on the inbox card, in the details panel or the selection bar turns it into a searchable PDF, and filing does the same at the new place. The default stays as before: pictures are recognized right away.
