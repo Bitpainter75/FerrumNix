@@ -49,16 +49,16 @@ type Module struct {
 	flights  map[string]*thumbFlight
 	pdfToPPM string
 	// Hilfsprogramme für Vorschaubilder von Videos und HEIF (thumbformats.go), mit eigener Grenze.
-	toolSem   chan struct{}
+	toolSem chan struct{}
 	// renderPage zeichnet die erste Seite einer Office- oder Textdatei (eurooffice.Render),
 	// renderReady sagt, ob das geht; in Tests ersetzbar.
 	renderPage  func(ctx context.Context, f *os.File, ext string, edge int) ([]byte, error)
 	renderReady func() bool
-	ffmpeg    string
-	ffprobe   string
-	heifThumb string
-	heifDec   string
-	pdfInfo   string // pdfinfo für Titel und Autor von PDF in der Bibliothek
+	ffmpeg      string
+	ffprobe     string
+	heifThumb   string
+	heifDec     string
+	pdfInfo     string // pdfinfo für Titel und Autor von PDF in der Bibliothek
 
 	// libRootsChanged meldet geänderte Zuweisungen von Bibliotheksordnern (library_roots.go).
 	libRootsChanged func(kind string)
