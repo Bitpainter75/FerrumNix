@@ -722,6 +722,7 @@
           {lang}
           onneed={(a, b) => ensure(a, b)}
           onopen={openViewer}
+          paused={viewerIndex >= 0}
           ontoggle={toggle}
           {onrange}
           ongroup={toggleGroup}

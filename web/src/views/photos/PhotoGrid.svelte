@@ -45,7 +45,15 @@
     onfav,
     onmenu,
     onzoom,
+    // paused: solange die Großansicht offen ist, keine neuen Vorschaubilder anfragen. Wartende
+    // Abrufe belegen sonst alle Verbindungen des Browsers (über HTTP/1.1 nur sechs je Server),
+    // und das große Bild kommt erst nach ihnen an die Reihe.
+    paused = false,
   } = $props()
+
+  // Schon geladene Vorschaubilder bleiben beim Pausieren stehen (sie kommen aus dem Speicher des
+  // Browsers); nur noch nicht geladene werden entfernt, das bricht ihre Abrufe ab.
+  const loaded = new Set()
 
   let scroller = $state(null)
   let outerW = $state(0)
@@ -324,7 +332,10 @@
             }}
           >
             {#if it}
-              <img src={thumbUrl(it.area, it.path, edge, it.mtime)} alt="" draggable="false" decoding="async" onerror={(e) => e.currentTarget.classList.add('broken')} />
+              {@const src = thumbUrl(it.area, it.path, edge, it.mtime)}
+              {#if !paused || loaded.has(src)}
+                <img {src} alt="" draggable="false" decoding="async" onload={() => loaded.add(src)} onerror={(e) => e.currentTarget.classList.add('broken')} />
+              {/if}
               <span class="fallback"><Icon name={it.kind === 'video' ? 'video' : 'image'} size={22} /></span>
               {#if it.label}<span class="tag" style:--label={it.label}></span>{/if}
               {#if it.kind === 'video'}<span class="badge"><Icon name="play" size={18} /></span>{:else if it.pair}<span class="badge pair">+{it.pair}</span>{/if}

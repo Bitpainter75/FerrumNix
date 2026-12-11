@@ -126,8 +126,10 @@ type Module struct {
 	// Bildbearbeitung (imageedit.go): jpegtran für verlustfreies Drehen und Zuschneiden von
 	// JPEG, Aufruf austauschbar für Tests; höchstens eine Neukodierung zur Zeit.
 	jpegtranPath string
-	runJpegtran  func(ctx context.Context, args []string, in *os.File, out io.Writer) error
-	imageSem     chan struct{}
+	// djpegPath: djpeg für schnelle Vorschaubilder großer JPEG (leer: Go dekodiert).
+	djpegPath   string
+	runJpegtran func(ctx context.Context, args []string, in *os.File, out io.Writer) error
+	imageSem    chan struct{}
 
 	// Aktionen im Hintergrund (ops.go): Kopieren, Verschieben, Löschen mit Fortschritt.
 	opsMu  sync.Mutex
@@ -173,6 +175,7 @@ func New(db *sql.DB, dataDir string, log *slog.Logger) *Module {
 	m.initDocs()
 	m.initPDF()
 	m.initImage()
+	m.initDjpeg()
 	m.watcher = newFileWatcher(m)
 	m.mailIdle = newMailIdle(m)
 	return m

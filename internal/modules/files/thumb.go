@@ -273,7 +273,12 @@ func (m *Module) WarmThumbs(ctx context.Context, areaID int64, p string, edges [
 	case <-ctx.Done():
 		return 0, ctx.Err()
 	}
-	img, err := decodeOriented(f, strings.ToLower(path.Ext(clean)))
+	// Dekodiert wird für die größte fehlende Kante, die kleineren entstehen aus demselben Bild.
+	largest := 0
+	for _, w := range missing {
+		largest = max(largest, w.edge)
+	}
+	img, orientation, err := m.decodeForThumb(ctx, f, strings.ToLower(path.Ext(clean)), largest)
 	if err != nil {
 		if errors.Is(err, errNoThumb) || errors.Is(err, errTooLarge) {
 			for _, w := range missing {
@@ -288,7 +293,7 @@ func (m *Module) WarmThumbs(ctx context.Context, areaID int64, p string, edges [
 		if ctx.Err() != nil {
 			return made, ctx.Err()
 		}
-		data, err := encodeThumb(img, w.edge)
+		data, err := thumbJPEG(img, orientation, w.edge)
 		if err != nil {
 			return made, err
 		}
@@ -297,6 +302,9 @@ func (m *Module) WarmThumbs(ctx context.Context, areaID int64, p string, edges [
 	}
 	return made, nil
 }
+
+// thumbBuildTimeout begrenzt eine begonnene Erzeugung, deren Anfrage schon weg sein kann.
+const thumbBuildTimeout = 2 * time.Minute
 
 // ErrNoThumb meldet anderen Modulen, dass eine Datei kein Vorschaubild ergibt.
 var ErrNoThumb = errors.New("no thumbnail")
@@ -316,6 +324,11 @@ func (m *Module) makeThumb(ctx context.Context, root *os.Root, t target, src thu
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+	// Einmal begonnen, läuft die Erzeugung zu Ende, auch wenn der Browser die Anfrage abbricht
+	// (Bereich verlassen, weitergerollt): das Ergebnis landet im Zwischenspeicher und ist beim
+	// nächsten Mal sofort da. Sonst begann ein schwaches NAS nach jedem Wechsel von vorn.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), thumbBuildTimeout)
+	defer cancel()
 	switch src {
 	case srcPDF:
 		return m.pdfThumb(ctx, root, t, edge)
@@ -331,11 +344,11 @@ func (m *Module) makeThumb(ctx context.Context, root *os.Root, t target, src thu
 	if src == srcBook {
 		return bookThumb(f, bookKind(t.path), t.path, edge)
 	}
-	img, err := decodeOriented(f, strings.ToLower(path.Ext(t.path)))
+	img, orientation, err := m.decodeForThumb(ctx, f, strings.ToLower(path.Ext(t.path)), edge)
 	if err != nil {
 		return nil, err
 	}
-	return encodeThumb(img, edge)
+	return thumbJPEG(img, orientation, edge)
 }
 
 // decodeOriented dekodiert ein Bild und dreht JPEG nach ihrer EXIF-Ausrichtung.

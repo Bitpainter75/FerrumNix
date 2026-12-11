@@ -54,7 +54,7 @@ const (
 // longJobs sind Jobs, die regelmäßig länger brauchen dürfen (Abgleich großer Bereiche,
 // Texterkennung, Mailabruf, Downloads, Schnappschuss).
 var longJobs = map[string]bool{
-	"files-scan": true, "music-meta": true, "docs-intake": true, "mail-fetch": true, "watch-check": true,
+	"files-scan": true, "music-meta": true, "photos-meta": true, "docs-intake": true, "mail-fetch": true, "watch-check": true,
 	"db-snapshot": true, "backup-scheduler": true, "files-thumb-cleanup": true, "files-trash-purge": true,
 }
 
