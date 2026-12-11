@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.14
 
 - Photos: share a photo or a whole selection (also from different folders) with one link, from the selection bar or below the picture in the large view; the link shows the photos as a small gallery with optional ZIP download. "Send" hands the photo files to another app through the share menu of the device (where the browser supports it).
 - Photos: the filters "Only favourites", minimum rating and colour label from the filter menu, and "Clear filters", now update the gallery; before, only the address changed.
