@@ -51,7 +51,7 @@
   // ontools(besitzer, snippet): am Rechner ab 1100 px stehen die Werkzeuge (Aktualisieren,
   // Details, Ansichten, Darstellung, Sortieren) in der Leiste der Ablage und damit in der
   // Kopfleiste (Files.svelte zeigt das Snippet); darunter stehen sie hier über der Tabelle.
-    let { me, areas, inbox = null, view = null, presetTag = null, presetCorrespondent = null, presetType = null, onopen, ongoto, onview, onselection, detailsOn = false, ontoggledetails, ontools = null } = $props()
+    let { me, areas, inbox = null, view = null, presetTag = null, presetCorrespondent = null, presetType = null, onopen, ongoto, onview, onselection, detailsOn = false, ontoggledetails, ontools = null, oneditdoc = null, editKind = null } = $props()
 
   const toolsOwner = {}
   $effect(() => {
@@ -601,6 +601,8 @@
       out.push({ icon: 'download', label: t('files.download'), href: docFileUrl(d.id, true) })
       out.push({ icon: 'folder', label: t('files.showInFolder'), action: () => ongoto?.(d.areaId, parentPath(d.path)) })
       if (hasSection('calendar')) out.push({ icon: 'calendar', label: t('calendar.fromDocument'), action: () => navigate(calendarLink({ doc: { area: d.areaId, path: d.path } })) })
+      const ek = editKind?.(d)
+      if (ek) out.push({ icon: ek === 'pdf' ? 'pages' : 'crop', label: t(ek === 'pdf' ? 'pdf.edit' : 'image.edit'), action: () => oneditdoc?.(d) })
       out.push({ divider: true })
     }
     if (anyInbox) out.push({ icon: 'check', label: t('docbulk.file'), action: () => (bulkMode = 'file') })

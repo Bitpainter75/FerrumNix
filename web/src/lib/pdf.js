@@ -14,22 +14,30 @@ export function pdfTools() {
   return toolsPromise
 }
 
-export const pdfInfo = (area, path) => get(`${base}/pdf/info?${new URLSearchParams({ area: String(area), path })}`)
+// withDoc hängt die Nummer eines Dokuments an eine Adresse: dann gilt für genau dessen Datei das
+// Recht aus der Sicht Dokumente (auch ohne Ordnerrecht). 0 heißt Ablage wie bisher.
+export function withDoc(url, doc) {
+  if (!doc) return url
+  return url + (url.includes('?') ? '&' : '?') + 'asDoc=' + doc
+}
 
-export const editPdf = (body) => post(`${base}/pdf/edit`, body)
+export const pdfInfo = (area, path, doc = 0) =>
+  get(withDoc(`${base}/pdf/info?${new URLSearchParams({ area: String(area), path })}`, doc))
+
+export const editPdf = (body, doc = 0) => post(withDoc(`${base}/pdf/edit`, doc), body)
 export const splitPdf = (body) => post(`${base}/pdf/split`, body)
 export const mergePdf = (body) => post(`${base}/pdf/merge`, body)
-export const buildPdf = (body) => post(`${base}/pdf/build`, body)
-export const exportPdf = (body) => post(`${base}/pdf/export`, body)
-export const autocrop = (area, path, page) =>
-  get(`${base}/pdf/autocrop?${new URLSearchParams({ area: String(area), path, page: String(page) })}`)
+export const buildPdf = (body, doc = 0) => post(withDoc(`${base}/pdf/build`, doc), body)
+export const exportPdf = (body, doc = 0) => post(withDoc(`${base}/pdf/export`, doc), body)
+export const autocrop = (area, path, page, doc = 0) =>
+  get(withDoc(`${base}/pdf/autocrop?${new URLSearchParams({ area: String(area), path, page: String(page) })}`, doc))
 
 // pdfPageUrl ist die Vorschau einer Seite. v (Änderungszeit) macht die Adresse neu, wenn sich die
 // Datei ändert, denn der Browser speichert Vorschauen einen Tag lang.
-export function pdfPageUrl(area, path, page, size = 256, v = 0) {
+export function pdfPageUrl(area, path, page, size = 256, v = 0, doc = 0) {
   const q = new URLSearchParams({ area: String(area), path, page: String(page), size: String(size) })
   if (v) q.set('v', String(v))
-  return `/api${base}/pdfpage?${q}`
+  return withDoc(`/api${base}/pdfpage?${q}`, doc)
 }
 
 export function isPdf(name) {

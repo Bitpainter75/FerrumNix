@@ -5,19 +5,21 @@
   // Server beim Speichern (als neue Datei oder anstelle des Originals, dessen alte Fassung dann in
   // den Papierkorb geht). Ein Probelauf beim Server sagt vorher, wie groß das Ergebnis wird und
   // ob eine JPEG verlustfrei bleibt.
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import Dialog from './Dialog.svelte'
   import Icon from '../Icon.svelte'
   import { t, errorText } from '../../lib/i18n.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
   import { fileUrl } from '../../lib/files.js'
+  import { docFileUrl } from '../../lib/docs.js'
   import { historyNew, historyPush, historyUndo, historyRedo } from '../../lib/pdf.js'
   import {
     imageInfo, editImage, aspectPresets, ratioOf, presetRect, fullRect, dragCrop, cropPixels, snapCrop, opsSize, grid,
     scaleTo, resizePresets, resizeCheck,
   } from '../../lib/imageedit.js'
 
-  let { area, path, name, mtime = 0, onclose, ondone } = $props()
+  // doc: Nummer eines Dokuments (Sicht Dokumente); dann gilt das Recht am Dokument (asDoc).
+  let { area, path, name, mtime = 0, doc = 0, onclose, ondone } = $props()
 
   // Vorschau auf einer Kopie mit höchstens dieser Kantenlänge: alle Schritte sind Anteile oder
   // Seitenverhältnisse, die Größe der Kopie spielt für das Ergebnis keine Rolle.
@@ -31,7 +33,8 @@
   let base = $state(null)
   let view = $state()
   let box = $state()
-  let mode = $state('new')
+  // Bei Dokumenten ersetzt Speichern die Datei: das Dokument behält so seine Angaben.
+  let mode = $state(untrack(() => (doc ? 'replace' : 'new')))
   let newName = $state('')
   let quality = $state(90)
   let plan = $state(null)
@@ -62,7 +65,7 @@
 
   onMount(async () => {
     try {
-      info = await imageInfo(area, path)
+      info = await imageInfo(area, path, doc)
       if (!info.replace) mode = 'new'
       await loadBase()
     } catch (err) {
@@ -89,7 +92,7 @@
         resolve()
       }
       img.onerror = () => reject({ code: 'image_unsupported' })
-      img.src = fileUrl(area, path) + (mtime ? '&v=' + mtime : '')
+      img.src = (doc ? docFileUrl(doc) : fileUrl(area, path)) + (mtime ? (doc ? '?' : '&') + 'v=' + mtime : '')
     })
   }
 
@@ -148,7 +151,7 @@
     }
     planTimer = setTimeout(async () => {
       try {
-        const res = await editImage({ area, path, ops: list, dryRun: true })
+        const res = await editImage({ area, path, ops: list, dryRun: true }, doc)
         if (list === ops) plan = res
       } catch {
         if (list === ops) plan = null
@@ -264,7 +267,7 @@
     error = ''
     try {
       const target = mode === 'replace' ? { mode: 'replace' } : { mode: 'new', name: newName.trim() || t('image.editedName', { name: stem }) }
-      const res = await editImage({ area, path, ops, quality: Number(quality) || 90, target })
+      const res = await editImage({ area, path, ops, quality: Number(quality) || 90, target }, doc)
       hist = historyNew([])
       ondone?.([res.path])
     } catch (err) {

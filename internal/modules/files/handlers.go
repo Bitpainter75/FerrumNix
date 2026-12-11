@@ -87,7 +87,40 @@ func (m *Module) viewer(r *http.Request) (*Viewer, error) {
 	if !ok {
 		return nil, errForbidden
 	}
-	return m.access.ViewerFor(r.Context(), u)
+	v, err := m.access.ViewerFor(r.Context(), u)
+	if err != nil {
+		return nil, err
+	}
+	if s := r.URL.Query().Get("asDoc"); s != "" {
+		m.withDocFile(r.Context(), v, s)
+	}
+	return v, nil
+}
+
+// withDocFile gibt dem Konto für diese Anfrage auf genau die Datei eines Dokuments das Recht,
+// das die Zugriffsregel der Sicht Dokumente ergibt (höchstens Bearbeiten). So arbeiten PDF- und
+// Bildeditor auch für Dokumente, an deren Ordner das Konto kein Recht hat. Ordner darüber,
+// Nachbardateien und neue Dateien daneben bleiben beim Ordnerrecht.
+func (m *Module) withDocFile(ctx context.Context, v *Viewer, s string) {
+	id, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || id <= 0 || !v.User.SectionOn(auth.SectionDocs) {
+		return
+	}
+	d, err := m.docByID(ctx, id)
+	if err != nil {
+		return
+	}
+	lvl := min(m.docAccess(ctx, v, d), Write)
+	if lvl == None {
+		return
+	}
+	if v.docFiles == nil {
+		v.docFiles = map[int64]map[string]Level{}
+	}
+	if v.docFiles[d.AreaID] == nil {
+		v.docFiles[d.AreaID] = map[string]Level{}
+	}
+	v.docFiles[d.AreaID][d.Path] = lvl
 }
 
 // target ist ein geprüfter Ort: Bereich, sauberer Pfad und das Recht des Kontos darauf.

@@ -12,8 +12,9 @@
   import DocTypePicker from './DocTypePicker.svelte'
   import OcrNotice from './OcrNotice.svelte'
   import PdfEditor from '../files/PdfEditor.svelte'
-  import { pdfTools, isPdf } from '../../lib/pdf.js'
-  import { fileDoc, previewDocTarget, docTitle, formatDocDate, bulkDocs, docThumbUrl, docThumbSrcset } from '../../lib/docs.js'
+  import ImageEditor from '../files/ImageEditor.svelte'
+  import { pdfTools } from '../../lib/pdf.js'
+  import { fileDoc, previewDocTarget, docTitle, formatDocDate, bulkDocs, docThumbUrl, docThumbSrcset, docEditKind } from '../../lib/docs.js'
   import { docData } from '../../lib/docstore.svelte.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
   import { thumbUrl, thumbSrcset, hasThumb } from '../../lib/files.js'
@@ -91,9 +92,10 @@
   })
   let targetParts = $derived(target ? targetDisplay(target.path) : null)
   let targetArea = $derived(target ? areaLabel((areas || []).find((a) => a.id === target.areaId)) || target.area : '')
-  // Seiten bearbeiten (drehen, löschen, teilen) bei PDF, wenn der Server qpdf hat.
+  // PDF (wenn der Server die Werkzeuge hat) bzw. Bild bearbeiten, über das Recht am Dokument.
   let pdfOk = $state(false)
   let editingPages = $state(false)
+  let editKind = $derived(docEditKind(doc, pdfOk))
   pdfTools().then((r) => (pdfOk = !!r.available))
 
   async function file() {
@@ -152,7 +154,7 @@
   function cardMenu(e) {
     if (e) e.preventDefault()
     const items = [{ icon: 'eye', label: t('files.open'), action: () => onopen?.(doc) }]
-    if (pdfOk && canWrite && isPdf(doc.path)) items.push({ icon: 'pages', label: t('pdf.edit'), action: () => (editingPages = true) })
+    if (editKind) items.push({ icon: editKind === 'pdf' ? 'pages' : 'crop', label: t(editKind === 'pdf' ? 'pdf.edit' : 'image.edit'), action: () => (editingPages = true) })
     if (hasSection('calendar')) items.push({ icon: 'calendar', label: t('calendar.fromDocument'), action: () => navigate(calendarLink({ doc: { area: doc.areaId, path: doc.path } })) })
     if (doc.duplicateOf) items.push({ icon: 'eye', label: t('docs.openExisting'), action: openExisting })
     items.push({ divider: true })
@@ -238,7 +240,7 @@
     {#if date && doc.suggestion?.date === date}<p class="dim small">{t('docs.dateDetected', { date: formatDocDate(date) })}</p>{/if}
     {#if error}<p class="error small">{error}</p>{/if}
     <div class="actions">
-      {#if pdfOk && canWrite && isPdf(doc.path)}<button onclick={() => (editingPages = true)}><Icon name="pages" size={16} /> {t('pdf.edit')}</button>{/if}
+      {#if editKind}<button onclick={() => (editingPages = true)}><Icon name={editKind === 'pdf' ? 'pages' : 'crop'} size={16} /> {t(editKind === 'pdf' ? 'pdf.edit' : 'image.edit')}</button>{/if}
       {#if hasSection('calendar')}<button onclick={() => navigate(calendarLink({ doc: { area: doc.areaId, path: doc.path } }))} title={t('calendar.fromDocument')}><Icon name="calendar" size={16} /> {t('calendar.fromDocumentShort')}</button>{/if}
       {#if canWrite && !doc.duplicateOf}<button class="danger-text del" onclick={deleteDoc}><Icon name="trash" size={16} /> {t('files.delete')}</button>{/if}
       <button onclick={() => onlater?.(doc)}>{t('docs.later')}</button>
@@ -251,11 +253,26 @@
   <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
 {/if}
 
-{#if editingPages}
+{#if editingPages && editKind === 'pdf'}
   <PdfEditor
     area={doc.areaId}
     path={doc.path}
     name={doc.path.split('/').pop()}
+    mtime={doc.mtime || 0}
+    doc={doc.id}
+    onclose={() => (editingPages = false)}
+    ondone={() => {
+      editingPages = false
+      onchanged?.()
+    }}
+  />
+{:else if editingPages && editKind === 'image'}
+  <ImageEditor
+    area={doc.areaId}
+    path={doc.path}
+    name={doc.path.split('/').pop()}
+    mtime={doc.mtime || 0}
+    doc={doc.id}
     onclose={() => (editingPages = false)}
     ondone={() => {
       editingPages = false

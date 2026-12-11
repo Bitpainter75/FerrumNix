@@ -23,7 +23,9 @@
     parseRange, selectBy, reversePages, swapPairs, interleave, halves, clipStyle,
   } from '../../lib/pdf.js'
 
-  let { area, path, name, mtime = 0, onclose, ondone } = $props()
+  // doc: Nummer eines Dokuments (Sicht Dokumente); dann gilt für die geöffnete Datei das Recht am
+  // Dokument statt des Ordnerrechts (asDoc).
+  let { area, path, name, mtime = 0, doc = 0, onclose, ondone } = $props()
 
   const A4 = { w: 595, h: 842 }
   const imageExt = /\.(jpe?g|png|tiff?|webp|gif|bmp)$/i
@@ -49,7 +51,8 @@
   let loading = $state(true)
   let busy = $state(false)
   let error = $state('')
-  let mode = $state('new')
+  // Bei Dokumenten ersetzt Speichern die Datei: das Dokument behält so seine Angaben.
+  let mode = $state(untrack(() => (doc ? 'replace' : 'new')))
   let newName = $state('')
   let zoom = $state(loadZoom())
   let dragId = $state(null)
@@ -82,7 +85,7 @@
     newName = t('pdf.editedName', { name: stem(name) })
     try {
       tools = await pdfTools()
-      const info = await pdfInfo(area, path)
+      const info = await pdfInfo(area, path, doc)
       if (info.sizes) rememberSizes(0, info.sizes)
       if (info.meta) {
         meta = { ...metaDraft, ...info.meta }
@@ -315,7 +318,7 @@
   async function suggestCrop() {
     const s = sources[cropFor.src || 0]
     if (s.kind !== 'pdf') return null
-    const res = await autocrop(s.area, s.path, cropFor.n)
+    const res = await autocrop(s.area, s.path, cropFor.n, doc)
     return res.crop
   }
 
@@ -331,7 +334,7 @@
   function previewFor(p, size = 256) {
     const s = sources[p.src || 0]
     if (s.kind === 'image') return thumbUrl(s.area, s.path, size, s.mtime)
-    return tools.preview ? pdfPageUrl(s.area, s.path, p.n, size, s.mtime) : ''
+    return tools.preview ? pdfPageUrl(s.area, s.path, p.n, size, s.mtime, (p.src || 0) === 0 ? doc : 0) : ''
   }
 
   function labelFor(p) {
@@ -355,11 +358,11 @@
       for (const job of list) {
         let res
         if (kit) {
-          res = await buildPdf({ sources: sourcesBody(), pages: buildPages(job.pages), meta: job.meta ?? null, target: job.target })
+          res = await buildPdf({ sources: sourcesBody(), pages: buildPages(job.pages), meta: job.meta ?? null, target: job.target }, doc)
         } else {
           const body = { area, path, pages: pagesBody(job.pages), mode: job.target.mode }
           if (job.target.name) body.name = job.target.name
-          res = await editPdf(body)
+          res = await editPdf(body, doc)
         }
         paths.push(res.path)
       }
@@ -411,14 +414,17 @@
     busy = true
     error = ''
     try {
-      const res = await exportPdf({
-        sources: sourcesBody(),
-        pages: buildPages(list),
-        format: exportFormat,
-        dpi: Number(exportDpi),
-        labels,
-        target: { area: toArea, dir: toDir },
-      })
+      const res = await exportPdf(
+        {
+          sources: sourcesBody(),
+          pages: buildPages(list),
+          format: exportFormat,
+          dpi: Number(exportDpi),
+          labels,
+          target: { area: toArea, dir: toDir },
+        },
+        doc,
+      )
       exportOpen = false
       ondone?.(res.paths)
     } catch (err) {

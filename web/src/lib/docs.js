@@ -1,6 +1,7 @@
 // Sicht Dokumente: alle Aufrufe an den Server an einer Stelle (Vertrag in docs/dokumente-api.md)
 // und kleine Hilfen für die Anzeige. Weicht der Server vom Vertrag ab, wird nur hier angepasst.
 import { api } from './api.js'
+import { isEditableImage } from './imageedit.js'
 import { currentLanguage, errorText } from './i18n.js'
 import { formatDateTime } from './format.js'
 import { srcsetOf } from './srcset.js'
@@ -169,7 +170,19 @@ export function docViewerItem(d) {
   it.canDelete = (d.level || 0) >= 2
   // Link teilen ebenso (Recht Bearbeiten am Dokument genügt).
   it.canShare = !!d.id && (d.level || 0) >= 2
+  // PDF- und Bildeditor ebenso (über asDoc, siehe docEditKind).
+  it.canEditDoc = !!d.id && (d.level || 0) >= 2
   return it
+}
+
+// docEditKind sagt, mit welchem Editor sich die Datei eines Dokuments bearbeiten lässt: 'pdf',
+// 'image' oder null. Nur mit Nummer und Recht Bearbeiten; PDF nur, wenn der Server die
+// Werkzeuge hat (pdfOk). Gespeichert wird über das Recht am Dokument (asDoc).
+export function docEditKind(d, pdfOk) {
+  if (!d?.id || (d.level || 0) < 2) return null
+  const name = d.name || (d.path || '').split('/').pop()
+  if (/\.pdf$/i.test(name)) return pdfOk ? 'pdf' : null
+  return isEditableImage(name) ? 'image' : null
 }
 
 // --- Hinweise (Kern) ---

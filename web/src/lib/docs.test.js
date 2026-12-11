@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fillTemplate, formatDocDate, docTitle, nextTagColor, tagPalette, textOn, emptyRule, byId, notificationText, ocrReasonText, bulkDocs, BULK_MAX } from './docs.js'
+import { fillTemplate, formatDocDate, docTitle, nextTagColor, tagPalette, textOn, emptyRule, byId, notificationText, ocrReasonText, bulkDocs, BULK_MAX, docEditKind, docViewerItem } from './docs.js'
 
 describe('fillTemplate', () => {
   const values = { correspondent: 'Stadtwerke', date: '2026-03-14', title: 'Rechnung März', filename: 'scan.pdf' }
@@ -120,5 +120,22 @@ describe('bulkDocs', () => {
     expect(calls).toEqual([BULK_MAX, BULK_MAX, 7])
     expect(res.done).toBe(ids.length - 3)
     expect(res.errors.map((e) => e.id)).toEqual([1, BULK_MAX + 1, BULK_MAX * 2 + 1])
+  })
+})
+
+describe('docEditKind', () => {
+  it('nennt den Editor nur mit Nummer und Recht Bearbeiten', () => {
+    expect(docEditKind({ id: 1, level: 2, path: 'a/Rechnung.PDF' }, true)).toBe('pdf')
+    expect(docEditKind({ id: 1, level: 2, path: 'a/Rechnung.pdf' }, false)).toBe(null)
+    expect(docEditKind({ id: 1, level: 2, path: 'a/scan.jpg' }, false)).toBe('image')
+    expect(docEditKind({ id: 1, level: 1, path: 'a/scan.jpg' }, true)).toBe(null)
+    expect(docEditKind({ level: 2, path: 'a/scan.jpg' }, true)).toBe(null)
+    expect(docEditKind({ id: 1, level: 2, path: 'a/brief.docx' }, true)).toBe(null)
+  })
+  it('docViewerItem gibt die Nummer und das Recht für die Editoren mit', () => {
+    const it = docViewerItem({ id: 7, level: 2, areaId: 3, path: 'x/a.pdf', mtime: 5 })
+    expect(it.docId).toBe(7)
+    expect(it.canEditDoc).toBe(true)
+    expect(docViewerItem({ id: 7, level: 1, areaId: 3, path: 'x/a.pdf' }).canEditDoc).toBe(false)
   })
 })

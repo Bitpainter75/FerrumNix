@@ -24,9 +24,11 @@
   // docs: die ausgewählten Dokumente (Einträge der Liste); areas für den Namen des Bereichs.
   // onopen(doc) zeigt ein Dokument im Betrachter, ongoto(area, dir) öffnet den Ordner,
   // onchanged(doc) meldet einen gespeicherten Stand.
-  let { docs = [], areas = [], isAdmin = false, onclose, onopen, ongoto, onchanged } = $props()
+  // editKind(doc) nennt den passenden Editor ('pdf', 'image' oder null), onedit(doc) öffnet ihn.
+  let { docs = [], areas = [], isAdmin = false, onclose, onopen, ongoto, onchanged, editKind = null, onedit = null } = $props()
 
   let doc = $derived(docs.length === 1 ? docs[0] : null)
+  let ek = $derived(doc ? editKind?.(doc) : null)
   let sharing = $state(null)
   let canMail = $state(false)
   onMount(async () => {
@@ -121,6 +123,7 @@
       {/if}
 
       <div class="more">
+        {#if ek}<button data-write onclick={() => onedit?.(doc)}><Icon name={ek === 'pdf' ? 'pages' : 'crop'} size={16} />{t(ek === 'pdf' ? 'pdf.edit' : 'image.edit')}</button>{/if}
         <button onclick={() => ongoto?.(doc.areaId, parentPath(doc.path))}><Icon name="folder" size={16} />{t('files.showInFolder')}</button>
         {#if hasSection('calendar')}<button onclick={() => navigate(calendarLink({ doc: { area: doc.areaId, path: doc.path } }))}><Icon name="calendar" size={16} />{t('calendar.fromDocument')}</button>{/if}
         {#if offline.supported && doc.id}

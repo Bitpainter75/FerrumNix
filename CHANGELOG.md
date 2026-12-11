@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Documents: edit PDF pages and pictures right in the documents view (details panel, viewer, context menu and inbox card). The Edit permission on the document is enough; replacing the file keeps all details of the document.
 - Documents: changing more than 500 selected documents at once (filing, tags, correspondent and the other bulk actions) no longer fails with "Something went wrong"; the same for book categories.
 
 ## 0.9.11

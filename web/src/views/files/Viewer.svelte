@@ -34,10 +34,11 @@
   //   { file(path), download(path) oder null, wenn Herunterladen nicht erlaubt ist }.
   //   Ein Eintrag kann eigene urls mitbringen (Dokumente über ihre Nummer), dazu wahlweise
   //   pdfPage(seite, kante) und pdfInfo() für die Seitenbilder auf dem Handy.
-  // onimageedit(file): Bild bearbeiten (nur in der Ablage mit Schreibrecht, canImage).
+  // onimageedit(file): Bild bearbeiten (in der Ablage mit Schreibrecht, canImage; bei Dokumenten
+  // mit Recht Bearbeiten am Dokument, canEditDoc). pdfok: der Server hat die PDF-Werkzeuge.
   // ondelete(file): Löschen in der Kopfleiste (mit Rückfrage beim Aufrufer); nur gesetzt, wenn das Recht
   // vorhanden ist; einzelne Einträge können es mit canDelete: false abschalten.
-  let { items, index, onclose, onindex, canEdit = false, onedit, onopenpath, urls = null, canPdf = false, onpdfedit = null, canImage = false, onimageedit = null, onextracted = null, ondelete = null, onoffice = null, officeok = {} } = $props()
+  let { items, index, onclose, onindex, canEdit = false, onedit, onopenpath, urls = null, canPdf = false, onpdfedit = null, canImage = false, onimageedit = null, pdfok = false, onextracted = null, ondelete = null, onoffice = null, officeok = {} } = $props()
 
   let file = $derived(items[index])
   // Dokumente der Sicht Dokumente: Link teilen (canShare, Recht Bearbeiten) und Per Mail senden
@@ -224,8 +225,8 @@
         <button class="btn edit" onclick={() => onoffice(file)} title={olabel}><Icon name={officeIcon[okind]} /><span>{olabel}</span></button>
       {/if}
       {#if kind === 'markdown' || kind === 'text'}<WidthMenu />{/if}
-      {#if kind === 'image' && canImage && onimageedit && !fileUrls && isEditableImage(file.name)}<button class="btn" data-write onclick={() => onimageedit(file)} title={t('image.edit')} aria-label={t('image.edit')}><Icon name="crop" /></button>{/if}
-      {#if kind === 'pdf' && canPdf && onpdfedit}<button class="btn" onclick={() => onpdfedit(file)} title={t('pdf.edit')}><Icon name="pages" /></button>{/if}
+      {#if kind === 'image' && onimageedit && isEditableImage(file.name) && (file.docId ? file.canEditDoc : canImage && !fileUrls)}<button class="btn" data-write onclick={() => onimageedit(file)} title={t('image.edit')} aria-label={t('image.edit')}><Icon name="crop" /></button>{/if}
+      {#if kind === 'pdf' && onpdfedit && (file.docId ? file.canEditDoc && pdfok : canPdf)}<button class="btn" onclick={() => onpdfedit(file)} title={t('pdf.edit')}><Icon name="pages" /></button>{/if}
       {#if downloadHref}<a class="btn" href={downloadHref} title={t('files.download')}><Icon name="download" /></a>{/if}
       {#if file.docId && file.canShare}<button class="btn" data-write onclick={() => (sharing = file)} title={t('share.action')} aria-label={t('share.action')}><Icon name="share" /></button>{/if}
       {#if file.docId && canMail}<button class="btn" data-write onclick={() => navigate(mailDocsPath([file.docId]))} title={t('docmail.send')} aria-label={t('docmail.send')}><Icon name="mail" /></button>{/if}

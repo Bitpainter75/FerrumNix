@@ -50,6 +50,9 @@ type Viewer struct {
 	User   auth.User
 	Groups []int64
 	grants map[int64][]grant
+	// docFiles: Recht auf genau eine Datei aus der Zugriffsregel der Sicht Dokumente
+	// (Bereich, Pfad), gesetzt nur für Anfragen mit asDoc (withDocFile).
+	docFiles map[int64]map[string]Level
 }
 
 // ViewerFor lädt Gruppen und Rechteeinträge eines Kontos.
@@ -102,6 +105,9 @@ func (v *Viewer) Level(a Area, p string) Level {
 		if g.Level > best && isWithin(p, g.Path) {
 			best = g.Level
 		}
+	}
+	if l := v.docFiles[a.ID][p]; l > best {
+		best = l
 	}
 	return best
 }

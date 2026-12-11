@@ -4,11 +4,12 @@
 // die neue Größe. Zuschnitte sind Anteile (0 bis 1) des Bildes, wie es gerade angezeigt wird;
 // Pixel rechnen Server und Oberfläche gleich (Math.round je Kante).
 import { get, post } from './api.js'
+import { withDoc } from './pdf.js'
 
 const base = '/m/files'
 
-export const imageInfo = (area, path) => get(`${base}/image/info?${new URLSearchParams({ area: String(area), path })}`)
-export const editImage = (body) => post(`${base}/image/edit`, body)
+export const imageInfo = (area, path, doc = 0) => get(withDoc(`${base}/image/info?${new URLSearchParams({ area: String(area), path })}`, doc))
+export const editImage = (body, doc = 0) => post(withDoc(`${base}/image/edit`, doc), body)
 
 const editable = /\.(jpe?g|png|gif|webp|bmp)$/i
 

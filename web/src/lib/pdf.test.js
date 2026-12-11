@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { rotateBy, newPages, pagesBody, moveItem, segments, selectedPages, changed, pdfPageUrl, isPdf, stem, historyNew, historyPush, historyUndo, historyRedo, parseRange, selectBy, reversePages, swapPairs, interleave, toUnrotated, fromUnrotated, composeCrop, halves, isFullCrop, clipStyle, buildPages, needsKit, nextId } from './pdf.js'
+import { rotateBy, newPages, pagesBody, moveItem, segments, selectedPages, changed, pdfPageUrl, isPdf, stem, historyNew, historyPush, historyUndo, historyRedo, parseRange, selectBy, reversePages, swapPairs, interleave, toUnrotated, fromUnrotated, composeCrop, halves, isFullCrop, clipStyle, buildPages, needsKit, nextId, withDoc } from './pdf.js'
 
 describe('pdf helpers', () => {
   it('rotates within a full turn', () => {
@@ -145,5 +145,14 @@ describe('pdf editor helpers', () => {
       { blank: { w: 595, h: 842 }, rotate: 0 },
     ])
     expect(nextId(pages)).toBe(11)
+  })
+})
+
+describe('withDoc', () => {
+  it('hängt asDoc nur mit Nummer an', () => {
+    expect(withDoc('/m/files/pdf/build', 0)).toBe('/m/files/pdf/build')
+    expect(withDoc('/m/files/pdf/build', 4)).toBe('/m/files/pdf/build?asDoc=4')
+    expect(withDoc('/m/files/pdf/info?area=1', 4)).toBe('/m/files/pdf/info?area=1&asDoc=4')
+    expect(pdfPageUrl(2, 'a.pdf', 1, 256, 0, 9)).toBe('/api/m/files/pdfpage?area=2&path=a.pdf&page=1&size=256&asDoc=9')
   })
 })

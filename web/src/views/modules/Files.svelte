@@ -45,7 +45,7 @@
   import { iconFor } from '../files/icons.js'
   import { get, post } from '../../lib/api.js'
   import { docData } from '../../lib/docstore.svelte.js'
-  import { docViewerItem, bulkDocs, getDocById } from '../../lib/docs.js'
+  import { docViewerItem, docEditKind, bulkDocs, getDocById } from '../../lib/docs.js'
   import { t, errorText, currentLanguage } from '../../lib/i18n.js'
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
   import { navigate } from '../../lib/router.svelte.js'
@@ -755,7 +755,9 @@
 
   // Nach Bearbeiten, Teilen oder Zusammenführen: Liste neu laden und die erste neue Datei wählen.
   function pdfDone(paths) {
+    const wasDoc = !!dialog?.item?.docId
     dialog = null
+    if (wasDoc) window.dispatchEvent(new Event('fnx-docs-changed'))
     refresh()
     if (dualShown) refreshPanes()
     if (paths?.length === 1) selected = new Set([baseName(paths[0])])
@@ -870,6 +872,13 @@
     } catch (err) {
       error = errorText(err)
     }
+  }
+
+  // editDocFile öffnet PDF- bzw. Bildeditor für die Datei eines Dokuments; gespeichert wird über
+  // das Recht am Dokument (asDoc), nicht über das Ordnerrecht.
+  function editDocFile(d) {
+    const kind = docEditKind(d, pdfOk)
+    if (kind) dialog = { kind, item: docViewerItem(d) }
   }
 
   function openDoc(doc, list) {
@@ -1862,7 +1871,7 @@
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <div class="pane card" class:loading role="presentation" onclick={backgroundClick}>
         {#if loc.docs && !hits}
-          <DocsView {me} {areas} inbox={loc.inbox} view={loc.view} presetTag={loc.tag ?? null} presetCorrespondent={loc.correspondent ?? null} presetType={loc.type ?? null} onopen={openDoc} ongoto={go} onview={(id) => navigate(docsRoute(null, id))} onselection={(s) => (docSel = s)} detailsOn={showDocDetails} ontoggledetails={toggleDocDetails} ontools={setDocsTools} />
+          <DocsView {me} {areas} inbox={loc.inbox} view={loc.view} presetTag={loc.tag ?? null} presetCorrespondent={loc.correspondent ?? null} presetType={loc.type ?? null} onopen={openDoc} ongoto={go} onview={(id) => navigate(docsRoute(null, id))} onselection={(s) => (docSel = s)} detailsOn={showDocDetails} ontoggledetails={toggleDocDetails} ontools={setDocsTools} oneditdoc={editDocFile} editKind={(d) => docEditKind(d, pdfOk)} />
         {:else if loc.shares && !hits}
           <SharesList onopen={go} onopendoc={openDocById} />
         {:else if loc.trash && !hits}
@@ -1952,6 +1961,8 @@
         onopen={(d) => openDoc(d, docSel.list.some((x) => x.id === d.id) ? docSel.list : [d])}
         ongoto={go}
         onchanged={docUpdated}
+        editKind={(d) => docEditKind(d, pdfOk)}
+        onedit={editDocFile}
       />
     {/if}
 
@@ -1985,6 +1996,7 @@
     canPdf={pdfOk && canWrite}
     onpdfedit={(f) => { viewer = null; dialog = { kind: 'pdf', item: f } }}
     canImage={canWrite}
+    pdfok={pdfOk}
     onimageedit={(f) => { viewer = null; dialog = { kind: 'image', item: f } }}
     onextracted={() => refresh()}
     ondelete={deleteFromViewer}
@@ -2032,9 +2044,9 @@
 {:else if dialog?.kind === 'share'}
   <ShareDialog area={dialog.item.area} path={dialog.item.path} name={dialog.item.name} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === 'pdf'}
-  <PdfEditor area={dialog.item.area} path={dialog.item.path} name={dialog.item.name} mtime={dialog.item.mtime} onclose={() => (dialog = null)} ondone={pdfDone} />
+  <PdfEditor area={dialog.item.area} path={dialog.item.path} name={dialog.item.name} mtime={dialog.item.mtime} doc={dialog.item.docId || 0} onclose={() => (dialog = null)} ondone={pdfDone} />
 {:else if dialog?.kind === 'image'}
-  <ImageEditor area={dialog.item.area} path={dialog.item.path} name={dialog.item.name} mtime={dialog.item.mtime} onclose={() => (dialog = null)} ondone={pdfDone} />
+  <ImageEditor area={dialog.item.area} path={dialog.item.path} name={dialog.item.name} mtime={dialog.item.mtime} doc={dialog.item.docId || 0} onclose={() => (dialog = null)} ondone={pdfDone} />
 {:else if dialog?.kind === 'pdfmerge'}
   <PdfMergeDialog area={dialog.place?.area ?? loc.area} dir={dialog.place?.dir ?? dir} items={dialog.list} onclose={() => (dialog = null)} ondone={pdfDone} />
 {:else if dialog?.kind === 'acl'}
