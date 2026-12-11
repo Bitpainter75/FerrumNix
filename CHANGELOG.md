@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Administrators: Backup has its own entry in the rail, right above Settings, and opens the backup overview; the side bar of Settings no longer lists the backup pages.
 - Viewer: pictures use the whole area on a black background; the bars and arrows lie on top and fade out when the mouse rests, moving it (or a tap on the phone) brings them back. New "Full screen" button for pictures.
 - Viewer: flipping through photos is much faster. Large JPEG photos are shown in a screen-sized version (made once on the server and kept) instead of the full original of several MB, the thumbnail appears at once while it loads, and the next and previous pictures load ahead. The original is fetched only when you zoom in further.
 - Viewer: zoom pictures with the mouse wheel (around the pointer) or two fingers, drag to move a zoomed picture, double-click to switch between fitted and 2.5 times, + and - zoom around the centre.
