@@ -72,6 +72,16 @@ Everything else, from the name of your installation to the trash and share links
 
 `docker-compose.synology.yml` is a ready template for the Container Manager: data under `/volume1/docker/ferrumnix`, your shared folders mounted so you can add them in the app, and HTTPS through the reverse proxy of DSM. Set `PUID` and `PGID` to the account that owns your shared folders (`id <account>` on the NAS shows them). Under `dns`, enter the LAN address of your router or DNS server: if the NAS itself runs the DNS server, the container cannot reach it otherwise, and backups to a storage box, mail and update checks fail with a connection error.
 
+### Plugins
+
+Plugins are separate programs that run in their own container next to FerrumNix and add tasks outside its core, such as looking after your Linux servers. You only install what you need; without plugins nothing changes. `docker-compose.ferrumtix.yml` adds the plugins from FerrumTix to your setup:
+
+```
+docker compose -f docker-compose.yml -f docker-compose.ferrumtix.yml up -d
+```
+
+Read the pairing code with `docker compose -f docker-compose.yml -f docker-compose.ferrumtix.yml logs ferrumtix-linux` and pair the plugin under Settings, Plugins with the address `http://ferrumtix-linux:8080`. The manual explains the rest.
+
 ## Keeping your data safe
 
 FerrumNix holds things you do not want to lose, so a few words on how it protects them.

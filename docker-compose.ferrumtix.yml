@@ -1,0 +1,37 @@
+# Plugins aus FerrumTix neben FerrumNix (zuerst das Plugin "linux": Linux-Server per SSH prüfen,
+# Updates einspielen, neu starten). Diese Datei ergänzt die vorhandene Compose-Datei, sie ersetzt
+# sie nicht; FerrumNix selbst bleibt unverändert.
+#
+# Starten, zusammen mit der üblichen Datei (oder mit docker-compose.synology.yml):
+#   docker compose -f docker-compose.yml -f docker-compose.ferrumtix.yml up -d
+# Im Container Manager eines Synology den Dienst unten stattdessen in das Projekt einfügen.
+#
+# Koppeln:
+#   1. Kopplungscode aus dem Log lesen (gilt 15 Minuten, ein Neustart des Plugins gibt einen neuen):
+#        docker compose -f docker-compose.yml -f docker-compose.ferrumtix.yml logs ferrumtix-linux
+#   2. In FerrumNix unter Einstellungen, Plugins auf "Plugin hinzufügen" klicken, als Adresse
+#      http://ferrumtix-linux:8080 eingeben, die Rechte prüfen und den Code eingeben.
+#   Das Handbuch beschreibt alles im Kapitel "Linux-Server".
+#
+# Das Plugin bekommt keinen Port nach außen: nur FerrumNix spricht mit ihm, im gemeinsamen Netz
+# der Compose-Datei. Zugänge (SSH-Schlüssel, Kennwörter) speichert FerrumNix verschlüsselt in
+# seiner Datenbank; im Volume des Plugins liegen nur die Kopplung und die Liste der Server.
+#
+# Update: wie bei FerrumNix "pull" und "up -d" mit beiden Dateien.
+services:
+  ferrumtix-linux:
+    image: ghcr.io/bitpainter75/ferrumtix-linux:latest
+    container_name: ferrumtix-linux
+    restart: unless-stopped
+    volumes:
+      # Benanntes Volume: Docker legt es mit den Rechten des Plugins an (läuft als uid 1000).
+      - ferrumtix-linux:/data
+    environment:
+      TZ: "Europe/Berlin"
+      # Adresse von FerrumNix im gemeinsamen Netz (Name des Dienstes und Port im Container).
+      FERRUMNIX_URL: "http://ferrumnix:8080"
+    depends_on:
+      - ferrumnix
+
+volumes:
+  ferrumtix-linux:
