@@ -49,7 +49,9 @@ type Options struct {
 	Settings *settings.Store
 	Static   fs.FS
 	// Version der laufenden Fassung, für die Seite "Über FerrumNix".
-	Version       string
+	Version string
+	// Build: Bau der Version wie pkgrel ("2"), lokal "dev"; zusammen die Kennung für die Oberfläche.
+	Build         string
 	SecureCookies bool
 	TrustProxy    bool
 	Log           *slog.Logger
@@ -169,7 +171,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle(drawio.Prefix, drawio.Handler())
 	mux.Handle("/", spaHandler(s.o.Static))
 
-	h := securityHeaders(csrf(mux))
+	h := withBuild(BuildLabel(s.o.Version, s.o.Build), securityHeaders(csrf(mux)))
 	if s.o.Diag != nil {
 		h = s.o.Diag.Middleware(h)
 	}

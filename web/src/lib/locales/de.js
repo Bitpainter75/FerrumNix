@@ -1,6 +1,9 @@
 // Deutsche Texte der Oberfläche.
 export default {
   'app.loading': 'Wird geladen...',
+  'update.available': "Es gibt einen neuen Stand von FerrumNix. Bitte lade die Seite neu.",
+  'update.reload': "Neu laden",
+  'update.later': "Später",
   'app.error': 'FerrumNix ist nicht erreichbar.',
   'app.retry': 'Erneut versuchen',
   'setup.title': 'Willkommen bei FerrumNix',

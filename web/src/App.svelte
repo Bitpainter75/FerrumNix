@@ -18,6 +18,8 @@
   import Shell from './views/Shell.svelte'
   import SharePage from './views/SharePage.svelte'
   import AskHost from './views/AskHost.svelte'
+  import UpdateNotice from './views/UpdateNotice.svelte'
+  import { startAppUpdate } from './lib/appupdate.svelte.js'
 
   const token = shareToken(location.pathname)
 
@@ -81,6 +83,7 @@
   }
 
   onMount(async () => {
+    startAppUpdate()
     if (token) return
     // Name und Vorgaben der Installation zuerst: die Anmeldeseite zeigt den Namen schon.
     await loadInstance()
@@ -118,3 +121,4 @@
 {/if}
 
 <AskHost />
+<UpdateNotice />

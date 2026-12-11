@@ -1,6 +1,9 @@
 // Gränssnittets texter på svenska.
 export default {
   'app.loading': "Läser in...",
+  'update.available': "Det finns en ny version av FerrumNix. Ladda om sidan.",
+  'update.reload': "Ladda om",
+  'update.later': "Senare",
   'app.error': "FerrumNix går inte att nå.",
   'app.retry': "Försök igen",
   'setup.title': "Välkommen till FerrumNix",

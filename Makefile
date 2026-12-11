@@ -1,6 +1,9 @@
 # Bauen und Prüfen von FerrumNix. Die Versionsnummer steht nur in der Datei VERSION.
 VERSION := $(shell cat VERSION)
-LDFLAGS := -s -w -X main.version=$(VERSION)
+# Bau wie pkgrel: zählt nur der Workflow image.yml (erfolgreiche Läufe seit der letzten Änderung
+# von VERSION plus eins), lokal "dev".
+BUILD ?= dev
+LDFLAGS := -s -w -X main.version=$(VERSION) -X main.build=$(BUILD)
 # Das Benutzerhandbuch liegt im Repository FerrumDocs (Quellen FerrumNix/Doku, gebaut Homepage/cloud),
 # neben diesem ausgecheckt; abweichend FERRUMDOCS=<pfad> angeben.
 FERRUMDOCS ?= $(abspath ../FerrumDocs)
@@ -41,7 +44,7 @@ dev: web/node_modules
 	cd web && npm run dev
 
 image:
-	podman build --build-arg VERSION=$(VERSION) --build-arg HELP_REQUIRED=1 --build-context help=$(FERRUMNIX_HELP) --build-context helpfonts=$(abspath $(FERRUMNIX_HELP)/../fonts) -t ghcr.io/bitpainter75/ferrumnix:$(VERSION) -t ghcr.io/bitpainter75/ferrumnix:latest .
+	podman build --build-arg VERSION=$(VERSION) --build-arg BUILD=$(BUILD) --build-arg HELP_REQUIRED=1 --build-context help=$(FERRUMNIX_HELP) --build-context helpfonts=$(abspath $(FERRUMNIX_HELP)/../fonts) -t ghcr.io/bitpainter75/ferrumnix:$(VERSION) -t ghcr.io/bitpainter75/ferrumnix:latest .
 
 # Benutzerhandbuch (Deutsch und Englisch) in FerrumDocs nach Homepage/cloud bauen.
 handbook: web/node_modules

@@ -53,7 +53,8 @@ RUN go mod download
 COPY . .
 COPY --from=web /src/web/dist ./web/dist
 ARG VERSION=dev
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/ferrumnix ./cmd/ferrumnix
+ARG BUILD=dev
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION} -X main.build=${BUILD}" -o /out/ferrumnix ./cmd/ferrumnix
 
 # Alpine statt eines leeren Abbilds: FerrumNix ruft externe Werkzeuge auf, und die kommen als
 # Pakete von Alpine dazu. poppler-utils: Text und Vorschau aus PDF. ocrmypdf mit Tesseract für

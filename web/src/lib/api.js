@@ -25,6 +25,12 @@ export function setOfflineHooks(onResponse, isReadOnly) {
 // die Oberfläche zur Anmeldung wechseln statt "Etwas ist schiefgegangen" zu zeigen. Die Wurzel
 // (App.svelte) setzt den Haken; Seiten, die selbst wissen, dass ihre Sitzung endete (etwa nach
 // dem Zurücksetzen des eigenen zweiten Faktors), rufen sessionEnded mit einem Grund auf.
+// Kennung des Servers (Kopfzeile X-FerrumNix-Build) an lib/appupdate.svelte.js.
+let buildHook = null
+export function setBuildHook(fn) {
+  buildHook = fn
+}
+
 let sessionEndedHook = null
 export function setSessionEndedHook(fn) {
   sessionEndedHook = fn
@@ -67,6 +73,7 @@ export async function api(method, path, body, fetchImpl = globalThis.fetch) {
     throw new ApiError(0, offline ? 'offline_unavailable' : 'server_unreachable')
   }
   if (responseHook) responseHook(!!res.headers?.get?.('X-FerrumNix-Offline'))
+  if (buildHook) buildHook(res.headers?.get?.('X-FerrumNix-Build'))
   const text = await res.text()
   let data = null
   if (text) {

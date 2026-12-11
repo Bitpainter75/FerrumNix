@@ -3,6 +3,7 @@
   // den Quelltext der laufenden Fassung kommt) und alle Projekte, auf denen FerrumNix aufbaut,
   // mit Lizenz. Aufgebaut wie die Seite Technologie in FerrumPix.
   import { onMount } from 'svelte'
+  import { buildLabel } from '../../lib/appupdate.js'
   import Icon from '../Icon.svelte'
   import { get } from '../../lib/api.js'
   import { t } from '../../lib/i18n.js'
@@ -21,7 +22,7 @@
     <img src="/icon.svg" alt="" />
     <div>
       <strong>FerrumNix</strong>
-      <span class="dim">{t('about.version', { v: about?.version ?? '' })}</span>
+      <span class="dim">{t('about.version', { v: buildLabel(about?.version ?? '', about?.build) })}</span>
       <span class="dim">{t('about.license', { l: about?.license ?? 'AGPL-3.0-or-later' })}</span>
     </div>
   </div>

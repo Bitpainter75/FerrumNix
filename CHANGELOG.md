@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- When a new FerrumNix version or build is running on the server, open pages show a notice with "Reload" (checked with every request, when returning to the window and every 5 minutes). The status bar and "About FerrumNix" show version and build, for example 0.9.13-2.
+
 ## 0.9.13
 
 - Documents: an .eml file in an inbox that cannot be converted is remembered across restarts; before, every restart tried each such file again until the conversion timed out (3 minutes each), and new documents waited meanwhile.

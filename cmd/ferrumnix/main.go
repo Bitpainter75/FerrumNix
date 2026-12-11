@@ -49,6 +49,9 @@ import (
 // version wird beim Bauen aus der Datei VERSION gesetzt (-ldflags "-X main.version=...").
 var version = "dev"
 
+// build ist der Bau der Version wie pkgrel (-X main.build=..., Workflow image.yml), lokal "dev".
+var build = "dev"
+
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "ferrumnix:", err)
@@ -406,6 +409,7 @@ func run() error {
 		Settings:      installSettings,
 		Static:        static,
 		Version:       version,
+		Build:         build,
 		SecureCookies: cfg.SecureCookies,
 		TrustProxy:    cfg.TrustProxy,
 		Log:           log,

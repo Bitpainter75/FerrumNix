@@ -1,6 +1,9 @@
 # Baut das Container-Abbild und legt es in der GitHub Container Registry ab
 # (ghcr.io/bitpainter75/ferrumnix). Ausgelöst durch einen Tag v* oder von Hand.
 # Die Versionsnummer kommt aus der Datei VERSION; Tags: <Version> und latest.
+# Bau zählt wie pkgrel die Abbilder derselben Version (1, 2, ...): erfolgreiche Läufe dieses
+# Workflows seit dem letzten Commit, der VERSION geändert hat, plus eins. Nichts wird dafür
+# gespeichert, weder Git- noch Abbild-Tags.
 name: image
 
 on:
@@ -10,6 +13,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   packages: write
 
 jobs:
@@ -44,6 +48,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Bau zählen
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          since="$(gh api "repos/${{ github.repository }}/commits?path=VERSION&per_page=1" --jq '.[0].commit.committer.date')"
+          n="$(gh api "repos/${{ github.repository }}/actions/workflows/image.yml/runs?status=success&created=>=${since}&per_page=100" --jq '.total_count')"
+          echo "rel=$(( ${n:-0} + 1 ))" >> "$GITHUB_OUTPUT"
+
       - uses: docker/build-push-action@v7
         with:
           context: .
@@ -51,6 +64,7 @@ jobs:
           push: true
           build-args: |
             VERSION=${{ steps.ver.outputs.version }}
+            BUILD=${{ steps.rel.outputs.rel }}
             HELP_REQUIRED=1
           build-contexts: |
             help=ferrumdocs/Homepage/cloud
@@ -60,8 +74,9 @@ jobs:
             ghcr.io/bitpainter75/ferrumnix:latest
           labels: |
             org.opencontainers.image.title=FerrumNix
-            org.opencontainers.image.version=${{ steps.ver.outputs.version }}
+            org.opencontainers.image.version=${{ steps.ver.outputs.version }}-${{ steps.rel.outputs.rel }}
             org.opencontainers.image.licenses=AGPL-3.0-or-later
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+

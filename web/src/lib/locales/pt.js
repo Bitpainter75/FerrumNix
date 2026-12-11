@@ -1,6 +1,9 @@
 // Textos da interface em português.
 export default {
   'app.loading': "Carregando...",
+  'update.available': "Há uma nova versão do FerrumNix. Recarregue a página.",
+  'update.reload': "Recarregar",
+  'update.later': "Mais tarde",
   'app.error': "O FerrumNix não está acessível.",
   'app.retry': "Tentar novamente",
   'setup.title': "Bem-vindo ao FerrumNix",

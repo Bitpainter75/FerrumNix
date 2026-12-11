@@ -13,13 +13,14 @@
   import { docsRoute } from '../lib/files.js'
   import { mailPath } from '../lib/mailclient.js'
   import { instance } from '../lib/instance.svelte.js'
+  import { buildLabel } from '../lib/appupdate.js'
 
   // Version einmal je Sitzung, für alle Seiten gemeinsam.
   let version = $state(cachedVersion)
   onMount(async () => {
     if (version) return
     const about = await get('/about').catch(() => null)
-    if (about?.version) version = cachedVersion = about.version
+    if (about?.version) version = cachedVersion = buildLabel(about.version, about.build)
   })
 
   let newDocs = $derived((docData.inboxes || []).reduce((n, i) => n + (i.count || 0), 0))

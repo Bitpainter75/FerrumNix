@@ -86,6 +86,7 @@ func (s *Server) handleAbout(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"version": version,
+		"build":   s.o.Build,
 		"license": License,
 		"source":  SourceURL,
 		"go":      runtime.Version(),
