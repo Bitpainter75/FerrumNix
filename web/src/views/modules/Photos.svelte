@@ -280,7 +280,8 @@
     // Filter aus der Adresse (Leiste) über navigate, die übrigen direkt.
     const routed = ['fav', 'minRating', 'label', 'keyword', 'folderArea', 'folder']
     if (Object.keys(patch).some((k) => routed.includes(k))) {
-      Object.assign(s, patch)
+      // Nicht vorher in s schreiben: sonst sieht der Abgleich mit der neuen Adresse keinen
+      // Unterschied und lädt nicht (Fehler 2026-12-11: Filter "Nur Favoriten" wirkte nicht).
       go(next)
       return
     }
@@ -290,8 +291,11 @@
   }
 
   function resetFilters() {
+    // Selbst laden: Zeitraum, Kamera und Art stehen nicht in der Adresse, ein Wechsel der Adresse
+    // allein lädt also nicht immer (und s ist hier schon der neue Stand).
     s = clearFilters(s)
     clearSelection()
+    load()
     go(s)
   }
 

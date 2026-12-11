@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Photos: the filters "Only favourites", minimum rating and colour label from the filter menu, and "Clear filters", now update the gallery; before, only the address changed.
 - Language: chosen on its own page in the account area; the account menu shows a single entry with the current language instead of the whole list.
 - Administrators: Backup has its own entry in the rail, right above Settings, and opens the backup overview; the side bar of Settings no longer lists the backup pages.
 - Viewer: pictures use the whole area on a black background; the bars and arrows lie on top and fade out when the mouse rests, moving it (or a tap on the phone) brings them back. New "Full screen" button for pictures.
