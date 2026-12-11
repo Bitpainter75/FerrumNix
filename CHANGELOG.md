@@ -119,14 +119,14 @@
 Security (audit of 0.9.0):
 - Passwords: your browser now remembers the key fingerprint of everyone you share with (stored encrypted in your vault). Keys are only handed out automatically to recipients whose key still matches. New recipients, for example new members of a shared account group, and recipients whose key changed now wait for your confirmation with name and fingerprint ("Confirm recipients" in the sidebar, a note above the list and in the share dialog); a changed key comes with a clear warning. Existing recipients are taken over once, silently. When an administrator resets a vault, shares that went directly to that account now end as well.
 - App passwords are now revoked when an administrator sets the password of an account, when the second factor is reset (also with `reset-2fa` and `reset-access`) and when you change your own password with "Sign out on all other devices". Creating an app password and turning on the second factor now ask for your password.
-- Calendar: an account with write access to a shared calendar can no longer make FerrumCloud send invitations or cancellations through someone else's mailbox. Invitations only go out when the mailbox belongs to the acting account and the organizer is its address. At most 10 reminders per event count; accepting an invitation drops the reminders of the foreign organizer.
+- Calendar: an account with write access to a shared calendar can no longer make FerrumNix send invitations or cancellations through someone else's mailbox. Invitations only go out when the mailbox belongs to the acting account and the organizer is its address. At most 10 reminders per event count; accepting an invitation drops the reminders of the foreign organizer.
 - Mail: when replying, forwarding or opening a draft, embedded images are inserted per image and only with safe Content-IDs; quoted HTML gets the same cleaning as the reading view.
 - Watch: pages in the home network can only be watched by administrators (with the setting on).
 - Lyrion: redirects only go to the configured server, and only audio is played, cached or mirrored.
 - Backup: user and host of ssh repositories are checked strictly, also before every run; in "one repository per folder" folders with "::" in the name fail with a clear message.
 - Outgoing connections recognise NAT64 and 6to4 addresses; Web Push uses the same check. FFmpeg only opens files and pipes.
 - Markdown (wiki, viewer, published pages): raw form elements are removed (task list checkboxes stay), style attributes keep colours, fonts, borders, spacing and sizes but no positioning or images.
-- Links in notifications only lead to pages inside FerrumCloud. The e-book reader never shows a broken page uncleaned.
+- Links in notifications only lead to pages inside FerrumNix. The e-book reader never shows a broken page uncleaned.
 - Fix (offline reading): a response arriving right after signing out or switching accounts could store data of the previous account on the device again.
 - Fix: while the music library was being read, the database could stall for several minutes on a busy disk; saving the player state then took up to a minute. Large sorts now stay in memory instead of a temporary file on disk, and reading the music library no longer asks the database to sort at all.
 - Sharing a document requires the Documents section.
