@@ -1,7 +1,10 @@
 package files
 
 import (
+	"bytes"
 	"context"
+	"image"
+	"image/jpeg"
 	"io"
 	"os"
 	"path/filepath"
@@ -75,5 +78,35 @@ func TestOCRImagesManual(t *testing.T) {
 	}
 	if calls != 3 {
 		t.Fatalf("ocr calls: %d", calls)
+	}
+}
+
+// Ein Bild, das die Texterkennung nicht lesen kann (Exit 2, etwa UnsupportedImageFormatError),
+// geht noch einmal über die eigene Umwandlung.
+func TestOCRImageFallbackConversion(t *testing.T) {
+	e, _ := docsEnv(t)
+	a := e.personal(e.anna)
+	e.inboxes(e.anna)
+	e.m.ocrPath = "fake"
+	var inputs []string
+	e.m.runOCR = func(_ context.Context, in, out *os.File, o ocrOpts) error {
+		data, _ := io.ReadAll(in)
+		inputs = append(inputs, string(data[:4]))
+		if len(inputs) == 1 {
+			return &ocrFailure{Exit: 2, Line: "UnsupportedImageFormatError"}
+		}
+		_, err := out.WriteString("%PDF-1.7 OCR")
+		return err
+	}
+	var buf bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 8, 8))
+	jpeg.Encode(&buf, img, nil)
+	e.upload(e.anna, a.ID, personalInboxName, "beleg.jpg", buf.String())
+	e.intake()
+	if _, d := e.doc(e.anna, a.ID, personalInboxName+"/beleg.pdf"); d.OCR != "done" {
+		t.Fatalf("fallback: %+v %q", d, inputs)
+	}
+	if len(inputs) != 2 {
+		t.Fatalf("ocr calls: %q", inputs)
 	}
 }

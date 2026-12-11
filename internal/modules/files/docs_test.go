@@ -921,6 +921,15 @@ func TestInboxEML(t *testing.T) {
 	if calls != before {
 		t.Fatalf("broken eml retried: %d -> %d", before, calls)
 	}
+	// Auch nach einem Neustart (Speicher leer) nicht noch einmal: der Fehlschlag steht in der
+	// Datenbank.
+	e.m.emlMu.Lock()
+	e.m.emlFailed = nil
+	e.m.emlMu.Unlock()
+	e.intake()
+	if calls != before {
+		t.Fatalf("broken eml retried after restart: %d -> %d", before, calls)
+	}
 }
 
 // Die Vorbelegung aus dem Pfad steht schon beim Erfassen am Dokument (Titel, Korrespondent,

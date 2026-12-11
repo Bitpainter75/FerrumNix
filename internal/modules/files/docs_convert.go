@@ -44,6 +44,25 @@ func needsConversion(name string) bool {
 	return convertImageExtensions[strings.ToLower(path.Ext(name))]
 }
 
+// looksHEIF erkennt HEIC, HEIF und AVIF am Kopf (ISO-Box ftyp mit passender Marke), auch unter
+// falscher Endung wie .jpg (Handys speichern so).
+func looksHEIF(root *os.Root, p string) bool {
+	f, err := openForTool(root, p)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	var b [12]byte
+	if _, err := io.ReadFull(f, b[:]); err != nil || string(b[4:8]) != "ftyp" {
+		return false
+	}
+	switch string(b[8:12]) {
+	case "heic", "heix", "heim", "heis", "hevc", "hevx", "mif1", "msf1", "avif", "avis":
+		return true
+	}
+	return false
+}
+
 func isHEIFName(name string) bool {
 	switch strings.ToLower(path.Ext(name)) {
 	case ".heic", ".heif", ".hif", ".avif":
@@ -111,7 +130,7 @@ func (m *Module) convertForOCR(ctx context.Context, root *os.Root, p string) (st
 func (m *Module) decodeForOCR(ctx context.Context, root *os.Root, p string) (image.Image, error) {
 	var img image.Image
 	orientation := 1
-	if isHEIFName(p) {
+	if isHEIFName(p) || looksHEIF(root, p) {
 		data, err := m.decodeHEIF(ctx, root, p)
 		if err != nil {
 			return nil, err
@@ -139,8 +158,12 @@ func (m *Module) decodeForOCR(ctx context.Context, root *os.Root, p string) (ima
 		if img, err = decodeLimited(data); err != nil {
 			return nil, err
 		}
-		if strings.ToLower(path.Ext(p)) == ".webp" {
+		switch strings.ToLower(path.Ext(p)) {
+		case ".webp":
 			orientation = webpOrientation(data)
+		case ".jpg", ".jpeg", ".jpe", ".jfif":
+			// Rückfall für JPEG, die ocrmypdf nicht nimmt: Drehung aus dem EXIF wie beim Anzeigen.
+			orientation = readJPEGExif(bytes.NewReader(data)).Orientation
 		}
 	}
 	return orient(flattenWhite(img), orientation), nil

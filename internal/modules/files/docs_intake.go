@@ -510,6 +510,13 @@ func (m *Module) ocrDocRun(ctx context.Context, root *os.Root, a Area, d docRow)
 	defer cancel()
 	if isImageDoc(d.Path) {
 		err = m.runOCR(octx, in, out, ocrOpts{Image: true})
+		// Kann ocrmypdf (img2pdf) das Bild nicht lesen (UnsupportedImageFormatError, etwa CMYK
+		// oder eine HEIC mit der Endung .jpg), noch einmal über die eigene Umwandlung in JPEG
+		// bzw. PNG (2026-12-11, Dokument im NAS-Log).
+		var f *ocrFailure
+		if err != nil && !conv && octx.Err() == nil && errors.As(err, &f) && f.Exit == 2 {
+			err = m.ocrImageConverted(octx, root, d.Path, out)
+		}
 	} else {
 		err = m.runOCRRepair(octx, in, out, ocrOpts{})
 	}
@@ -558,6 +565,28 @@ func (m *Module) ocrDocRun(ctx context.Context, root *os.Root, a Area, d docRow)
 		m.log.Warn("ocr: image to trash", "error", err)
 	}
 	return dst, nil
+}
+
+// ocrImageConverted wandelt ein Bild über convertForOCR um und erkennt es noch einmal; out wird
+// vorher geleert.
+func (m *Module) ocrImageConverted(ctx context.Context, root *os.Root, p string, out *os.File) error {
+	conv, err := m.convertForOCR(ctx, root, p)
+	if err != nil {
+		return err
+	}
+	defer root.Remove(conv)
+	in, err := root.Open(conv)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	if err := out.Truncate(0); err != nil {
+		return err
+	}
+	if _, err := out.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	return m.runOCR(ctx, in, out, ocrOpts{Image: true})
 }
 
 // ocrOpts steuert einen Aufruf der Texterkennung.

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Documents: an .eml file in an inbox that cannot be converted is remembered across restarts; before, every restart tried each such file again until the conversion timed out (3 minutes each), and new documents waited meanwhile.
+- Documents: a picture that text recognition cannot read (for example a CMYK JPEG or an HEIC photo saved as .jpg) is converted first and recognized again instead of failing.
+
 ## 0.9.12
 
 - Documents: the details panel and the inbox card of a duplicate show where the existing document is stored (area, folder and file).
