@@ -28,6 +28,8 @@ func sectionRule(module, path string, isAdmin bool) auth.SectionRule {
 			return all(auth.SectionWiki)
 		case under("/books"):
 			return all(auth.SectionBooks)
+		case under("/photos"):
+			return all(auth.SectionPhotos)
 		case under("/recent"):
 			// Nur die Kachel "Zuletzt geändert" der Übersicht.
 			return all(auth.SectionOverview, auth.SectionFiles)

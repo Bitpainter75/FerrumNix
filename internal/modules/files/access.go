@@ -259,13 +259,18 @@ func movePaths(ctx context.Context, tx *sql.Tx, fromArea int64, from string, toA
 	}
 	// Lesestand, Lesezeichen, Markierungen und Kategorien von E-Books wandern mit (im Papierkorb nicht);
 	// die zwischengespeicherten Angaben aus der Datei ebenso.
-	for _, table := range []string{"book_progress", "book_annotations", "book_category_items"} {
+	// Markierungen und Stichwörter der Fotos ebenso (privat je Konto).
+	for _, table := range []string{"book_progress", "book_annotations", "book_category_items", "photo_marks", "photo_keyword_items"} {
 		if _, err := tx.ExecContext(ctx, `UPDATE OR REPLACE `+table+` SET area_id = ?, path = ? || substr(path, length(?) + 1)
 			WHERE trash_id IS NULL AND area_id = ? AND `+match, toArea, to, from, fromArea, from, from, from); err != nil {
 			return err
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE OR REPLACE book_meta SET area_id = ?, path = ? || substr(path, length(?) + 1)
+		WHERE area_id = ? AND `+match, toArea, to, from, fromArea, from, from, from); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE OR REPLACE photo_meta SET area_id = ?, path = ? || substr(path, length(?) + 1)
 		WHERE area_id = ? AND `+match, toArea, to, from, fromArea, from, from, from); err != nil {
 		return err
 	}
@@ -415,6 +420,11 @@ func dropPaths(ctx context.Context, tx *sql.Tx, areaID int64, p string) error {
 		"DELETE FROM book_annotations WHERE trash_id IS NULL AND area_id = ? AND " + match,
 		"DELETE FROM book_category_items WHERE trash_id IS NULL AND area_id = ? AND " + match,
 		"DELETE FROM book_meta WHERE area_id = ? AND " + match,
+		// Fotos: Markierungen und Stichwörter am Pfad sind Reste (der Papierkorb hat die echten
+		// geparkt), die Angaben aus der Datei nur ein Zwischenspeicher.
+		"DELETE FROM photo_marks WHERE trash_id IS NULL AND area_id = ? AND " + match,
+		"DELETE FROM photo_keyword_items WHERE trash_id IS NULL AND area_id = ? AND " + match,
+		"DELETE FROM photo_meta WHERE area_id = ? AND " + match,
 		// Angaben zu Musikdateien sind nur ein Zwischenspeicher; Einträge in Wiedergabelisten
 		// bleiben stehen und zeigen dann auf eine fehlende Datei.
 		"DELETE FROM music_meta WHERE area_id = ? AND " + match,

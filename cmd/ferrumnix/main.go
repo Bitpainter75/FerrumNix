@@ -162,6 +162,8 @@ func run() error {
 			return err
 		}
 	}
+	// Sicht Fotos: neue Fotoordner lesen ihre Angaben sofort ein.
+	filesModule.SetPhotoMetaKicker(func() { _ = sched.RunNow("photos-meta") })
 	// Sicherung mit Borg (nur Administratoren): Passphrasen und SSH-Schlüssel mit derselben Box,
 	// Wiederherstellung in die Ablage über deren eigene Prüfungen.
 	backupModule := backup.New(db, cfg.DataDir, log)

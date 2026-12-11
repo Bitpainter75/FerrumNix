@@ -24,6 +24,7 @@ var sectionViewKeys = map[string]viewKeySpec{
 	"music:tracks":               {Views: []string{"list"}, Sorts: []string{"title", "artist", "album", "year", "duration", "plays", "rating", "lastPlayed", "added"}},
 	"lyrion":                     {Views: []string{"grid"}, Sorts: []string{"added", "artist", "album", "year"}},
 	"books":                      {Views: []string{"grid"}, Sorts: []string{"title", "author", "added", "read"}},
+	"photos":                     {Views: []string{"day", "month", "year", "camera", "type", "folder"}, Sorts: []string{"taken", "name", "size", "rating", "camera"}},
 	"bookmarks":                  {Views: []string{"list", "grid"}, Sorts: []string{"created", "title", "url"}},
 	"watch":                      {Views: []string{"list"}, Sorts: []string{"changed", "name", "checked", "kind"}},
 	"remote":                     {Views: []string{"list"}, Sorts: []string{"name", "size", "mtime"}},

@@ -13,21 +13,24 @@ import (
 )
 
 // Bibliotheksordner, die Administratoren zentral zuweisen (Migration 31): ein Ordner der Ablage
-// als Musik- oder Bücherordner für alle Konten, für Gruppen oder einzelne Konten. Aufgelöst wird
+// als Musik-, Bücher- oder Fotoordner für alle Konten, für Gruppen oder einzelne Konten. Aufgelöst wird
 // bei jeder Abfrage (neue Mitglieder einer Gruppe, neue Konten bei "alle" bekommen ihn sofort).
 // Die Zuweisung setzt nie Rechte: sie zählt für ein Konto nur, wenn es den Ordner über die Rechte
 // der Ablage lesen darf. Jedes Konto kann zugewiesene Ordner für sich ausblenden; das merken sich
 // Musik und Bücher bei ihren eigenen Ordnern (Feld hidden).
 
 const (
-	LibraryMusic = "music"
-	LibraryBooks = "books"
+	LibraryMusic  = "music"
+	LibraryBooks  = "books"
+	LibraryPhotos = "photos"
 
 	maxLibraryRoots   = 200 // je Art
 	maxLibraryTargets = 500 // Konten und Gruppen je Zuweisung
 )
 
-func validLibraryKind(k string) bool { return k == LibraryMusic || k == LibraryBooks }
+func validLibraryKind(k string) bool {
+	return k == LibraryMusic || k == LibraryBooks || k == LibraryPhotos
+}
 
 // AssignedRoot ist ein zugewiesener Ordner, wie ihn ein Konto sieht (ohne Prüfung des
 // Leserechts; die macht der Aufrufer über ReadableDir).
@@ -167,6 +170,10 @@ func (m *Module) KeepAssignedHidden(ctx context.Context, u auth.User, kind strin
 func (m *Module) SetLibraryRootsChanged(f func(kind string)) { m.libRootsChanged = f }
 
 func (m *Module) libRootsTouched(kind string) {
+	if kind == LibraryPhotos {
+		m.photosChanged()
+		m.kickPhotoMeta()
+	}
 	if m.libRootsChanged != nil {
 		m.libRootsChanged(kind)
 	}

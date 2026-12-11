@@ -20,6 +20,7 @@ const (
 	SectionDocs      = "docs"
 	SectionWiki      = "wiki"
 	SectionBooks     = "books"
+	SectionPhotos    = "photos"
 	SectionMusic     = "music"
 	SectionBookmarks = "bookmarks"
 	SectionWatch     = "watch"
@@ -31,17 +32,18 @@ const (
 
 // Sections ist die Reihenfolge der Bereiche (wie in der Symbolleiste).
 var Sections = []string{
-	SectionOverview, SectionFiles, SectionDocs, SectionWiki, SectionBooks, SectionMusic,
+	SectionOverview, SectionFiles, SectionDocs, SectionWiki, SectionBooks, SectionPhotos, SectionMusic,
 	SectionBookmarks, SectionWatch, SectionMail, SectionContacts, SectionCalendar, SectionVault,
 }
 
-// SectionNeeds nennt Bereiche, die ohne einen anderen nicht gehen: Dokumente, Wiki und Bücher
+// SectionNeeds nennt Bereiche, die ohne einen anderen nicht gehen: Dokumente, Wiki, Bücher und Fotos
 // sind Sichten auf die Ablage. Ist die Ablage aus, gelten sie als aus (gespeichert bleibt ihr
 // eigener Schalter).
 var SectionNeeds = map[string][]string{
-	SectionDocs:  {SectionFiles},
-	SectionWiki:  {SectionFiles},
-	SectionBooks: {SectionFiles},
+	SectionDocs:   {SectionFiles},
+	SectionWiki:   {SectionFiles},
+	SectionBooks:  {SectionFiles},
+	SectionPhotos: {SectionFiles},
 }
 
 // ErrInvalidSections: unbekannter oder doppelter Bereich in einer Liste.

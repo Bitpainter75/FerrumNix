@@ -63,6 +63,9 @@ type Module struct {
 	// libRootsChanged meldet geänderte Zuweisungen von Bibliotheksordnern (library_roots.go).
 	libRootsChanged func(kind string)
 
+	// Sicht Fotos (photos.go): Bibliotheken im Speicher, Stand des Einlesens, Downloads.
+	photos photoState
+
 	// Speichern von Textdateien nacheinander: Konfliktprüfung und Schreiben dürfen sich nicht
 	// mit einem zweiten Speichern derselben Datei überholen.
 	textMu sync.Mutex
@@ -181,7 +184,7 @@ func (m *Module) Info() modules.Info {
 
 // Jobs sind die wiederkehrenden Aufgaben des Moduls; main.go meldet sie am Scheduler an.
 func (m *Module) Jobs() []jobs.Job {
-	return []jobs.Job{
+	return append([]jobs.Job{
 		{
 			// Stimmige Kopie der Datenbank für die Sicherung des Servers (dbsnapshot.go).
 			Name:     "db-snapshot",
@@ -232,7 +235,7 @@ func (m *Module) Jobs() []jobs.Job {
 				return fmt.Sprintf("%d thumbnails removed", n), err
 			},
 		},
-	}
+	}, m.photoJobs()...)
 }
 
 // Start lässt den Textleser im Hintergrund laufen und gleicht beim Start einmal alles ab.
@@ -291,6 +294,7 @@ func (m *Module) Routes() http.Handler {
 	m.routesImage(mux)
 	m.routesOffice(mux)
 	m.routesBooks(mux)
+	m.routesPhotos(mux)
 	m.routesWiki(mux)
 	mux.HandleFunc("GET /areas", m.handleAreas)
 	mux.HandleFunc("GET /list", m.handleList)

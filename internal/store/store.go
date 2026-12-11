@@ -1679,4 +1679,92 @@ ALTER TABLE correspondents ADD COLUMN emails TEXT NOT NULL DEFAULT '';
 ALTER TABLE documents ADD COLUMN ocr_text TEXT NOT NULL DEFAULT '';
 ALTER TABLE documents ADD COLUMN ocr_sig TEXT NOT NULL DEFAULT '';
 `,
+	// 49: Sicht Fotos (Patrick, 2026-12-11, Issue 9). Zugewiesene Bibliotheksordner gibt es nun
+	// auch für Fotos; SQLite kann die CHECK-Bedingung nicht ändern, library_roots wird deshalb
+	// neu gebaut (die Ziele hängen per Fremdschlüssel daran und werden vorher gesichert, sonst
+	// nähme DROP TABLE sie mit). photo_meta ist ein Zwischenspeicher der Angaben aus der Datei
+	// (gültig für Änderungszeit und Größe, wie book_meta); taken ist die Aufnahmezeit als Uhrzeit
+	// ohne Zeitzone (als UTC gerechnet), taken_src ihre Quelle. photo_marks, photo_keywords und
+	// photo_keyword_items sind privat je Konto und hängen wie book_category_items an Bereich und
+	// Pfad: movePaths zieht mit, der Papierkorb parkt über trash_id, endgültiges Löschen räumt ab.
+	// In die Dateien wird nie geschrieben.
+	`
+CREATE TABLE library_root_targets_copy AS SELECT root_id, user_id, group_id FROM library_root_targets;
+DROP TABLE library_root_targets;
+CREATE TABLE library_roots_new (
+	id         INTEGER PRIMARY KEY,
+	kind       TEXT    NOT NULL CHECK (kind IN ('music', 'books', 'photos')),
+	area_id    INTEGER NOT NULL REFERENCES areas(id) ON DELETE CASCADE,
+	path       TEXT    NOT NULL,
+	all_users  INTEGER NOT NULL DEFAULT 0,
+	created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+	created_at INTEGER NOT NULL,
+	UNIQUE (kind, area_id, path)
+);
+INSERT INTO library_roots_new SELECT id, kind, area_id, path, all_users, created_by, created_at FROM library_roots;
+DROP TABLE library_roots;
+ALTER TABLE library_roots_new RENAME TO library_roots;
+CREATE INDEX library_roots_path ON library_roots(area_id, path);
+CREATE TABLE library_root_targets (
+	root_id  INTEGER NOT NULL REFERENCES library_roots(id) ON DELETE CASCADE,
+	user_id  INTEGER REFERENCES users(id) ON DELETE CASCADE,
+	group_id INTEGER REFERENCES groups(id) ON DELETE CASCADE,
+	CHECK ((user_id IS NULL) <> (group_id IS NULL))
+);
+INSERT INTO library_root_targets SELECT root_id, user_id, group_id FROM library_root_targets_copy;
+DROP TABLE library_root_targets_copy;
+CREATE UNIQUE INDEX library_root_targets_user ON library_root_targets(root_id, user_id) WHERE user_id IS NOT NULL;
+CREATE UNIQUE INDEX library_root_targets_group ON library_root_targets(root_id, group_id) WHERE group_id IS NOT NULL;
+CREATE INDEX library_root_targets_u ON library_root_targets(user_id);
+CREATE INDEX library_root_targets_g ON library_root_targets(group_id);
+CREATE TABLE photo_meta (
+	area_id   INTEGER NOT NULL REFERENCES areas(id) ON DELETE CASCADE,
+	path      TEXT    NOT NULL,
+	mtime     INTEGER NOT NULL,
+	size      INTEGER NOT NULL,
+	taken     INTEGER NOT NULL DEFAULT 0,
+	taken_src TEXT    NOT NULL DEFAULT 'mtime' CHECK (taken_src IN ('exif', 'name', 'mtime')),
+	width     INTEGER NOT NULL DEFAULT 0,
+	height    INTEGER NOT NULL DEFAULT 0,
+	make      TEXT    NOT NULL DEFAULT '',
+	model     TEXT    NOT NULL DEFAULT '',
+	lens      TEXT    NOT NULL DEFAULT '',
+	iso       INTEGER NOT NULL DEFAULT 0,
+	aperture  REAL    NOT NULL DEFAULT 0,
+	exposure  TEXT    NOT NULL DEFAULT '',
+	focal     REAL    NOT NULL DEFAULT 0,
+	kind      TEXT    NOT NULL DEFAULT 'photo' CHECK (kind IN ('photo', 'video', 'raw')),
+	PRIMARY KEY (area_id, path)
+);
+CREATE TABLE photo_marks (
+	id         INTEGER PRIMARY KEY,
+	user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	area_id    INTEGER NOT NULL REFERENCES areas(id) ON DELETE CASCADE,
+	path       TEXT    NOT NULL,
+	favorite   INTEGER NOT NULL DEFAULT 0,
+	rating     INTEGER NOT NULL DEFAULT 0 CHECK (rating BETWEEN 0 AND 5),
+	label      TEXT    NOT NULL DEFAULT '',
+	updated_at INTEGER NOT NULL,
+	trash_id   INTEGER
+);
+CREATE UNIQUE INDEX photo_marks_key ON photo_marks(user_id, area_id, path) WHERE trash_id IS NULL;
+CREATE INDEX photo_marks_path ON photo_marks(area_id, path);
+CREATE TABLE photo_keywords (
+	id         INTEGER PRIMARY KEY,
+	user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	name       TEXT    NOT NULL,
+	name_key   TEXT    NOT NULL,
+	created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX photo_keywords_name ON photo_keywords(user_id, name_key);
+CREATE TABLE photo_keyword_items (
+	id         INTEGER PRIMARY KEY,
+	keyword_id INTEGER NOT NULL REFERENCES photo_keywords(id) ON DELETE CASCADE,
+	area_id    INTEGER NOT NULL REFERENCES areas(id) ON DELETE CASCADE,
+	path       TEXT    NOT NULL,
+	trash_id   INTEGER
+);
+CREATE UNIQUE INDEX photo_keyword_items_key ON photo_keyword_items(keyword_id, area_id, path) WHERE trash_id IS NULL;
+CREATE INDEX photo_keyword_items_path ON photo_keyword_items(area_id, path);
+`,
 }

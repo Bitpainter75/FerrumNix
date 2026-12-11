@@ -98,7 +98,7 @@ func TestNavLayoutRoutes(t *testing.T) {
 	for _, bad := range []map[string]any{
 		{"order": []string{"admin"}},
 		{"order": []string{"mail", "mail"}},
-		{"hidden": []string{"overview", "files", "docs", "wiki", "books", "music", "bookmarks", "watch", "mail", "contacts", "calendar", "vault"}},
+		{"hidden": []string{"overview", "files", "docs", "wiki", "books", "photos", "music", "bookmarks", "watch", "mail", "contacts", "calendar", "vault"}},
 	} {
 		if st, body := e.call("PUT", "/api/me/nav-layout", bad); st != 400 || body["error"] != "invalid_nav_layout" {
 			t.Fatalf("bad %v: %d %v", bad, st, body)

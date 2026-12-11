@@ -28,6 +28,12 @@ type Exif struct {
 type exifResult struct {
 	Exif
 	Orientation int
+	// Für die Sicht Fotos: Zeitpunkt der Digitalisierung (Rückfall, wenn die Aufnahmezeit
+	// fehlt), Abmessungen aus dem EXIF (PixelX/YDimension) und aus IFD0 (bei TIFF das Bild selbst,
+	// bei RAW oft nur eine kleine Vorschau).
+	DateDigitized  string
+	PixelW, PixelH int
+	IFD0W, IFD0H   int
 }
 
 func (e Exif) empty() bool {
@@ -170,21 +176,23 @@ func parseTIFF(data []byte, res *exifResult) {
 	if len(data) < 8 {
 		return
 	}
-	t := &tiffReader{data: data}
-	switch string(data[:2]) {
-	case "II":
-		t.order = binary.LittleEndian
-	case "MM":
-		t.order = binary.BigEndian
-	default:
+	// Kennung 42 (TIFF, EXIF), dazu die Abwandlungen der RAW-Formate (RW2, ORF).
+	order, first, ok := tiffHeader(data)
+	if !ok {
 		return
 	}
-	if t.order.Uint16(data[2:]) != 42 {
-		return
-	}
+	t := &tiffReader{data: data, order: order}
 	var exifOff, gpsOff uint32
-	for _, e := range t.ifd(t.order.Uint32(data[4:])) {
+	for _, e := range t.ifd(first) {
 		switch e.tag {
+		case 0x0100:
+			if v, ok := t.uint(e); ok {
+				res.IFD0W = int(v)
+			}
+		case 0x0101:
+			if v, ok := t.uint(e); ok {
+				res.IFD0H = int(v)
+			}
 		case 0x010F:
 			res.Make = t.str(e)
 		case 0x0110:
@@ -197,36 +205,14 @@ func parseTIFF(data []byte, res *exifResult) {
 			exifOff, _ = t.uint(e)
 		case 0x8825:
 			gpsOff, _ = t.uint(e)
+		default:
+			// Manche Formate legen die EXIF-Angaben direkt in ein eigenes TIFF (CR3: CMT2).
+			t.exifTag(e, res)
 		}
 	}
 	if exifOff != 0 {
 		for _, e := range t.ifd(exifOff) {
-			switch e.tag {
-			case 0x829A: // Belichtungszeit
-				if r := t.rationals(e); len(r) > 0 && r[0][1] != 0 {
-					res.ExposureTime = formatExposure(r[0])
-				}
-			case 0x829D: // Blende
-				if r := t.rationals(e); len(r) > 0 {
-					if f, ok := ratio(r[0]); ok {
-						res.FNumber = round2(f)
-					}
-				}
-			case 0x8827: // ISO
-				if v, ok := t.uint(e); ok {
-					res.ISO = int(v)
-				}
-			case 0x9003: // Aufnahmezeit
-				res.DateTaken = exifDate(t.str(e))
-			case 0x920A: // Brennweite
-				if r := t.rationals(e); len(r) > 0 {
-					if f, ok := ratio(r[0]); ok {
-						res.FocalLength = round2(f)
-					}
-				}
-			case 0xA434:
-				res.Lens = t.str(e)
-			}
+			t.exifTag(e, res)
 		}
 	}
 	if gpsOff != 0 {
@@ -249,6 +235,46 @@ func parseTIFF(data []byte, res *exifResult) {
 				res.GPSLat, res.GPSLon = &la, &lo
 			}
 		}
+	}
+}
+
+// exifTag übernimmt einen Eintrag des EXIF-Verzeichnisses.
+func (t *tiffReader) exifTag(e tiffEntry, res *exifResult) {
+	switch e.tag {
+	case 0x829A: // Belichtungszeit
+		if r := t.rationals(e); len(r) > 0 && r[0][1] != 0 {
+			res.ExposureTime = formatExposure(r[0])
+		}
+	case 0x829D: // Blende
+		if r := t.rationals(e); len(r) > 0 {
+			if f, ok := ratio(r[0]); ok {
+				res.FNumber = round2(f)
+			}
+		}
+	case 0x8827: // ISO
+		if v, ok := t.uint(e); ok {
+			res.ISO = int(v)
+		}
+	case 0x9003: // Aufnahmezeit
+		res.DateTaken = exifDate(t.str(e))
+	case 0x9004: // Zeitpunkt der Digitalisierung
+		res.DateDigitized = exifDate(t.str(e))
+	case 0x920A: // Brennweite
+		if r := t.rationals(e); len(r) > 0 {
+			if f, ok := ratio(r[0]); ok {
+				res.FocalLength = round2(f)
+			}
+		}
+	case 0xA002:
+		if v, ok := t.uint(e); ok {
+			res.PixelW = int(v)
+		}
+	case 0xA003:
+		if v, ok := t.uint(e); ok {
+			res.PixelH = int(v)
+		}
+	case 0xA434:
+		res.Lens = t.str(e)
 	}
 }
 
