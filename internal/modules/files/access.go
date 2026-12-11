@@ -300,6 +300,11 @@ func movePaths(ctx context.Context, tx *sql.Tx, fromArea int64, from string, toA
 		WHERE area_id = ? AND `+match, toArea, to, from, fromArea, from, from, from); err != nil {
 		return err
 	}
+	// Einträge von Freigaben einer Auswahl (shares_set.go) ziehen mit.
+	if _, err := tx.ExecContext(ctx, `UPDATE share_items SET area_id = ?, path = ? || substr(path, length(?) + 1)
+		WHERE area_id = ? AND `+match, toArea, to, from, fromArea, from, from, from); err != nil {
+		return err
+	}
 	// Ziele für "Auf Server übertragen" (Modul deploy) zeigen auf den neuen Ort. Beim Löschen
 	// bleiben sie stehen: ein Lauf scheitert dann mit klarer Meldung, und ein aus dem Papierkorb
 	// an dieselbe Stelle zurückgeholter Ordner wird wieder übertragen.
@@ -387,6 +392,10 @@ func dropPaths(ctx context.Context, tx *sql.Tx, areaID int64, p string) error {
 	}
 	// Freigabelinks auf Gelöschtes enden sofort, auch wenn der Eintrag noch im Papierkorb liegt.
 	if _, err := tx.ExecContext(ctx, "DELETE FROM shares WHERE area_id = ? AND "+match, areaID, p, p, p); err != nil {
+		return err
+	}
+	// Aus Freigaben einer Auswahl fällt Gelöschtes heraus (die Freigabe selbst bleibt).
+	if _, err := tx.ExecContext(ctx, "DELETE FROM share_items WHERE area_id = ? AND "+match, areaID, p, p, p); err != nil {
 		return err
 	}
 	// Veröffentlichte Seiten auf Gelöschtes enden genauso; die Adresse wird wieder frei.

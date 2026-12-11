@@ -8,7 +8,7 @@
   import ItemGrid from './files/ItemGrid.svelte'
   import { t } from '../lib/i18n.js'
   import { ApiError } from '../lib/api.js'
-  import { publicUrls } from '../lib/shares.js'
+  import { publicUrls, shareLabel } from '../lib/shares.js'
   import { instance, logoUrl } from '../lib/instance.svelte.js'
   import { formatBytes, formatDateTime } from '../lib/format.js'
   import { joinPath, crumbs, hasThumb, sortEntries } from '../lib/files.js'
@@ -143,8 +143,8 @@
   {:else if info}
     <div class="folder">
       <div class="bar card">
-        <Icon name="folder" size={18} />
-        <button class="crumb" disabled={dir === ''} onclick={() => openDir('')}>{info.name}</button>
+        <Icon name={info.set ? 'image' : 'folder'} size={18} />
+        <button class="crumb" disabled={dir === ''} onclick={() => openDir('')}>{shareLabel(info, t)}</button>
         {#each crumbs(dir) as c (c.path)}
           <Icon name="chevron-right" size={14} />
           <button class="crumb" disabled={c.path === dir} onclick={() => openDir(c.path)}>{c.name}</button>

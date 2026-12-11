@@ -90,3 +90,11 @@ export async function copyText(text) {
     return ok
   }
 }
+
+// shareLabel: Name einer Freigabe für Listen und Titel; eine Auswahl (kind "set") hat keinen
+// eigenen Namen, nur die Zahl ihrer Dateien.
+export function shareLabel(s, tr) {
+  if (s?.kind === 'set' || s?.set) return tr('share.setTitle', { n: s.count ?? 0 })
+  if (s?.docId && s?.docTitle) return s.docTitle
+  return s?.name || ''
+}

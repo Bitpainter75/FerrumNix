@@ -7,7 +7,7 @@
   import { t, errorText } from '../../lib/i18n.js'
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
   import { formatDateTime } from '../../lib/format.js'
-  import { listShares, updateShare, deleteShare, shareLink, copyText, allowedExpiry, expiresAtFor, isExpired } from '../../lib/shares.js'
+  import { listShares, updateShare, deleteShare, shareLink, copyText, allowedExpiry, expiresAtFor, isExpired, shareLabel } from '../../lib/shares.js'
   import { parentPath } from '../../lib/files.js'
   import { listnav } from '../../lib/listnav.js'
   import ContextMenu from './ContextMenu.svelte'
@@ -67,6 +67,8 @@
   // Öffnet den Ort einer Freigabe (Dokument in der Sicht Dokumente, sonst der Ordner).
   function openShare(s) {
     if (s.docId && onopendoc) onopendoc(s.docId)
+    // Eine Auswahl hat keinen Ort in der Ablage: der Link selbst zeigt sie.
+    else if (s.kind === 'set') window.open(shareLink(s.token), '_blank', 'noopener')
     else onopen(s.areaId, s.isDir ? s.path : parentPath(s.path))
   }
 
@@ -82,7 +84,7 @@
       { divider: true },
       { icon: 'trash', label: t('share.delete'), danger: true, action: () => remove(s) },
     ]
-    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : s.docId && s.docTitle ? s.docTitle : s.name, items }
+    ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : shareLabel(s, t), items }
   }
 
   const when = (s) => formatDateTime(new Date(s * 1000).toISOString())
@@ -100,11 +102,11 @@
 {#each shares || [] as s (s.id)}
   <div class="share" class:expired={isExpired(s)} role="group" oncontextmenu={(e) => shareMenu(e, s)} use:longpress={() => shareMenu(null, s)}>
     <button class="what" data-nav onclick={() => openShare(s)}>
-      <Icon name={s.docId ? 'file-text' : s.isDir ? 'folder' : 'file'} />
+      <Icon name={s.kind === 'set' ? 'image' : s.docId ? 'file-text' : s.isDir ? 'folder' : 'file'} />
       <span class="text">
-        <strong>{s.docId && s.docTitle ? s.docTitle : s.name}</strong>
+        <strong>{shareLabel(s, t)}</strong>
         {#if s.docId}<span class="dim small">{t('share.document')}</span>{/if}
-        <span class="dim small">{s.areaName} / {s.path}</span>
+        {#if s.kind !== 'set'}<span class="dim small">{s.areaName} / {s.path}</span>{/if}
       </span>
     </button>
     <div class="meta dim small">

@@ -22,6 +22,8 @@
   import PhotoGrid from '../photos/PhotoGrid.svelte'
   import MarksBar from '../photos/MarksBar.svelte'
   import KeywordDialog from '../photos/KeywordDialog.svelte'
+  import ShareDialog from '../files/ShareDialog.svelte'
+  import { MAX_SEND, canSendFiles, sendFiles, shareRefs } from '../../lib/photoshare.js'
   import { t, errorText, currentLanguage } from '../../lib/i18n.js'
   import { navigate } from '../../lib/router.svelte.js'
   import { useSectionSearch } from '../../lib/searchstore.svelte.js'
@@ -96,6 +98,10 @@
   let anchor = -1
   let ctx = $state(null)
   let kwDialog = $state(false)
+  // Teilen (lib/photoshare.js): Link für ein Foto oder eine Auswahl, Senden an Apps.
+  let sharing = $state(null)
+  const canSend = canSendFiles()
+  let sending = $state(false)
   let rangeDialog = $state(null)
   let viewerIndex = $state(-1)
   let detail = $state(null)
@@ -430,6 +436,29 @@
     }
   }
 
+  function shareLink(list) {
+    const refs = shareRefs(list)
+    if (!refs.length) return
+    if (refs.length === 1) sharing = { area: refs[0].area, path: refs[0].path, name: refs[0].path.split('/').pop() }
+    else sharing = { items: refs, name: t('share.setTitle', { n: refs.length }) }
+  }
+
+  async function sendToApps(list) {
+    const refs = shareRefs(list)
+    if (refs.length > MAX_SEND) {
+      error = t('photos.sendTooMany', { n: MAX_SEND })
+      return
+    }
+    sending = true
+    try {
+      await sendFiles(refs, (r) => fileUrl(r.area, r.path))
+    } catch {
+      error = t('photos.sendFailed')
+    } finally {
+      sending = false
+    }
+  }
+
   function showInFolder(it) {
     navigate(routeFor(it.area, parentPath(it.path)))
   }
@@ -756,6 +785,8 @@
       </Menu>
     </span>
     <button data-prio="2" data-write title={t('photos.kw.title')} onclick={() => (kwDialog = true)}><Icon name="tag" size={16} /><span class="lbl">{t('photos.kw.title')}</span></button>
+    <button data-prio="2" title={t('share.action')} onclick={() => shareLink(selectedList)}><Icon name="share" size={16} /><span class="lbl">{t('share.action')}</span></button>
+    {#if canSend}<button data-prio="2" disabled={sending} title={t('photos.sendHint')} onclick={() => sendToApps(selectedList)}><Icon name="send" size={16} /><span class="lbl">{t('photos.send')}</span></button>{/if}
     <button data-prio="3" title={t('files.download')} onclick={() => download(selectedList)}><Icon name="download" size={16} /><span class="lbl">{t('files.download')}</span></button>
     {#if selectedList.length === 1}
       <button data-prio="4" title={t('files.showInFolder')} onclick={() => showInFolder(selectedList[0])}><Icon name="folder" size={16} /><span class="lbl">{t('files.showInFolder')}</span></button>
@@ -764,6 +795,10 @@
     <button data-prio="6" title={t('select.all')} onclick={selectAll}><Icon name="check-square" size={16} /><span class="lbl">{t('select.all')}</span></button>
   </SelectionBar>
 {/snippet}
+
+{#if sharing}
+  <ShareDialog area={sharing.area || 0} path={sharing.path || ''} items={sharing.items || null} name={sharing.name} onclose={() => (sharing = null)} />
+{/if}
 
 {#if kwDialog && selectedList.length}
   <KeywordDialog items={selectedList} keywords={facets?.keywords || []} onapply={applyKeywords} onclose={() => (kwDialog = false)} />
@@ -790,13 +825,48 @@
   {#snippet viewerFoot(file)}
     {@const it = items[viewerIndex]}
     {#if it && file?.path === it.path}
-      <MarksBar item={it} info={viewerInfo || takenText(it.taken, lang) + ' · ' + formatBytes(it.size)} onchange={(c) => mark([it], c)} />
+      <div class="vfootrow">
+        <MarksBar item={it} info={viewerInfo || takenText(it.taken, lang) + ' · ' + formatBytes(it.size)} onchange={(c) => mark([it], c)} />
+        <span class="vshare">
+          <button class="vbtn" title={t('share.action')} aria-label={t('share.action')} onclick={() => shareLink([it])}><Icon name="share" size={18} /></button>
+          {#if canSend}<button class="vbtn" disabled={sending} title={t('photos.sendHint')} aria-label={t('photos.sendHint')} onclick={() => sendToApps([it])}><Icon name="send" size={18} /></button>{/if}
+        </span>
+      </div>
     {/if}
   {/snippet}
   <Viewer items={viewerItems} index={viewerIndex} onclose={closeViewer} onindex={onViewerIndex} footer={viewerFoot} />
 {/if}
 
 <style>
+  .vfootrow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .vfootrow > :global(:first-child) {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .vshare {
+    display: flex;
+    gap: 2px;
+  }
+
+  .vbtn {
+    display: inline-flex;
+    padding: 8px;
+    border: none;
+    border-radius: 8px;
+    background: none;
+    color: #e7ecf0;
+  }
+
+  .vbtn:hover {
+    background: rgb(255 255 255 / 0.1);
+  }
+
   .side {
     display: flex;
     flex-direction: column;

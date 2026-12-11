@@ -1767,4 +1767,18 @@ CREATE TABLE photo_keyword_items (
 CREATE UNIQUE INDEX photo_keyword_items_key ON photo_keyword_items(keyword_id, area_id, path) WHERE trash_id IS NULL;
 CREATE INDEX photo_keyword_items_path ON photo_keyword_items(area_id, path);
 `,
+	// 50: Freigabelink auf eine Auswahl von Dateien (Patrick, 2026-12-11: Fotos teilen, auch aus
+	// verschiedenen Ordnern). shares.kind 'set' heißt: path ist leer, die Dateien stehen in
+	// share_items (in der gewählten Reihenfolge).
+	`
+ALTER TABLE shares ADD COLUMN kind TEXT NOT NULL DEFAULT '';
+CREATE TABLE share_items (
+	share_id INTEGER NOT NULL REFERENCES shares(id) ON DELETE CASCADE,
+	pos      INTEGER NOT NULL,
+	area_id  INTEGER NOT NULL REFERENCES areas(id) ON DELETE CASCADE,
+	path     TEXT    NOT NULL,
+	PRIMARY KEY (share_id, pos)
+);
+CREATE INDEX share_items_path ON share_items(area_id, path);
+`,
 }

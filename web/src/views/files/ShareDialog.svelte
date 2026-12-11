@@ -11,7 +11,9 @@
   import { formatDateTime } from '../../lib/format.js'
   import { listShares, createShare, deleteShare, shareLink, copyText, allowedExpiry, expiresAtFor, isExpired } from '../../lib/shares.js'
 
-  let { area = 0, path = '', docId = 0, name, onclose } = $props()
+  // items: Auswahl von Dateien ({area, path}) unter einem Link (Fotos, 2026-12-11); dann gibt es
+  // keine bestehenden Links zum Zeigen, nur die in diesem Dialog angelegten.
+  let { area = 0, path = '', docId = 0, items = null, name, onclose } = $props()
 
   let shares = $state([])
   // Vorgabe sieben Tage, sofern die höchste Gültigkeit das zulässt.
@@ -22,7 +24,11 @@
   let busy = $state(false)
   let copied = $state(0)
 
-  async function load() {
+  async function load(added = null) {
+    if (items) {
+      if (added) shares = [added, ...shares]
+      return
+    }
     try {
       shares = await listShares(docId ? { doc: docId } : { area, path })
     } catch (err) {
@@ -36,10 +42,10 @@
     busy = true
     error = ''
     try {
-      const target = docId ? { docId } : { area, path }
+      const target = items ? { items } : docId ? { docId } : { area, path }
       const s = await createShare({ ...target, expiresAt: expiresAtFor(Number(days)), password, allowDownload })
       password = ''
-      await load()
+      await load(s)
       await copy(s)
     } catch (err) {
       error = errorText(err)
@@ -69,7 +75,8 @@
     if (!(await askConfirm(t('share.deleteConfirm'), { danger: true }))) return
     try {
       await deleteShare(s.id)
-      await load()
+      if (items) shares = shares.filter((x) => x.id !== s.id)
+      else await load()
     } catch (err) {
       error = errorText(err)
     }

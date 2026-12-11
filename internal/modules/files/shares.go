@@ -72,6 +72,9 @@ type share struct {
 	Expired       bool   `json:"expired"`
 	DocID         int64  `json:"docId,omitempty"`
 	DocTitle      string `json:"docTitle,omitempty"`
+	// Kind "set": Freigabe einer Auswahl (shares_set.go) mit Count Dateien, Path leer.
+	Kind  string `json:"kind,omitempty"`
+	Count int    `json:"count,omitempty"`
 
 	ownerID      int64
 	ownerName    string
@@ -80,7 +83,8 @@ type share struct {
 
 const shareSelect = `SELECT s.id, s.token, s.area_id, a.name, s.path, s.is_dir, s.owner_id, ifnull(u.username, ''),
 		s.password_hash, s.allow_download, s.expires_at, s.created_at, s.views, s.last_viewed_at,
-		ifnull(s.doc_id, 0), ifnull(d.title, '')
+		ifnull(s.doc_id, 0), ifnull(d.title, ''), s.kind,
+		(SELECT count(*) FROM share_items i WHERE i.share_id = s.id)
 	FROM shares s JOIN areas a ON a.id = s.area_id LEFT JOIN users u ON u.id = s.owner_id
 	LEFT JOIN documents d ON d.id = s.doc_id`
 
@@ -88,7 +92,7 @@ func (m *Module) scanShare(row interface{ Scan(...any) error }) (share, error) {
 	var s share
 	err := row.Scan(&s.ID, &s.Token, &s.AreaID, &s.AreaName, &s.Path, &s.IsDir, &s.ownerID, &s.ownerName,
 		&s.passwordHash, &s.AllowDownload, &s.ExpiresAt, &s.CreatedAt, &s.Views, &s.LastViewedAt,
-		&s.DocID, &s.DocTitle)
+		&s.DocID, &s.DocTitle, &s.Kind, &s.Count)
 	if errors.Is(err, sql.ErrNoRows) {
 		return share{}, errNotFound
 	}
@@ -128,6 +132,9 @@ type shareCreateReq struct {
 	AllowDownload bool   `json:"allowDownload"`
 	// DocID teilt ein Dokument der Sicht Dokumente; Area und Path entfallen dann.
 	DocID int64 `json:"docId"`
+	// Items teilt eine Auswahl von Dateien unter einem Link (shares_set.go); Area und Path
+	// entfallen dann.
+	Items []photoRef `json:"items"`
 }
 
 // docShareTarget prüft, ob v ein Dokument teilen darf: Stufe Bearbeiten nach der Zugriffsregel
@@ -174,6 +181,10 @@ func (m *Module) handleShareCreate(w http.ResponseWriter, r *http.Request) {
 	v, err := m.viewer(r)
 	if err != nil {
 		m.fail(w, err)
+		return
+	}
+	if len(req.Items) > 0 {
+		m.createSetShare(w, r, v, req)
 		return
 	}
 	var t target
@@ -532,6 +543,10 @@ func (m *Module) openShare(r *http.Request) (share, Area, error) {
 	if err != nil {
 		return share{}, Area{}, err
 	}
+	if s.Kind == shareKindSet {
+		// Eine Auswahl prüft jede Datei beim Abruf selbst (setItems, setTarget).
+		return s, a, nil
+	}
 	if s.DocID != 0 {
 		if !m.docShareReadable(r.Context(), v, s, a) {
 			return share{}, Area{}, errNotFound
@@ -582,6 +597,18 @@ func (m *Module) shareTarget(r *http.Request, sub string) (share, target, error)
 	if err != nil {
 		return share{}, target{}, err
 	}
+	if s.Kind == shareKindSet {
+		// Auswahl: ohne sub die Freigabe selbst (Liste, ZIP), sonst der Eintrag dieses Namens.
+		if clean == "" {
+			return s, target{area: a, level: Read}, nil
+		}
+		v, err := m.shareOwner(r.Context(), s)
+		if err != nil {
+			return share{}, target{}, err
+		}
+		t, err := m.setTarget(r.Context(), v, s, clean)
+		return s, t, err
+	}
 	if clean != "" && !s.IsDir {
 		return share{}, target{}, errNotFound
 	}
@@ -616,6 +643,30 @@ func (m *Module) handlePublicShare(w http.ResponseWriter, r *http.Request) {
 	}
 	if !m.unlocked(r, s) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "password_required", "name": s.Name})
+		return
+	}
+	if s.Kind == shareKindSet {
+		v, err := m.shareOwner(r.Context(), s)
+		if err != nil {
+			m.fail(w, err)
+			return
+		}
+		items, err := m.setItems(r.Context(), v, s)
+		if err != nil {
+			m.fail(w, err)
+			return
+		}
+		m.db.ExecContext(r.Context(), "UPDATE shares SET views = views + 1, last_viewed_at = ? WHERE id = ?", m.now().Unix(), s.ID)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"name":          "",
+			"isDir":         true,
+			"set":           true,
+			"count":         len(items),
+			"owner":         s.ownerName,
+			"expiresAt":     s.ExpiresAt,
+			"allowDownload": s.AllowDownload,
+			"needsPassword": s.HasPassword,
+		})
 		return
 	}
 	root, err := m.areas.Open(a)
@@ -674,6 +725,24 @@ func (m *Module) handlePublicList(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.IsDir {
 		m.fail(w, errNotFound)
+		return
+	}
+	if s.Kind == shareKindSet {
+		if t.path != "" {
+			m.fail(w, errNotFound)
+			return
+		}
+		v, err := m.shareOwner(r.Context(), s)
+		if err != nil {
+			m.fail(w, err)
+			return
+		}
+		items, err := m.setItems(r.Context(), v, s)
+		if err != nil {
+			m.fail(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"path": "", "entries": setEntries(items)})
 		return
 	}
 	root, err := m.areas.Open(t.area)
@@ -740,6 +809,24 @@ func (m *Module) handlePublicZip(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.AllowDownload {
 		m.fail(w, errDownloadForbidden)
+		return
+	}
+	if s.Kind == shareKindSet {
+		if t.path != "" {
+			m.fail(w, errNotFound)
+			return
+		}
+		v, err := m.shareOwner(r.Context(), s)
+		if err != nil {
+			m.fail(w, err)
+			return
+		}
+		items, err := m.setItems(r.Context(), v, s)
+		if err != nil {
+			m.fail(w, err)
+			return
+		}
+		m.serveSetZip(w, r, items)
 		return
 	}
 	m.serveZip(w, r, t, path.Base(t.path))
