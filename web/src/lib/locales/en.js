@@ -4090,7 +4090,7 @@ export default {
   'plugins.right.everyone': "For all accounts",
   'plugins.right.anyNetwork': "Usable from everywhere",
   'plugins.right.homeNetwork': "Usable only from the allowed networks",
-  'plugins.right.secret': "Credential \"{name}\" ({type})",
+  'plugins.right.secret': "Credential: {name}",
   'plugins.right.notify': "Can send notifications",
   'plugins.right.internet': "Connects to the internet",
   'plugins.right.home': "Connects to devices in the home network",

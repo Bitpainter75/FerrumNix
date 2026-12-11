@@ -4,6 +4,7 @@ import { pluginTiles, availableTiles, isPluginTile, keepHidden } from './overvie
 import { sparkPath, stateClass } from './pluginview.js'
 import { parseRoute } from './routes.js'
 import { activeNav, railEntries } from './appnav.js'
+import { helpUrlForRoute } from './help.js'
 
 const linux = {
   id: 'linux',
@@ -29,6 +30,8 @@ describe('plugins', () => {
     expect(parseRoute('/x/linux/hosts/1?tab=log')).toEqual({ view: 'plugin', id: 'linux', rest: 'hosts/1?tab=log' })
     expect(parseRoute('/x/Bad').view).toBe('notfound')
     expect(activeNav({ view: 'plugin', id: 'linux' })).toBe('x:linux')
+    expect(helpUrlForRoute('de', parseRoute('/m/plugins'))).toBe('/help/de/14-administration.html#plugins')
+    expect(helpUrlForRoute('en', parseRoute('/x/linux/hosts'))).toBe('/help/en/14-administration.html#plugins')
   })
 
   it('adds rail entries before the administration', () => {

@@ -182,7 +182,7 @@
         <span class="bk-dot {dot(p)}"></span>
         <div class="bk-row-text">
           <strong>{textIn(p.manifest.name, lang)}</strong>
-          <span class="dim bk-small bk-mono">{p.id} {p.manifest.version} · {p.url}</span>
+          <span class="dim bk-small bk-mono">{p.id} {p.manifest.version}{' · '}{p.url}</span>
           <span class="dim bk-small">
             {#if !p.enabled}{t('plugins.disabled')}{:else if !p.reachable}{t('plugins.unreachable')}{#if p.lastError} ({p.lastError}){/if}{:else}{t('plugins.lastSeen', { when: when(p.lastSeen) })}{/if}
           </span>
@@ -201,12 +201,12 @@
         <div class="card detail">
           <h3>{t('plugins.rights')}</h3>
           <ul class="rights">
-            {#each rightsOf(p.manifest) as r, i (i)}<li>{t(r.key, r.params)}</li>{/each}
+            {#each rightsOf(p.manifest, lang) as r, i (i)}<li>{t(r.key, r.params)}</li>{/each}
           </ul>
           {#if p.needsRights}
             <h3>{t('plugins.newRights', { version: p.pending.version })}</h3>
             <ul class="rights">
-              {#each rightsOf(p.pending) as r, i (i)}<li>{t(r.key, r.params)}</li>{/each}
+              {#each rightsOf(p.pending, lang) as r, i (i)}<li>{t(r.key, r.params)}</li>{/each}
             </ul>
             <button class="accent" onclick={() => approve(p)}>{t('plugins.approve')}</button>
           {/if}
@@ -235,7 +235,7 @@
               {#each details.jobs as j (j.job)}
                 <li>
                   <span class="bk-dot {j.lastStart ? (j.lastOk ? 'ok' : 'error') : ''}"></span>
-                  <span class="grow">{textIn(j.label, lang) || j.job} <span class="dim bk-small">{t('plugins.every', { every: j.every })}{#if j.lastStart} · {when(j.lastStart)}{/if}{#if j.message} · {j.message}{/if}</span></span>
+                  <span class="grow">{textIn(j.label, lang) || j.job} <span class="dim bk-small">{[t('plugins.every', { every: j.every }), j.lastStart ? when(j.lastStart) : '', j.message].filter(Boolean).join(' · ')}</span></span>
                   <button title={t('plugins.runNow')} onclick={() => after(() => adminRunJob(p.id, j.job))}><Icon name="play" size={16} /></button>
                 </li>
               {/each}
@@ -270,7 +270,7 @@
       {#each audit as a (a.id)}
         <li>
           <span class="dim bk-small when">{when(a.at)}</span>
-          <span class="grow bk-small"><strong>{a.plugin}</strong> {a.username}{#if a.method} <span class="bk-mono">{a.method} {a.path}</span>{/if}{#if a.status} · {a.status}{/if}{#if a.detail} · {a.detail}{/if}</span>
+          <span class="grow bk-small"><strong>{a.plugin}</strong>{' '}{a.username}{#if a.method}{' '}<span class="bk-mono">{a.method} {a.path}</span>{/if}{' '}{[a.status || '', a.detail].filter(Boolean).join(' · ')}</span>
         </li>
       {/each}
     </ul>
@@ -288,7 +288,7 @@
           <strong>{textIn(adding.preview.name, lang)}</strong> <span class="dim bk-small bk-mono">{adding.preview.id} {adding.preview.version}</span>
           <h3>{t('plugins.rights')}</h3>
           <ul class="rights">
-            {#each rightsOf(adding.preview) as r, i (i)}<li>{t(r.key, r.params)}</li>{/each}
+            {#each rightsOf(adding.preview, lang) as r, i (i)}<li>{t(r.key, r.params)}</li>{/each}
           </ul>
         </div>
         <label>{t('plugins.code')}<input bind:value={adding.code} class="bk-mono" autocomplete="off" inputmode="numeric" /></label>

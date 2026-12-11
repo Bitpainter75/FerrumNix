@@ -4089,7 +4089,7 @@ export default {
   'plugins.right.everyone': "Für alle Konten",
   'plugins.right.anyNetwork': "Von überall nutzbar",
   'plugins.right.homeNetwork': "Nur aus den erlaubten Netzen nutzbar",
-  'plugins.right.secret': "Zugang \"{name}\" ({type})",
+  'plugins.right.secret': "Zugang: {name}",
   'plugins.right.notify': "Darf Hinweise senden",
   'plugins.right.internet': "Verbindet sich ins Internet",
   'plugins.right.home': "Verbindet sich mit Geräten im Heimnetz",

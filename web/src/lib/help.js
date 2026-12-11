@@ -90,6 +90,9 @@ export function helpUrlForRoute(lang, route, enabled = null) {
   if (sec && !sectionOn(enabled, sec)) return helpUrl(lang, '01-welcome.html')
   if (route?.view === 'account') return helpUrl(lang, accountChapters[route.page] || accountChapters.appearance)
   if (route?.view === 'module' && route.id === 'areas') return helpUrl(lang, chapters.admin)
+  // Plugins: die Verwaltung (/m/plugins) und die Seiten der Plugins (/x/<id>) beim Abschnitt
+  // Plugins der Verwaltung; eigene Kapitel bringen Plugins (noch) nicht mit.
+  if ((route?.view === 'module' && route.id === 'plugins') || route?.view === 'plugin') return helpUrl(lang, chapters.admin + '#plugins')
   const page = helpChapter(railActive(activeNav(route)))
   const anchor = helpSection(lang, route)
   return helpUrl(lang, page + (anchor ? '#' + anchor : ''))

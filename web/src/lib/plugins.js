@@ -79,12 +79,12 @@ export const adminSetNetworks = (networks) => api('PUT', A + '/networks', { netw
 
 // rightsOf beschreibt die Rechte eines Manifests als Liste von Schlüsseln der Oberfläche mit
 // Angaben, für die Zustimmung beim Koppeln und bei neuen Fassungen.
-export function rightsOf(man) {
+export function rightsOf(man, lang = 'en') {
   const out = []
   if (!man) return out
   out.push({ key: man.adminOnly ? 'plugins.right.adminOnly' : 'plugins.right.everyone' })
   out.push({ key: man.networks === 'any' ? 'plugins.right.anyNetwork' : 'plugins.right.homeNetwork' })
-  for (const s of man.permissions?.secrets || []) out.push({ key: 'plugins.right.secret', params: { name: s.name, type: s.type } })
+  for (const s of man.permissions?.secrets || []) out.push({ key: 'plugins.right.secret', params: { name: textIn(s.label, lang) || s.name } })
   if (man.permissions?.notify) out.push({ key: 'plugins.right.notify' })
   for (const o of man.permissions?.outbound || []) out.push({ key: o === 'internet' ? 'plugins.right.internet' : 'plugins.right.home' })
   return out
