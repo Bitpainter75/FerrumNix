@@ -318,6 +318,7 @@ export default {
   'frame.theme': 'Theme',
   'frame.admin': 'Administration',
   'frame.language': 'Language',
+  'language.hint': "The interface language applies to your account on every device. \"Like the browser\" uses the language your browser reports.",
   'frame.languageBrowser': 'Like the browser',
   'error.invalid_language': 'This language is not available.',
   'theme.dark': 'Dark',

@@ -315,6 +315,7 @@ export default {
   'frame.theme': "Tema",
   'frame.admin': "Administración",
   'frame.language': "Idioma",
+  'language.hint': "El idioma de la interfaz se aplica a tu cuenta en todos los dispositivos. \"Como el navegador\" usa el idioma que indica tu navegador.",
   'frame.languageBrowser': "Como el navegador",
   'error.invalid_language': "Este idioma no está disponible.",
   'theme.dark': "Oscuro",

@@ -315,6 +315,7 @@ export default {
   'frame.theme': "Uiterlijk",
   'frame.admin': "Beheer",
   'frame.language': "Taal",
+  'language.hint': "De taal van de interface geldt voor je account op elk apparaat. \"Zoals de browser\" gebruikt de taal die je browser doorgeeft.",
   'frame.languageBrowser': "Zoals de browser",
   'error.invalid_language': "Deze taal is niet beschikbaar.",
   'theme.dark': "Donker",

@@ -5,6 +5,7 @@
 // Alle Seiten in der Reihenfolge der Leiste; totp: nur mit eingerichtetem zweiten Faktor.
 export const accountPages = [
   { id: 'appearance', icon: 'palette', label: 'appearance.title' },
+  { id: 'language', icon: 'globe', label: 'frame.language' },
   { id: 'navigation', icon: 'sidebar', label: 'navlayout.title' },
   { id: 'password', icon: 'password', label: 'password.title' },
   { id: 'notifications', icon: 'bell', label: 'push.title' },

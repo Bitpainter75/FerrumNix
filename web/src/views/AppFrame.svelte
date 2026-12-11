@@ -12,7 +12,7 @@
   import RecoveryBanner from './RecoveryBanner.svelte'
   import { offline, forgetAll, pendingWrites, jobVisible } from '../lib/offlinestore.svelte.js'
   import { askConfirm } from '../lib/ask.svelte.js'
-  import { t, languages, setLanguage, currentLanguage } from '../lib/i18n.js'
+  import { t, languages, currentLanguage } from '../lib/i18n.js'
   import { post } from '../lib/api.js'
   import { clearAppBadge } from '../lib/appbadge.js'
   import { navigate, route } from '../lib/router.svelte.js'
@@ -125,16 +125,6 @@
 
   // Sprache als Einstellung des Kontos: gilt auf jedem Gerät. "Wie der Browser" löscht die
   // eigene Wahl.
-  async function chooseLanguage(code) {
-    try {
-      const res = await post('/me/settings', { language: code })
-      me.language = res.language
-      setLanguage(res.language)
-    } catch {
-      // Nicht gespeichert: die bisherige Sprache bleibt.
-    }
-  }
-
   let rail = $derived(railEntries(nav.modules, wikiData.list, nav.sections))
   let railHere = $derived(railActive(activeNav(route.current)))
   // Das Konto hat keinen Eintrag in der Symbolleiste, aber einen Namen über seiner Leiste.
@@ -174,9 +164,8 @@
     { icon: 'devices', label: t('apppw.title'), active: accountHere === 'devices', action: () => go(accountPath('devices')) },
     { icon: 'help', label: t('help.title'), action: openHelp },
     { icon: 'info', label: t('about.title'), active: accountHere === 'about', action: () => go(accountPath('about')) },
-    { section: t('frame.language') },
-    { icon: 'globe', label: t('frame.languageBrowser'), active: !me.language, action: () => chooseLanguage('') },
-    ...languages.map((l) => ({ icon: 'globe', label: l.name, active: me.language === l.code, action: () => chooseLanguage(l.code) })),
+    // Sprache als eigene Seite (Patrick, 2026-12-11), im Menü nur ein Eintrag mit der gewählten.
+    { icon: 'globe', label: t('frame.language') + ': ' + (languages.find((l) => l.code === me.language)?.name || t('frame.languageBrowser')), active: accountHere === 'language', action: () => go(accountPath('language')) },
     { divider: true },
     { icon: 'logout', label: t('nav.logout'), action: logout },
   ])

@@ -315,6 +315,7 @@ export default {
   'frame.theme': "Tema",
   'frame.admin': "Administration",
   'frame.language': "Språk",
+  'language.hint': "Gränssnittets språk gäller för ditt konto på alla enheter. \"Som webbläsaren\" använder språket som din webbläsare anger.",
   'frame.languageBrowser': "Som webbläsaren",
   'error.invalid_language': "Det här språket är inte tillgängligt.",
   'theme.dark': "Mörkt",

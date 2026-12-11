@@ -317,6 +317,7 @@ export default {
   'frame.theme': 'Erscheinungsbild',
   'frame.admin': 'Verwaltung',
   'frame.language': 'Sprache',
+  'language.hint': "Die Sprache der Oberfläche gilt für dein Konto auf jedem Gerät. \"Wie der Browser\" nimmt die Sprache, die dein Browser meldet.",
   'frame.languageBrowser': 'Wie der Browser',
   'error.invalid_language': 'Diese Sprache gibt es nicht.',
   'theme.dark': 'Dunkel',
