@@ -1,13 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.9.12
 
 - Documents: "Compare" on a duplicate (inbox card, context menu, details panel) shows the new and the existing document large side by side with their details, and either one can be deleted from there.
 - Photos: as soon as photo folders are chosen, the server makes the thumbnails in the background, newest photos first, so the Photos view does not have to be open; tiles you are looking at still come first.
 - Photos: thumbnails load in order, the tiles you can see first, then those below and above, at most four at a time; tiles outside the view no longer hold up the visible ones.
-
-## 0.9.12
-
 - Photos: opening a picture no longer stays black while thumbnails are still being made; the grid pauses new thumbnails while the large view is open. Thumbnails that were started are finished and kept even when you leave the page, and thumbnails of large JPEG photos are made several times faster.
 - New section Photos: all photos and videos from the photo folders you choose, as a timeline by day, month or year with a year strip on the right for quick jumps, or grouped by camera, file type or folder (with a folder tree). The date comes from the EXIF data of JPEG, HEIC, AVIF, PNG, WebP, TIFF and camera RAW files, otherwise from the file name, otherwise from the last change. RAW and JPEG with the same name show as one entry. Sidecar files such as XMP never appear here (Files still shows them).
 - Photos: favourites, stars, colour labels and keywords are your own and stay in FerrumNix; files are never changed and no sidecar files are written. Set them from the heart on a tile, from the selection bar (long press on phones, Ctrl and Shift with the mouse, a whole day with its circle), with the keys 0 to 5, F and Alt+1 to 9, or below the picture in the full view.
