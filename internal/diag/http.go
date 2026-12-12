@@ -44,6 +44,12 @@ func LogPath(p string) string {
 		parts[5] = "-"
 	case strings.HasPrefix(p, "/api/p/files/site/") && len(parts) > 5:
 		parts[5] = "-"
+	case strings.HasPrefix(p, "/api/x/"):
+		// Wege der Plugins wechseln zwischen Art und Name ("hosts/<server>/containers/<name>"):
+		// die Namen gehören nicht ins Log.
+		for i := 5; i < len(parts); i += 2 {
+			parts[i] = "-"
+		}
 	case strings.HasPrefix(p, "/assets/"):
 		return p
 	case strings.HasPrefix(p, "/api/"):

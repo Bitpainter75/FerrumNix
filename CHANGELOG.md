@@ -4,6 +4,7 @@
 
 - Plugins: administrators can pair plugins under Settings, Plugins. A plugin is a separate program in its own container next to FerrumNix; it can bring its own pages, tiles for the overview, notifications and jobs. Pairing shows the rights a plugin asks for and needs a code from the plugin log; a new version that asks for more rights waits for approval. Credentials of a plugin are stored encrypted and only that plugin can read them. Plugins limited to the home network can only be used from the allowed networks (for example the home network or your VPN). Every change made through a plugin is logged. Without plugins nothing changes.
 - Plugins can bring one overview tile per device, for example one for each server with its load, memory and disks. Every tile can be shown, hidden and arranged on its own under Customize.
+- Diagnostic log: names of servers and containers in the addresses of plugin pages are replaced and no longer end up in the log.
 
 ## 0.9.14
 
