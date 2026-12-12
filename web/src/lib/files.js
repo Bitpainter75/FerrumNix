@@ -30,6 +30,8 @@ const kinds = {
   ],
   archive: ['zip', 'tar', 'gz', 'tgz', '7z', 'rar', 'xz', 'bz2'],
   // E-Books öffnet der Leser (files/BookReader.svelte).
+  // Gespeicherte Mails zeigt der Leser des Mail-Clients (mail/EmlView.svelte).
+  mail: ['eml'],
   book: ['epub', 'mobi', 'azw3', 'azw', 'cbz', 'fb2'],
 }
 

@@ -86,6 +86,13 @@ func sectionRule(module, path string, isAdmin bool) auth.SectionRule {
 		return all(auth.SectionCalendar)
 	case "mail":
 		switch {
+		case path == "/docfile/save-attachments":
+			return all(auth.SectionDocs, auth.SectionFiles)
+		case under("/docfile"):
+			// Eine .eml aus der Sicht Dokumente bzw. der Ablage lesen geht ohne Mail-Client.
+			return all(auth.SectionDocs)
+		case under("/file"):
+			return all(auth.SectionFiles)
 		case path == "/accounts" || path == "/recipients":
 			// Postfächer und Adressvorschläge braucht auch der Kalender (Einladungen).
 			return auth.SectionRule{Any: []string{auth.SectionMail, auth.SectionCalendar}}

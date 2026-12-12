@@ -828,6 +828,8 @@ export default {
   'error.invalid_appearance': "This theme or color is not available.",
   'error.shares_disabled': "Share links are switched off on this installation.",
   'error.share_expiry_too_long': "Share links on this installation may be valid for a limited time only.",
+  'error.mail_unreadable': "This file cannot be read as a mail.",
+  'error.not_a_mail': "This is not a saved mail (.eml).",
   'error.file_too_large': "The file is larger than this installation allows.",
   'settings.intro': "Settings for the whole installation. Values set in the environment of the container are shown, but can only be changed there.",
   'settings.logo': "Logo",

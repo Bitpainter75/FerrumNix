@@ -68,6 +68,11 @@
   // Er wird erst beim ersten Buch geladen und bringt seine eigene Kopfleiste mit.
   let isBook = $derived(!!file && !fileUrls && kind === 'book')
   let readerModule = $derived(isBook ? import('./BookReader.svelte') : null)
+  // .eml-Dateien zeigt der Leser des Mail-Clients, auch ohne Postfach: aus der Ablage und aus den
+  // Dokumenten; über Freigabelinks und als Anhang bleiben sie Downloads. Geladen erst bei Bedarf.
+  let isMail = $derived(!!file && kind === 'mail' && (!fileUrls || !!file.docId))
+  let mailModule = $derived(isMail ? import('../mail/EmlView.svelte') : null)
+  let inner = $state(false) // ein Anhang der Mail ist offen: Tasten und Wischen gehören ihm
   let path = $derived(file ? file.path : '')
   // PDF im Rahmen zeigen nur Browser auf dem Rechner; auf dem Handy (Chrome gar nicht, Safari nur
   // die erste Seite) und ohne eingebauten PDF-Betrachter als Seitenbilder.
@@ -207,7 +212,7 @@
     if (e.key === 'Delete' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
       const tag = e.target?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return
-      if (sharing || document.querySelector('[role="dialog"]:not(.viewer), [role="alertdialog"]') || document.body.classList.contains('fnx-offline')) return
+      if (sharing || inner || document.querySelector('[role="dialog"]:not(.viewer), [role="alertdialog"]') || document.body.classList.contains('fnx-offline')) return
       if (canDelete) {
         e.preventDefault()
         ondelete(file)
@@ -217,7 +222,9 @@
     // Im Buch blättern die Pfeiltasten Seiten; das regelt der Leser selbst.
     if (isBook) return
     // Offener Dialog (Link teilen): Tasten gehören ihm.
-    if (sharing) return
+    if (sharing || inner) return
+    // In der Mail: erst offene Dialoge und Menüs.
+    if (isMail && document.querySelector('[role="dialog"]:not(.viewer), [role="menu"]')) return
     if (e.key === 'Escape') onclose()
     else if (e.key === 'ArrowLeft') step(-1)
     else if (e.key === 'ArrowRight') step(1)
@@ -306,7 +313,7 @@
     {/key}
   {/await}
 {:else if file}
-  <div class="viewer" class:doc={kind === 'text' || kind === 'markdown' || kind === 'other' || isArchive} class:immersive class:hidden-chrome={immersive && chromeHidden} role="dialog" tabindex="-1" aria-modal="true" aria-label={file.name} ontouchstart={touchstart} ontouchend={touchend} onpointermove={pointermove} bind:this={viewerEl}>
+  <div class="viewer" class:doc={kind === 'text' || kind === 'markdown' || kind === 'other' || kind === 'mail' || isArchive} class:immersive class:hidden-chrome={immersive && chromeHidden} role="dialog" tabindex="-1" aria-modal="true" aria-label={file.name} ontouchstart={touchstart} ontouchend={touchend} onpointermove={pointermove} bind:this={viewerEl}>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <header onpointerenter={() => (overChrome = true)} onpointerleave={() => (overChrome = false)}>
       <div class="title">
@@ -333,9 +340,16 @@
     </header>
 
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="stage" class:doc={kind === 'text' || kind === 'markdown'} bind:this={stageEl} style:--md-width={readingPx(reading.width) + 'px'} onpointerdown={stageDown} onpointerup={stageUp}>
+    <div class="stage" class:doc={kind === 'text' || kind === 'markdown'} class:mail={isMail} bind:this={stageEl} style:--md-width={readingPx(reading.width) + 'px'} onpointerdown={stageDown} onpointerup={stageUp}>
       {#if isArchive}
         <ArchiveView {area} {path} canWrite={canEdit} {onextracted} />
+      {:else if isMail}
+        {#await mailModule then mod}
+          {@const Eml = mod.default}
+          {#key file.docId || area + ':' + path}
+            <Eml {area} {path} docId={file.docId || 0} name={file.name} download={downloadHref} onnested={(on) => (inner = on)} />
+          {/key}
+        {/await}
       {:else if kind === 'image'}
         <ZoomImage src={img.src} full={img.full} placeholder={img.placeholder} alt={file.name} bind:zoomed />
       {:else if kind === 'video'}
@@ -542,6 +556,11 @@
     align-items: center;
     justify-content: center;
     padding: 12px;
+  }
+
+  .stage.mail {
+    align-items: stretch;
+    padding: 0;
   }
 
   .stage.doc {

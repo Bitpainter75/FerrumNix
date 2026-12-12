@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Files and documents: a saved mail (.eml) opens like in Mail, with sender, recipients, text and attachments, even if no mailbox is set up. Attachments can be opened, downloaded and saved to Files; pictures from the internet stay blocked until you ask for them.
 - Plugins: administrators can pair plugins under Settings, Plugins. A plugin is a separate program in its own container next to FerrumNix; it can bring its own pages, tiles for the overview, notifications and jobs. Pairing shows the rights a plugin asks for and needs a code from the plugin log; a new version that asks for more rights waits for approval. Credentials of a plugin are stored encrypted and only that plugin can read them. Plugins limited to the home network can only be used from the allowed networks (for example the home network or your VPN). Every change made through a plugin is logged. Without plugins nothing changes.
 - Plugins can bring one overview tile per device, for example one for each server with its load, memory and disks. Every tile can be shown, hidden and arranged on its own under Customize.
 - Plugins can keep a connection open for as long as you use it, for example for a terminal. It ends when you sign out, when the session is ended elsewhere and when the plugin is switched off, and the diagnostics no longer take it for a request that hangs.

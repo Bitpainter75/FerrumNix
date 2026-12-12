@@ -140,7 +140,7 @@ describe('Etappe 3: Kontakte und Einladungen', () => {
   })
 })
 
-import { parseMailQuery } from './mailclient.js'
+import { parseMailQuery, emlSource, previewName } from './mailclient.js'
 
 describe('parseMailQuery', () => {
   it('reads account and message id', () => {
@@ -191,5 +191,22 @@ describe('pendingMessage', () => {
     expect(m.folder).toBe('Archiv')
     expect(m.from).toEqual([])
     expect(m.subject).toBe('')
+  })
+})
+
+describe('emlSource', () => {
+  it('reads a saved mail from the files or, by number, from the documents', () => {
+    const f = emlSource({ area: 3, path: 'Archiv/Grüße & mehr.eml' })
+    expect(f.attachment(2)).toBe('/api/m/mail/file/attachment?area=3&path=Archiv%2FGr%C3%BC%C3%9Fe+%26+mehr.eml&index=2')
+    expect(f.attachment(0, true)).toContain('&index=0&download=1')
+    expect(emlSource({ area: 3, path: 'x.eml', docId: 9 }).attachment(1)).toBe('/api/m/mail/docfile/attachment?doc=9&index=1')
+  })
+})
+
+describe('previewName', () => {
+  it('adds the ending that fits the detected type', () => {
+    expect(previewName({ name: 'Rechnung', preview: 'application/pdf' })).toBe('Rechnung.pdf')
+    expect(previewName({ name: 'foto.JPEG', preview: 'image/jpeg' })).toBe('foto.JPEG')
+    expect(previewName({ name: 'seite.html' })).toBe('seite.html')
   })
 })

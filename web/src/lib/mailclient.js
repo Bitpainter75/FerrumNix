@@ -189,6 +189,29 @@ export function attachmentUrl(id, folder, uid, index, download = false) {
   return `/api${base}/accounts/${id}/attachment?${q}`
 }
 
+// previewName: der Betrachter wählt die Darstellung nach der Endung; passt sie nicht zum
+// erkannten Typ (etwa "Rechnung" ohne Endung, als octet-stream geschickt), wird sie ergänzt.
+const previewExt = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'application/pdf': '.pdf', 'text/plain': '.txt' }
+export function previewName(a) {
+  const ext = previewExt[a.preview]
+  if (!ext) return a.name
+  const lower = (a.name || '').toLowerCase()
+  const ok = ext === '.jpg' ? /\.(jpe?g)$/.test(lower) : lower.endsWith(ext)
+  return ok ? a.name : (a.name || 'anhang') + ext
+}
+
+// emlSource sind die Wege für eine .eml-Datei statt einer Mail im Postfach: aus der Ablage über
+// Bereich und Pfad, aus der Sicht Dokumente über die Nummer des Dokuments.
+export function emlSource({ area, path, docId = 0 }) {
+  const root = base + (docId ? '/docfile' : '/file')
+  const q = (more = {}) => new URLSearchParams({ ...(docId ? { doc: String(docId) } : { area: String(area), path }), ...more })
+  return {
+    load: (images = false) => get(`${root}/message?${q(images ? { images: '1' } : {})}`),
+    attachment: (index, download = false) => `/api${root}/attachment?${q({ index: String(index), ...(download ? { download: '1' } : {}) })}`,
+    save: (body) => api('POST', `${root}/save-attachments?${q()}`, body),
+  }
+}
+
 export function sourceUrl(id, folder, uid) {
   return `/api${base}/accounts/${id}/source?${new URLSearchParams({ folder, uid: String(uid) })}`
 }

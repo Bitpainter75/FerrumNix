@@ -68,7 +68,7 @@
     vanishedFromList,
     latestRequest,
     createRemovedSet,
-    pendingMessage,
+    pendingMessage, previewName,
   } from '../../lib/mailclient.js'
   import { mailCache, withListFlags, pickNewToPrefetch, prefetchMessages, prefetchAllowed } from '../../lib/mailcache.js'
 
@@ -715,17 +715,6 @@
     } catch (err) {
       error = errorText(err)
     }
-  }
-
-  // previewName: der Betrachter wählt die Darstellung nach der Endung; passt sie nicht zum
-  // erkannten Typ (etwa "Rechnung" ohne Endung, als octet-stream geschickt), wird sie ergänzt.
-  const previewExt = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'application/pdf': '.pdf', 'text/plain': '.txt' }
-  function previewName(a) {
-    const ext = previewExt[a.preview]
-    if (!ext) return a.name
-    const lower = (a.name || '').toLowerCase()
-    const ok = ext === '.jpg' ? /\.(jpe?g)$/.test(lower) : lower.endsWith(ext)
-    return ok ? a.name : (a.name || 'anhang') + ext
   }
 
   function preview(list, index) {

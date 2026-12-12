@@ -7,6 +7,7 @@ const tones = {
   pdf: 'doc',
   text: 'doc',
   book: 'doc',
+  mail: 'doc',
   markdown: 'note',
   image: 'image',
   audio: 'audio',

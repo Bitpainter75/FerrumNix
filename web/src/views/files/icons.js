@@ -10,6 +10,7 @@ const icons = {
   text: 'file-text',
   archive: 'archive',
   book: 'book',
+  mail: 'mail',
 }
 
 export function iconFor(name) {

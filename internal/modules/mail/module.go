@@ -181,6 +181,11 @@ func (m *Module) Routes() http.Handler {
 	mux.HandleFunc("POST /accounts/{id}/invite", m.handleInvite)
 	mux.HandleFunc("GET /accounts/{id}/event-draft", m.handleEventDraft)
 	mux.HandleFunc("GET /accounts/{id}/find", m.handleFind)
+	for _, src := range []string{"/file", "/docfile"} {
+		mux.HandleFunc("GET "+src+"/message", m.handleEMLMessage)
+		mux.HandleFunc("GET "+src+"/attachment", m.handleEMLAttachment)
+		mux.HandleFunc("POST "+src+"/save-attachments", m.handleEMLSaveAttachments)
+	}
 	mux.HandleFunc("GET /contact", m.handleContactLookup)
 	mux.HandleFunc("POST /contacts", m.handleContactAdd)
 	mux.HandleFunc("GET /trusted", m.handleTrustedList)

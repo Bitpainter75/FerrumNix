@@ -656,6 +656,46 @@ type messageOut struct {
 	Events []calendar.MailEventRef `json:"events"`
 }
 
+// viewOf macht aus einer zerlegten Mail die Anzeige: Kopf, Text, bereinigtes HTML und Anhänge. Bilder
+// aus dem Netz lädt es nur auf Wunsch (images=1) oder, mit trust, bei vertrauten Absendern.
+func (m *Module) viewOf(r *http.Request, user int64, p *parsedMail, trust bool) messageOut {
+	out := messageOut{From: []Address{}, To: []Address{}, Cc: []Address{}, ReplyTo: []Address{}, Attachments: []Attachment{}, Events: []calendar.MailEventRef{}}
+	out.Subject, out.From, out.To, out.Cc, out.ReplyTo = p.Subject, p.From, p.To, p.Cc, p.ReplyTo
+	if !p.Date.IsZero() {
+		out.Date = p.Date.Unix()
+	}
+	out.MessageID, out.Text, out.Attachments = p.MessageID, p.Text, p.Atts
+	// Leere Listen als [] statt null: die Oberfläche ruft filter und length darauf auf; null
+	// ließ den Lesebereich bei Mails ohne Anhang auf "Wird geladen" stehen.
+	out.From, out.To, out.Cc, out.ReplyTo = orEmpty(out.From), orEmpty(out.To), orEmpty(out.Cc), orEmpty(out.ReplyTo)
+	if out.Attachments == nil {
+		out.Attachments = []Attachment{}
+	}
+	if trust && len(p.From) > 0 {
+		out.Trusted = m.isTrusted(r.Context(), user, p.From[0].Addr)
+	}
+	if p.HTML != "" {
+		var images map[string]string
+		if out.Trusted || r.URL.Query().Get("images") == "1" {
+			urls := remoteImageURLs(mailPolicy().Sanitize(p.HTML))
+			images = m.images.fetchAll(r.Context(), urls)
+			out.ImagesLoaded = true
+		}
+		out.HTML, out.RemoteImages = renderHTML(p.HTML, p.cids, images)
+	}
+	return out
+}
+
+// linkContact ergänzt, ob der Absender ein Kontakt ist (nur mit dem Bereich Kontakte).
+func (m *Module) linkContact(r *http.Request, u auth.User, p *parsedMail, out *messageOut) {
+	sender, _ := senderOf(p)
+	if sender != "" && m.contacts != nil && u.SectionOn(auth.SectionContacts) {
+		if ref, ok, err := m.contacts.ContactByEmail(r.Context(), u.ID, sender); err == nil && ok {
+			out.FromContact = &ref
+		}
+	}
+}
+
 // handleMessage liefert eine Mail zum Lesen. markSeen=1 markiert sie als gelesen, images=1 lädt
 // Bilder aus dem Netz (bei vertrauten Absendern ohnehin). prefetch=1 (Vorausladen im Browser)
 // nimmt eine Verbindung nur, wenn keine andere in Gebrauch ist (wartet darauf höchstens
@@ -740,31 +780,8 @@ func (m *Module) handleMessage(w http.ResponseWriter, r *http.Request) {
 			m.bodies.put(bodyKey{user: key.user, account: key.account, folder: folder, validity: res.validity, uid: uint32(uid)}, p)
 		}
 	}
-	out := messageOut{UID: uint32(uid), Folder: folder, Seen: seen, Flagged: flagged,
-		From: []Address{}, To: []Address{}, Cc: []Address{}, ReplyTo: []Address{}, Attachments: []Attachment{}, Events: []calendar.MailEventRef{}}
-	out.Subject, out.From, out.To, out.Cc, out.ReplyTo = p.Subject, p.From, p.To, p.Cc, p.ReplyTo
-	if !p.Date.IsZero() {
-		out.Date = p.Date.Unix()
-	}
-	out.MessageID, out.Text, out.Attachments = p.MessageID, p.Text, p.Atts
-	// Leere Listen als [] statt null: die Oberfläche ruft filter und length darauf auf; null
-	// ließ den Lesebereich bei Mails ohne Anhang auf "Wird geladen" stehen.
-	out.From, out.To, out.Cc, out.ReplyTo = orEmpty(out.From), orEmpty(out.To), orEmpty(out.Cc), orEmpty(out.ReplyTo)
-	if out.Attachments == nil {
-		out.Attachments = []Attachment{}
-	}
-	if len(p.From) > 0 {
-		out.Trusted = m.isTrusted(r.Context(), key.user, p.From[0].Addr)
-	}
-	if p.HTML != "" {
-		var images map[string]string
-		if out.Trusted || r.URL.Query().Get("images") == "1" {
-			urls := remoteImageURLs(mailPolicy().Sanitize(p.HTML))
-			images = m.images.fetchAll(r.Context(), urls)
-			out.ImagesLoaded = true
-		}
-		out.HTML, out.RemoteImages = renderHTML(p.HTML, p.cids, images)
-	}
+	out := m.viewOf(r, key.user, p, true)
+	out.UID, out.Folder, out.Seen, out.Flagged = uint32(uid), folder, seen, flagged
 	u := currentUser(r)
 	sender, _ := senderOf(p)
 	// Querverbindungen nur zu Bereichen, die für das Konto an sind (Bereiche je Konto).
@@ -773,11 +790,7 @@ func (m *Module) handleMessage(w http.ResponseWriter, r *http.Request) {
 			out.Invite = &info
 		}
 	}
-	if sender != "" && m.contacts != nil && u.SectionOn(auth.SectionContacts) {
-		if ref, ok, err := m.contacts.ContactByEmail(r.Context(), u.ID, sender); err == nil && ok {
-			out.FromContact = &ref
-		}
-	}
+	m.linkContact(r, u, p, &out)
 	out.Events = m.eventsForMail(r.Context(), u, out.MessageID)
 	writeJSON(w, http.StatusOK, out)
 }
@@ -818,8 +831,12 @@ func (m *Module) handleAttachment(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, r, errNotFound)
 		return
 	}
-	att := p.Atts[index]
-	download := r.URL.Query().Get("download") == "1"
+	serveAttachment(w, p.Atts[index], p.attData[index], r.URL.Query().Get("download") == "1")
+}
+
+// serveAttachment liefert einen Anhang aus: angezeigt nur, was an den Bytes als unkritisch erkannt
+// wurde, alles andere als Download.
+func serveAttachment(w http.ResponseWriter, att Attachment, data []byte, download bool) {
 	h := w.Header()
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Cache-Control", "private, no-store")
@@ -836,7 +853,7 @@ func (m *Module) handleAttachment(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; frame-ancestors 'self'")
 	h.Set("X-Frame-Options", "SAMEORIGIN")
 	h.Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": att.Name}))
-	w.Write(p.attData[index])
+	w.Write(data)
 }
 
 func (m *Module) handleSource(w http.ResponseWriter, r *http.Request) {

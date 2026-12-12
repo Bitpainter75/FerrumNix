@@ -28,7 +28,13 @@
 
   // oneventcreate, oneventlink, oneventopen: Termin aus der Mail anlegen, mit vorhandenem Termin
   // verknüpfen, verknüpften Termin öffnen.
-  let { message, account, moveTargets = [], areas = [], onflag, onseen, onmove, ondelete, onimages, ontrust, onpreview, onback, oncompose, onfiled, oneventcreate, oneventlink, oneventopen } = $props()
+  // source: die Mail kommt nicht aus einem Postfach, sondern aus einer .eml-Datei (EmlView.svelte):
+  // { attachment(index, download), download, save(body) }. Dann fehlt alles, was einen Mail-Server
+  // braucht (Markieren, Verschieben, Löschen, Eingang, Einladung beantworten).
+  let { source = null, message, account, moveTargets = [], areas = [], onflag, onseen, onmove, ondelete, onimages, ontrust, onpreview, onback, oncompose, onfiled, oneventcreate, oneventlink, oneventopen } = $props()
+
+  const attUrl = (index, download = false) => (source ? source.attachment(index, download) : attachmentUrl(account, message.folder, message.uid, index, download))
+  let rawUrl = $derived(source ? source.download : sourceUrl(account, message.folder, message.uid))
 
   let saveFor = $state(null) // Anhänge, für die gerade ein Zielordner gewählt wird
   let toInbox = $state(false)
@@ -45,7 +51,7 @@
       const conflicts = await findConflicts(areaId, path, attachmentItems(atts))
       const resolutions = conflicts.length ? await resolveConflicts(conflicts, (c, i, n) => askConflict(c, i, n)) : {}
       if (resolutions === null) return
-      const res = await saveAttachments(account, { folder: message.folder, uid: message.uid, indexes: atts.map((a) => a.index), area: areaId, path, resolutions })
+      const res = await (source ? source.save({ indexes: atts.map((a) => a.index), area: areaId, path, resolutions }) : saveAttachments(account, { folder: message.folder, uid: message.uid, indexes: atts.map((a) => a.index), area: areaId, path, resolutions }))
       const ok = res.saved.filter((x) => x.path).length
       const bad = res.saved.filter((x) => x.error)
       notice = t('mailclient.savedToFiles', { n: ok }) + (res.skipped.length ? ' ' + t('mailclient.savedSkipped', { n: res.skipped.length }) : '')
@@ -114,7 +120,7 @@
     ...(hasSection('docs') ? [{ icon: 'folder-up', label: t('mailclient.toInbox'), action: () => (toInbox = true) }] : []),
     ...(oneventcreate && message.messageId ? [{ icon: 'calendar', label: t('mailclient.createEvent'), action: () => oneventcreate() }] : []),
     ...(oneventlink && message.messageId ? [{ icon: 'link', label: t('mailclient.linkEvent'), action: () => oneventlink() }] : []),
-    { icon: 'download', label: t('mailclient.source'), action: () => (location.href = sourceUrl(account, message.folder, message.uid)) },
+    { icon: 'download', label: t('mailclient.source'), action: () => (location.href = rawUrl) },
   ])
 
   let imagesLong = $derived(message.remoteImages === 1 ? t('mailclient.imagesBlockedOne') : t('mailclient.imagesBlocked', { n: message.remoteImages }))
@@ -141,13 +147,13 @@
   // Adresse ohne download, Anhänge bis 5 MB) und wird als Datei übergeben, nie angezeigt.
   async function download(a, e = null) {
     if (!offline.active) {
-      if (!e) location.href = attachmentUrl(account, message.folder, message.uid, a.index, true)
+      if (!e) location.href = attUrl(a.index, true)
       return
     }
     e?.preventDefault()
     notice = ''
     try {
-      const res = await offlineFetch(attachmentUrl(account, message.folder, message.uid, a.index))
+      const res = await offlineFetch(attUrl(a.index))
       if (!res.ok) throw new Error('HTTP ' + res.status)
       const blob = new Blob([await res.blob()], { type: 'application/octet-stream' })
       const url = URL.createObjectURL(blob)
@@ -179,7 +185,7 @@
     <div class="bar">
       {#if onback}<button class="icon mobile-only" onclick={onback} title={t('mailclient.back')}><Icon name="chevron-left" size={18} /></button>{/if}
       <h2 class="subject">{message.subject || t('mailclient.noSubject')}</h2>
-      <span class="tools">
+      {#if !source}<span class="tools">
         {#if oncompose}
           <button class="icon" data-write onclick={() => oncompose('reply')} title={t('mailclient.reply') + ' (r)'}><Icon name="reply" size={18} /></button>
           <button class="icon" data-write onclick={() => oncompose('replyAll')} title={t('mailclient.replyAll') + ' (a)'}><Icon name="reply-all" size={18} /></button>
@@ -198,7 +204,7 @@
         <Menu items={moreItems} align="right" label={t('mailclient.more')}>
           {#snippet trigger()}<span class="icon" data-write title={t('mailclient.more')}><Icon name="more" size={18} /></span>{/snippet}
         </Menu>
-      </span>
+      </span>{/if}
     </div>
     <div class="people">
       <div>
@@ -209,7 +215,7 @@
           <strong>{displayAddress(from)}</strong>
         {/if}
         {#if from?.name && from?.addr}<span class="dim"> &lt;{from.addr}&gt;</span>{/if}
-        {#if fromAddr && !contact && hasSection('contacts')}<button class="link" data-write onclick={addSender} title={t('mailclient.addContact')} aria-label={t('mailclient.addContact')}><Icon name="contacts" size={14} /> <span class="lbl">{t('mailclient.addContact')}</span></button>{/if}
+        {#if fromAddr && !contact && hasSection('contacts') && hasSection('mail')}<button class="link" data-write onclick={addSender} title={t('mailclient.addContact')} aria-label={t('mailclient.addContact')}><Icon name="contacts" size={14} /> <span class="lbl">{t('mailclient.addContact')}</span></button>{/if}
       </div>
       {#if message.to?.length}<div><span class="k">{t('mailclient.to')}</span> {addressList(message.to, true)}</div>{/if}
       {#if message.cc?.length}<div><span class="k">{t('mailclient.cc')}</span> {addressList(message.cc, true)}</div>{/if}
@@ -228,7 +234,7 @@
   {/if}
 
   {#if message.tooLarge}
-    <p class="note">{t('mailclient.tooLarge')} <a href={sourceUrl(account, message.folder, message.uid)}>{t('mailclient.source')}</a></p>
+    <p class="note">{t('mailclient.tooLarge')} <a href={rawUrl}>{t('mailclient.source')}</a></p>
   {/if}
 
   {#if message.remoteImages > 0}
@@ -238,7 +244,7 @@
       <Icon name="image" size={16} />
       <span class="grow"><span class="long">{imagesLong}</span><span class="short">{imagesShort}</span></span>
       <button data-write onclick={() => onimages?.()} title={t('mailclient.showImages')}><span class="long">{t('mailclient.showImages')}</span><span class="short">{t('mailclient.showImagesShort')}</span></button>
-      {#if trustItems.length}
+      {#if trustItems.length && ontrust}
         <Menu items={trustItems} align="right" label={t('mailclient.alwaysShow')}>
           {#snippet trigger()}<span class="btnlike" data-write title={t('mailclient.alwaysShow')}><span class="long">{t('mailclient.alwaysShow')}</span><span class="short">{t('mailclient.alwaysShowShort')}</span></span>{/snippet}
         </Menu>
@@ -262,7 +268,7 @@
             <span class="dim">{formatBytes(a.size)}</span>
           </button>
           {#if areas.length && hasSection('files')}<button class="icon" data-write onclick={() => (saveFor = [a])} title={t('mailclient.saveToFiles')}><Icon name="folder" size={16} /></button>{/if}
-          <a class="icon" href={attachmentUrl(account, message.folder, message.uid, a.index, true)} onclick={(e) => download(a, e)} title={t('mailclient.download')}><Icon name="download" size={16} /></a>
+          <a class="icon" href={attUrl(a.index, true)} onclick={(e) => download(a, e)} title={t('mailclient.download')}><Icon name="download" size={16} /></a>
         </div>
       {/each}
       {#if areas.length && hasSection('files') && atts.length > 1}

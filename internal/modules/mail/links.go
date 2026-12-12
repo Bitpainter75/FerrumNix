@@ -180,6 +180,11 @@ func (m *Module) handleSaveAttachments(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, r, err)
 		return
 	}
+	m.writeAttachments(w, r, p, req)
+}
+
+// writeAttachments schreibt die gewählten Anhänge in einen Ordner der Ablage und antwortet.
+func (m *Module) writeAttachments(w http.ResponseWriter, r *http.Request, p *parsedMail, req saveAttachmentsReq) {
 	want := map[int]bool{}
 	for _, i := range req.Indexes {
 		want[i] = true

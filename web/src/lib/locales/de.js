@@ -827,6 +827,8 @@ export default {
   'error.invalid_appearance': "Dieses Thema oder diese Farbe gibt es nicht.",
   'error.shares_disabled': "Freigabelinks sind in dieser Installation ausgeschaltet.",
   'error.share_expiry_too_long': "Freigabelinks dürfen in dieser Installation nur begrenzt gültig sein.",
+  'error.mail_unreadable': "Diese Datei lässt sich nicht als Mail lesen.",
+  'error.not_a_mail': "Das ist keine gespeicherte Mail (.eml).",
   'error.file_too_large': "Die Datei ist größer, als diese Installation erlaubt.",
   'settings.intro': "Einstellungen für die ganze Installation. Werte aus der Umgebung des Containers werden angezeigt, lassen sich aber nur dort ändern.",
   'settings.logo': "Logo",

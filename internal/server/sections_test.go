@@ -231,6 +231,9 @@ func TestSectionRuleFallsBackToModule(t *testing.T) {
 		{"files", "/acl", true, auth.SectionRule{}},
 		{"music", "/new-route", false, auth.SectionRule{All: []string{"music", "files"}}},
 		{"mail", "/new-route", false, auth.SectionRule{All: []string{"mail"}}},
+		{"mail", "/file/message", false, auth.SectionRule{All: []string{"files"}}},
+		{"mail", "/docfile/message", false, auth.SectionRule{All: []string{"docs"}}},
+		{"mail", "/docfile/save-attachments", false, auth.SectionRule{All: []string{"docs", "files"}}},
 		{"settings", "/x", false, auth.SectionRule{}},
 		{"backup", "/x", true, auth.SectionRule{}},
 	}
