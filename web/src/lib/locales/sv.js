@@ -2,6 +2,7 @@
 export default {
   'app.loading': "Läser in...",
   'update.available': "Det finns en ny version av FerrumNix. Ladda om sidan.",
+  'update.plugin': "{name} har uppdaterats. Ladda om sidan.",
   'update.reload': "Ladda om",
   'app.error': "FerrumNix går inte att nå.",
   'app.retry': "Försök igen",

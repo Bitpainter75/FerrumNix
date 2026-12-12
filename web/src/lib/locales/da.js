@@ -2,6 +2,7 @@
 export default {
   'app.loading': "Indlæser...",
   'update.available': "Der er en ny version af FerrumNix. Genindlæs siden.",
+  'update.plugin': "{name} er blevet opdateret. Genindlæs siden.",
   'update.reload': "Genindlæs",
   'app.error': "FerrumNix kan ikke nås.",
   'app.retry': "Prøv igen",

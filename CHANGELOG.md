@@ -2,8 +2,12 @@
 
 ## Unreleased
 
+- Plugins: when a plugin has been updated while its page is open, a notice asks you to reload; before, the old page kept running and could show nonsense.
+- Diagnostic log: the result of every action a plugin carries out (kind, success or error code, duration), without names or paths.
+
 FerrumTix:
 
+- Automatic updates of FerrumNix wait for a running backup. Before, the question went to a wrong address and always counted as "nothing is running".
 - Buttons next to each other at the end of a form have the same height.
 - Overview of a server: the bars of the disks start at the same place as those for processor and memory, and long names of disks are no longer cut off so early.
 

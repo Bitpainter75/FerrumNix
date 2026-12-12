@@ -7,7 +7,8 @@ import { setBuildHook } from './api.js'
 const CHECK_MS = 5 * 60_000
 const FOCUS_MIN_MS = 30_000
 
-export const appUpdate = $state({ available: false, server: '' })
+// plugin ist der Name eines Plugins, dessen Oberfläche in diesem Fenster veraltet ist.
+export const appUpdate = $state({ available: false, server: '', plugin: '' })
 
 // Beim Laden der Seite gemerkt: spätere Seiten anderer Tabs überschreiben das Cookie.
 const own = typeof document === 'undefined' ? '' : buildFromCookie(document.cookie)

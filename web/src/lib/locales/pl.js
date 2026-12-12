@@ -2,6 +2,7 @@
 export default {
   'app.loading': "Wczytywanie...",
   'update.available': "Dostępna jest nowa wersja FerrumNix. Załaduj stronę ponownie.",
+  'update.plugin': "Zaktualizowano {name}. Załaduj stronę ponownie.",
   'update.reload': "Załaduj ponownie",
   'app.error': "FerrumNix jest nieosiągalny.",
   'app.retry': "Spróbuj ponownie",

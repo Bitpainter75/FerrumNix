@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -594,5 +595,35 @@ func TestBusy(t *testing.T) {
 	e.m.PluginAPIHandler().ServeHTTP(rec, req)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"reason":"backup"`) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestActionLog(t *testing.T) {
+	e := newEnv(t)
+	f := newFakePlugin(t, baseManifest())
+	if _, err := e.m.Pair(context.Background(), f.srv.URL, "123456", "linux"); err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	e.m.o.Log = slog.New(slog.NewTextHandler(&log, nil))
+	send := func(body string) int {
+		req := httptest.NewRequest("POST", "/plugin-api/action", strings.NewReader(body))
+		req.RemoteAddr = "172.18.0.5:4000"
+		req.Header.Set("Authorization", "FerrumNix "+f.pluginToken())
+		rec := httptest.NewRecorder()
+		e.m.PluginAPIHandler().ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if c := send(`{"action":"replica.sync","ok":false,"error":"dsm_refused_102","ms":1200}`); c != 204 {
+		t.Fatal(c)
+	}
+	if !strings.Contains(log.String(), "level=WARN") || !strings.Contains(log.String(), "action=replica.sync") || !strings.Contains(log.String(), "error=dsm_refused_102") {
+		t.Error(log.String())
+	}
+	log.Reset()
+	for _, b := range []string{`{"action":"container.restart /srv/geheim","ok":true}`, `{"action":"","ok":true}`, `{"action":"upgrade","error":"Host nas.lan failed"}`} {
+		if c := send(b); c != 400 || log.Len() > 0 {
+			t.Errorf("%s: %d %s", b, c, log.String())
+		}
 	}
 }

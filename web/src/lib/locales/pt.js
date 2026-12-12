@@ -2,6 +2,7 @@
 export default {
   'app.loading': "Carregando...",
   'update.available': "Há uma nova versão do FerrumNix. Recarregue a página.",
+  'update.plugin': "{name} foi atualizado. Recarregue a página.",
   'update.reload': "Recarregar",
   'app.error': "O FerrumNix não está acessível.",
   'app.retry': "Tentar novamente",

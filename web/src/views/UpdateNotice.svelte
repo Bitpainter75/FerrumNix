@@ -6,10 +6,10 @@
   import { appUpdate, reloadApp } from '../lib/appupdate.svelte.js'
 </script>
 
-{#if appUpdate.available}
+{#if appUpdate.available || appUpdate.plugin}
   <div class="update card" role="status">
     <Icon name="refresh" size={18} />
-    <span>{t('update.available')}{#if appUpdate.server}{' '}<span class="dim">({appUpdate.server})</span>{/if}</span>
+    <span>{appUpdate.available ? t('update.available') : t('update.plugin', { name: appUpdate.plugin })}{#if appUpdate.available && appUpdate.server}{' '}<span class="dim">({appUpdate.server})</span>{/if}</span>
     <button class="primary" onclick={reloadApp}>{t('update.reload')}</button>
   </div>
 {/if}

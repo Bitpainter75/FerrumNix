@@ -1,3 +1,9 @@
+<script module>
+  // Je Plugin die Oberfläche, die dieses Fenster geladen hat. Ein Custom Element lässt sich nur
+  // einmal anmelden: nach einem Update des Plugins hilft nur Neuladen.
+  const loadedModules = new Map()
+</script>
+
 <script>
   // Seite eines Plugins (/x/<id>/...). Die Oberfläche bringt das Plugin als Web Component in
   // einem ES-Modul mit; der Kern liefert es aus der eigenen Herkunft (/plugins/<id>/<sha>.js),
@@ -9,7 +15,8 @@
   import PageBar from './PageBar.svelte'
   import Icon from './Icon.svelte'
   import { t, currentLanguage, errorText } from '../lib/i18n.js'
-  import { nav, ensureNav } from '../lib/navstate.svelte.js'
+  import { nav, ensureNav, refreshPlugins } from '../lib/navstate.svelte.js'
+  import { appUpdate } from '../lib/appupdate.svelte.js'
   import { navigate } from '../lib/router.svelte.js'
   import { askConfirm, askText, askChoice } from '../lib/ask.svelte.js'
   import { pluginApi, pluginPath, textIn } from '../lib/plugins.js'
@@ -55,13 +62,17 @@
     const e = entry
     const target = host
     if (!e || !target || e.blocked || !e.module || !e.element) return
-    const key = e.id + '|' + e.module
+    const old = loadedModules.get(e.id)
+    appUpdate.plugin = old && old !== e.module ? textIn(e.name, currentLanguage()) || e.id : ''
+    const module = old || e.module
+    const key = e.id + '|' + module
     if (key === loadedFor) return
     loadedFor = key
     error = ''
     ;(async () => {
       try {
-        await import(/* @vite-ignore */ e.module)
+        await import(/* @vite-ignore */ module)
+        loadedModules.set(e.id, module)
         await customElements.whenDefined(e.element)
         if (loadedFor !== key) return
         el?.remove()
@@ -70,9 +81,11 @@
         el.path = rest
         target.replaceChildren(el)
       } catch (err) {
-        loadedFor = ''
+        // loadedFor bleibt stehen: dieselbe Fassung nicht endlos neu versuchen, eine neue schon.
         error = t('plugins.loadFailed')
         console.warn('plugin ui', e.id, err)
+        // Vielleicht wurde das Plugin gerade aktualisiert und der Kern kennt schon das neue Modul.
+        refreshPlugins()
       }
     })()
   })
@@ -83,7 +96,21 @@
     if (el) el.path = r
   })
 
+  // Ob es eine neue Fassung des Plugins gibt: jede Minute und beim Zurückkehren in das Fenster.
+  $effect(() => {
+    const look = () => {
+      if (document.visibilityState === 'visible') refreshPlugins()
+    }
+    const timer = setInterval(look, 60_000)
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', look)
+    }
+  })
+
   onDestroy(() => {
+    appUpdate.plugin = ''
     el?.remove()
     el = null
   })

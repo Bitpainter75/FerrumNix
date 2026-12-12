@@ -10,11 +10,13 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -263,6 +265,9 @@ func (m *Manager) ProxyHandler() http.Handler {
 		}
 	})
 }
+
+// logWord ist, was ein Plugin als Art oder Code einer Aktion ins Log schreiben darf.
+var logWord = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,47}$`)
 
 // goneCheck ist der Abstand, in dem offene Websockets prüfen, ob es ihr Plugin noch gibt.
 var goneCheck = 15 * time.Second
@@ -522,6 +527,26 @@ func (m *Manager) PluginAPIHandler() http.Handler {
 			return
 		}
 		m.audit(r.Context(), AuditEntry{Plugin: pluginOf(r).ID, UserID: e.UserID, Username: e.Username, RequestID: e.RequestID, Detail: e.Detail})
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// Das Ende einer Aktion fürs Diagnose-Log: nur Art, Erfolg, Code und Dauer; alles andere weist
+	// das Muster ab, damit nie Namen oder Pfade im Log landen.
+	mux.HandleFunc("POST /plugin-api/action", func(w http.ResponseWriter, r *http.Request) {
+		var e struct {
+			Action string `json:"action"`
+			OK     bool   `json:"ok"`
+			Error  string `json:"error"`
+			Ms     int64  `json:"ms"`
+		}
+		if json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&e) != nil || !logWord.MatchString(e.Action) || e.Error != "" && !logWord.MatchString(e.Error) {
+			writeError(w, http.StatusBadRequest, "bad_request")
+			return
+		}
+		level := slog.LevelInfo
+		if !e.OK {
+			level = slog.LevelWarn
+		}
+		m.o.Log.Log(r.Context(), level, "plugin action", "plugin", pluginOf(r).ID, "action", e.Action, "ok", e.OK, "error", e.Error, "ms", e.Ms)
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("POST /plugin-api/jobs/{job}/result", func(w http.ResponseWriter, r *http.Request) {
