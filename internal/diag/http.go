@@ -98,6 +98,9 @@ func logSegment(seg string) bool {
 	return true
 }
 
+// openEndLimit ist die Grenze für Verbindungen ohne absehbares Ende.
+const openEndLimit = 1 << 62 * time.Nanosecond
+
 // limitFor ist die Grenze des Wächters für einen Weg; 0 heißt die gewöhnliche. Öffentliche Wege
 // (Freigabelinks) liefern oft große Dateien und gelten immer als lang.
 func limitFor(p string) time.Duration {
@@ -122,6 +125,9 @@ func (d *Diag) Middleware(next http.Handler) http.Handler {
 		d.mu.Lock()
 		if limit == 0 {
 			limit = d.reqLimit
+		}
+		if r.Header.Get("Upgrade") != "" && strings.HasPrefix(r.URL.Path, "/api/x/") {
+			limit = openEndLimit // ein Websocket (Terminal eines Plugins) darf beliebig lange offen sein
 		}
 		d.seq++
 		id := d.seq

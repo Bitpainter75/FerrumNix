@@ -283,6 +283,42 @@ func (s *Server) requireUser(allowWithoutTOTP bool, next http.Handler) http.Hand
 	})
 }
 
+// signedInCheck ist der Abstand, in dem offene Websockets ihre Sitzung prüfen.
+var signedInCheck = 15 * time.Second
+
+// whileSignedIn beendet offene Websockets, sobald ihre Sitzung nicht mehr gilt (abgemeldet,
+// widerrufen, abgelaufen) oder das Konto kein Administrator mehr ist: ein Terminal bliebe sonst
+// offen. Ein Fehler der Datenbank beendet nichts.
+func (s *Server) whileSignedIn(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := r.Cookie(sessionCookie)
+		was, ok := auth.UserFrom(r.Context())
+		if r.Header.Get("Upgrade") == "" || err != nil || !ok {
+			next.ServeHTTP(w, r)
+			return
+		}
+		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		go func() {
+			t := time.NewTicker(signedInCheck)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+				}
+				u, err := s.o.Sessions.Lookup(ctx, c.Value)
+				if errors.Is(err, auth.ErrNotFound) || (err == nil && (u.IsAdmin != was.IsAdmin || s.totpRequired(ctx, u))) {
+					cancel()
+					return
+				}
+			}
+		}()
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
 // withRequestInfo reicht Absenderadresse und Cookie-Einstellung an öffentliche Wege weiter,
 // damit Module sie nicht selbst (und womöglich falsch) bestimmen. Trägt die Anfrage eine gültige
 // Sitzung, steht das Konto zusätzlich im Kontext (auth.UserFrom), ohne dass sie verlangt wird:
@@ -439,7 +475,7 @@ func (s *Server) pluginRoutes(mux *http.ServeMux) {
 		return
 	}
 	mux.Handle("GET /api/plugins", s.requireUser(false, p.UserHandler()))
-	mux.Handle("/api/x/", s.requireUser(false, p.ProxyHandler()))
+	mux.Handle("/api/x/", s.requireUser(false, s.whileSignedIn(p.ProxyHandler())))
 	mux.Handle("GET /plugins/", s.requireUser(false, p.UIHandler()))
 	mux.Handle("/plugin-api/", p.PluginAPIHandler())
 	admin := p.AdminHandler()

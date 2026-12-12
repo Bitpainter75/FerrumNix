@@ -64,7 +64,7 @@ Then open `http://<server>:8080` and create the administrator account. Right aft
 A few things worth setting in `docker-compose.yml`:
 
 - `PUID` and `PGID`: the user and group FerrumNix runs as, so new files belong to the right account.
-- Behind a reverse proxy with HTTPS (needed for push notifications, phone sync and installing it as an app): `FERRUMNIX_SECURE_COOKIES` and `FERRUMNIX_TRUST_PROXY` to `true`, and `FERRUMNIX_PUBLIC_URL` to the address people use from outside.
+- Behind a reverse proxy with HTTPS (needed for push notifications, phone sync and installing it as an app): `FERRUMNIX_SECURE_COOKIES` and `FERRUMNIX_TRUST_PROXY` to `true`, and `FERRUMNIX_PUBLIC_URL` to the address people use from outside. The terminal of the Linux plugin additionally needs the proxy to pass on websockets (in DSM: **Custom Header**, **Create**, **WebSocket**).
 
 Everything else, from the name of your installation to the trash and share links, is set in the app under Settings.
 

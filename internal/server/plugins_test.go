@@ -1,10 +1,12 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 // fakePlugins antwortet je Weg mit dem Pfad, den der Handler sieht.
@@ -53,5 +55,59 @@ func TestPluginRoutes(t *testing.T) {
 	// Der Rückkanal liegt außerhalb von /api/ und braucht keine CSRF-Kopfzeile.
 	if st, body := e.raw("POST", "/plugin-api/notify", map[string]string{}, false); st != 200 || body["kind"] != "pluginapi" {
 		t.Errorf("plugin api: %d %v", st, body)
+	}
+}
+
+// openPlugins hält jede durchgereichte Anfrage offen, bis ihr Kontext endet.
+type openPlugins struct {
+	fakePlugins
+	open, closed chan struct{}
+}
+
+func (o openPlugins) ProxyHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		o.open <- struct{}{}
+		<-r.Context().Done()
+		o.closed <- struct{}{}
+	})
+}
+
+// Ein offener Websocket endet mit der Sitzung, auch wenn der Browser ihn nicht schließt.
+func TestWebsocketEndsWithSession(t *testing.T) {
+	defer func(d time.Duration) { signedInCheck = d }(signedInCheck)
+	signedInCheck = 20 * time.Millisecond
+	e := newEnv(t)
+	o := openPlugins{open: make(chan struct{}, 1), closed: make(chan struct{}, 1)}
+	e.s.o.Plugins = o
+	e.srv.Close()
+	e.srv = httptest.NewServer(e.s.Handler())
+	e.setupAdminWithTOTP()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		r, _ := http.NewRequestWithContext(ctx, "GET", e.srv.URL+"/api/x/linux/hosts/a/terminal", nil)
+		r.Header.Set("Connection", "Upgrade")
+		r.Header.Set("Upgrade", "websocket")
+		if res, err := e.client.Do(r); err == nil {
+			res.Body.Close()
+		}
+	}()
+	select {
+	case <-o.open:
+	case <-time.After(5 * time.Second):
+		t.Fatal("not passed through")
+	}
+	select {
+	case <-o.closed:
+		t.Fatal("closed although signed in")
+	case <-time.After(150 * time.Millisecond):
+	}
+	if _, err := e.db.Exec("DELETE FROM sessions"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-o.closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("still open after the session ended")
 	}
 }

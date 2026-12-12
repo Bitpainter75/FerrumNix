@@ -298,6 +298,32 @@ func TestWatchdogLongRequest(t *testing.T) {
 	}
 }
 
+// Ein offener Websocket eines Plugins (Terminal) ist kein Hänger.
+func TestWatchdogIgnoresPluginWebsocket(t *testing.T) {
+	d := newDiag(t)
+	d.reqLimit = time.Millisecond
+	release, started := make(chan struct{}), make(chan struct{})
+	h := d.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-release
+	}))
+	done := make(chan struct{})
+	go func() {
+		r := httptest.NewRequest("GET", "/api/x/linux/hosts/a/terminal", nil)
+		r.Header.Set("Upgrade", "websocket")
+		h.ServeHTTP(httptest.NewRecorder(), r)
+		close(done)
+	}()
+	<-started
+	time.Sleep(20 * time.Millisecond)
+	d.check(context.Background())
+	close(release)
+	<-done
+	if f := hangFiles(d); len(f) != 0 {
+		t.Fatalf("hang files %v", f)
+	}
+}
+
 func TestWatchdogDatabaseAndJobs(t *testing.T) {
 	d := newDiag(t)
 	d.dbLimit = 50 * time.Millisecond

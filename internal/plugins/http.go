@@ -218,6 +218,11 @@ func (m *Manager) ProxyHandler() http.Handler {
 			var cancel context.CancelFunc
 			ctx, cancel = context.WithTimeout(ctx, p.Manifest.timeout())
 			defer cancel()
+		} else {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithCancel(ctx)
+			defer cancel()
+			go m.cutWhenGone(ctx, cancel, id, u)
 		}
 		rp := &httputil.ReverseProxy{
 			Rewrite: func(pr *httputil.ProxyRequest) {
@@ -254,6 +259,26 @@ func (m *Manager) ProxyHandler() http.Handler {
 				Path: "/" + sub, Status: rec.status, Duration: m.o.Now().Sub(start).Milliseconds(), RequestID: rid})
 		}
 	})
+}
+
+// goneCheck ist der Abstand, in dem offene Websockets prüfen, ob es ihr Plugin noch gibt.
+var goneCheck = 15 * time.Second
+
+// cutWhenGone beendet einen offenen Websocket, wenn das Plugin entfernt oder abgeschaltet wird.
+func (m *Manager) cutWhenGone(ctx context.Context, cancel context.CancelFunc, id string, u auth.User) {
+	t := time.NewTicker(goneCheck)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if p, ok := m.get(id); !ok || !m.visibleTo(ctx, p, u) {
+			cancel()
+			return
+		}
+	}
 }
 
 // sameOrigin prüft bei Websockets, dass die Seite aus FerrumNix selbst kommt.
