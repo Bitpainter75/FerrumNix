@@ -189,7 +189,7 @@
         <span class="bk-dot {dot(p)}"></span>
         <div class="bk-row-text">
           <strong>{textIn(p.manifest.name, lang)}</strong>
-          <span class="dim bk-small bk-mono">{p.id} {p.manifest.version}{' · '}{p.url}</span>
+          <span class="dim bk-small bk-mono">{p.manifest.version}{' · '}{p.url}</span>
           <span class="dim bk-small">
             {#if !p.enabled}{t('plugins.disabled')}{:else if !p.reachable}{t('plugins.unreachable')}{#if p.lastError} ({p.lastError}){/if}{:else}{t('plugins.lastSeen', { when: when(p.lastSeen) })}{/if}
           </span>

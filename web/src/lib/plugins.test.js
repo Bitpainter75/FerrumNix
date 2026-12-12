@@ -30,9 +30,9 @@ describe('plugins', () => {
     expect(parseRoute('/x/linux/hosts/1?tab=log')).toEqual({ view: 'plugin', id: 'linux', rest: 'hosts/1?tab=log' })
     expect(parseRoute('/x/Bad').view).toBe('notfound')
     expect(activeNav({ view: 'plugin', id: 'linux' })).toBe('x:linux')
-    expect(helpUrlForRoute('de', parseRoute('/m/plugins'))).toBe('/help/de/14-administration.html#plugins')
+    expect(helpUrlForRoute('de', parseRoute('/m/plugins'))).toBe('/help/de/16-plugins.html')
     expect(helpUrlForRoute('en', parseRoute('/x/linux/hosts'))).toBe('/help/en/17-ferrumtix.html')
-    expect(helpUrlForRoute('en', parseRoute('/x/docker'))).toBe('/help/en/14-administration.html#plugins')
+    expect(helpUrlForRoute('en', parseRoute('/x/docker'))).toBe('/help/en/16-plugins.html')
   })
 
   it('adds rail entries before the administration', () => {
