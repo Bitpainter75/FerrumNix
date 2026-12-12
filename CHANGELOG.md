@@ -7,6 +7,19 @@
 - Red state dots (overview, backup, transfers, plugins) sit in line with their text; before, they were a few pixels too high.
 - Plugins can ask whether FerrumNix is busy with a backup before they restart it. FerrumTix uses this when it updates FerrumNix automatically.
 
+FerrumTix (the plugin for servers, with its own version number, now 0.2.1):
+
+- The plugin for servers is now called FerrumTix, with a new image name.
+- Docker: containers are watched, with a notification when one stops, becomes unhealthy or keeps restarting; processor and memory use per container; details of a container; volumes with their size.
+- Docker: create compose projects, take over existing ones and remove them. Projects can update themselves in a time window, including the project that runs FerrumNix and FerrumTix.
+- Synology: shared folders with volume, limit and snapshots; take snapshots, delete any that are not locked or needed for replication, also several at once.
+- Synology: browse a snapshot and bring back single files and folders into a new folder of the shared folder. Nothing is overwritten.
+- Synology: replication plans of Snapshot Replication with their last and next transfer; "Transfer now" takes a snapshot and sends it to the other NAS right away.
+- Synology: add, change and delete rules of the reverse proxy, with websockets at a click.
+- Services: the output of systemctl status and an excerpt of the log for every service; failed ones come first and open straight from the overview and the notification.
+- The parts of an area (Docker, Synology, Proxmox, hardware, services) are tabs in a second row instead of one long page.
+- Servers are measured every 30 seconds while you are looking at them, otherwise every minute.
+
 ## 0.9.15
 
 - Files and documents: a saved mail (.eml) opens like in Mail, with sender, recipients, text and attachments, even if no mailbox is set up. Attachments can be opened, downloaded and saved to Files; pictures from the internet stay blocked until you ask for them.
