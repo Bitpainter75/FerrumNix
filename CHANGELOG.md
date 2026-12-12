@@ -12,6 +12,7 @@ FerrumTix:
 - Terminal: after coming back to a session, no more stray characters such as "1;2c" at the prompt that nobody typed.
 - Terminal: the last line is no longer cut off at the bottom.
 - Terminal: the name of the server stands in large letters above it, in a colour of its own, with a warning on the server FerrumNix runs on.
+- Overview of a server: "Edit" and "Remove" are at the bottom right, away from the buttons you use every day.
 - Buttons next to each other at the end of a form have the same height.
 - Overview of a server: the bars of the disks start at the same place as those for processor and memory, and long names of disks are no longer cut off so early.
 
