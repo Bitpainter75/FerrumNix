@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -58,7 +59,7 @@ func TestTokenRoundTrip(t *testing.T) {
 func baseManifest() Manifest {
 	return Manifest{API: 1, ID: "linux", Version: "0.1.0", Name: Text{"en": "Linux"}, AdminOnly: true,
 		Permissions:   Permissions{Secrets: []Secret{{Name: "ssh", Type: "ssh-key"}}, Notify: true},
-		Tiles:         []Tile{{ID: "status", Kind: "status-list", Label: Text{"en": "Linux"}}},
+		Tiles:         []Tile{{ID: "status", Kind: "status-list", Label: Text{"en": "Linux"}}, {ID: "server", Kind: "facts", Label: Text{"en": "Server"}, PerDevice: true}},
 		Jobs:          []JobSpec{{ID: "refresh", Every: "5m"}},
 		Notifications: map[string]Text{"down": {"en": "{host} is down", "de": "{host} ist nicht erreichbar"}}}
 }
@@ -383,6 +384,24 @@ func TestPairProxyAndBackChannel(t *testing.T) {
 	}
 	if tiles := e.m.tilesOf(ctx, mustGet(t, e.m, "linux")); len(tiles) != 1 || !strings.Contains(string(tiles[0].Data), "nas") {
 		t.Fatalf("tiles %+v", tiles)
+	}
+	// Kacheln je Gerät: nur mit perDevice im Manifest, Titel aus den Daten, einzeln entfernbar.
+	if rec := call("PUT", "/plugin-api/tiles/status:nas", `{}`, f.pluginToken(), "172.18.0.5:4000"); rec.Code != 404 {
+		t.Fatalf("device tile without perDevice: %d", rec.Code)
+	}
+	for dev, want := range map[string]int{"pve1": 204, "nas.lan": 204, "Böse": 404} {
+		if rec := call("PUT", "/plugin-api/tiles/"+url.PathEscape("server:"+dev), `{"title":"Server `+dev+`"}`, f.pluginToken(), "172.18.0.5:4000"); rec.Code != want {
+			t.Fatalf("device tile %s: %d %s", dev, rec.Code, rec.Body)
+		}
+	}
+	if tiles := e.m.tilesOf(ctx, mustGet(t, e.m, "linux")); len(tiles) != 3 || tiles[1].Tile != "server:nas.lan" || tiles[1].Label["en"] != "Server nas.lan" || tiles[1].Kind != "facts" {
+		t.Fatalf("device tiles %+v", tiles)
+	}
+	if rec := call("DELETE", "/plugin-api/tiles/server:pve1", "", f.pluginToken(), "172.18.0.5:4000"); rec.Code != 204 {
+		t.Fatalf("delete device tile: %d", rec.Code)
+	}
+	if tiles := e.m.tilesOf(ctx, mustGet(t, e.m, "linux")); len(tiles) != 2 {
+		t.Fatalf("after delete %+v", tiles)
 	}
 
 	// Jobs: fällige werden ausgelöst, das Ergebnis kommt über den Rückkanal.

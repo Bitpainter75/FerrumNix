@@ -56,7 +56,8 @@ export function availableTiles(isAdmin, modules, enabled = null, plugins = null,
 }
 
 // pluginTiles macht aus der Liste der Plugins die Kacheln der Übersicht. Gesperrte Plugins
-// (falsches Netz) liefern keine Kacheln.
+// (falsches Netz) liefern keine Kacheln. Eine Kachel je Gerät ("<kachel>:<gerät>") trägt den Namen
+// des Geräts und führt zu seiner Seite (link in den Daten).
 export function pluginTiles(plugins, lang = 'en') {
   const out = []
   for (const p of Array.isArray(plugins) ? plugins : []) {
@@ -68,7 +69,7 @@ export function pluginTiles(plugins, lang = 'en') {
         plugin: p.id,
         tile: td.tile,
         text: textIn(td.label, lang) || textIn(p.name, lang) || p.id,
-        href: p.nav?.length ? pluginPath(p.id, p.nav[0].path) : '',
+        href: td.data?.link ? pluginPath(p.id, td.data.link) : p.nav?.length ? pluginPath(p.id, p.nav[0].path) : '',
       })
     }
   }
@@ -76,7 +77,7 @@ export function pluginTiles(plugins, lang = 'en') {
 }
 
 // isPluginTile erkennt die Kennung einer Kachel eines Plugins.
-export const isPluginTile = (id) => /^x:[a-z][a-z0-9-]{0,31}:[a-z][a-z0-9_-]{0,47}$/.test(String(id || ''))
+export const isPluginTile = (id) => /^x:[a-z][a-z0-9-]{0,31}:[a-z][a-z0-9_-]{0,47}(:[a-z0-9][a-z0-9_.-]{0,62})?$/.test(String(id || ''))
 
 // layoutOf liefert die vollständige Anordnung [{id, on}] für den Dialog: zuerst die gespeicherten
 // Einträge in ihrer Reihenfolge (unbekannte oder nicht verfügbare fallen heraus, doppelte zählen

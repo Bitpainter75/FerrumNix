@@ -62,6 +62,11 @@ describe('plugin tiles', () => {
     expect(availableTiles(true, [{ id: 'system' }], null, [linux]).some((x) => x.id === 'x:linux:status')).toBe(true)
     expect(isPluginTile('x:linux:status')).toBe(true)
     expect(isPluginTile('system')).toBe(false)
+    // Je Gerät eine eigene Kachel mit dem Namen des Geräts und dem Weg zu seiner Seite.
+    const dev = pluginTiles([{ ...linux, tiles: [{ plugin: 'linux', tile: 'server:nas.lan', kind: 'facts', label: { en: 'NAS' }, data: { title: 'NAS', link: 'hosts/nas.lan' } }] }], 'de')
+    expect(dev).toEqual([{ id: 'x:linux:server:nas.lan', icon: 'server', plugin: 'linux', tile: 'server:nas.lan', text: 'NAS', href: '/x/linux/hosts/nas.lan' }])
+    expect(isPluginTile('x:linux:server:nas.lan')).toBe(true)
+    expect(isPluginTile('x:linux:server:')).toBe(false)
   })
 
   it('keeps hidden plugin tiles in the saved layout', () => {

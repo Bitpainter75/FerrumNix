@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -220,6 +221,45 @@ type TileData struct {
 func (m *Manager) setTile(ctx context.Context, id, tile string, data []byte) error {
 	_, err := m.o.DB.ExecContext(ctx, `INSERT INTO plugin_tiles(plugin_id, tile, data, updated_at) VALUES(?, ?, ?, ?)
 		ON CONFLICT(plugin_id, tile) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`, id, tile, string(data), m.o.Now().Unix())
+	return err
+}
+
+// maxDeviceTiles: höchstens so viele Kacheln je Gerät hat eine Kachel eines Plugins.
+const maxDeviceTiles = 200
+
+// deviceTiles gibt die gemeldeten Kacheln je Gerät einer Kachel, nach Titel sortiert. Der Titel
+// steht in den Daten ("title"), sonst gilt die Kennung des Geräts.
+func (m *Manager) deviceTiles(ctx context.Context, p plugin, t Tile) ([]TileData, error) {
+	rows, err := m.o.DB.QueryContext(ctx, `SELECT tile, data, updated_at FROM plugin_tiles WHERE plugin_id = ? AND substr(tile, 1, ?) = ? LIMIT ?`,
+		p.ID, len(t.ID)+1, t.ID+":", maxDeviceTiles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []TileData{}
+	for rows.Next() {
+		var name, data string
+		var at int64
+		if err := rows.Scan(&name, &data, &at); err != nil {
+			return nil, err
+		}
+		var head struct {
+			Title string `json:"title"`
+		}
+		json.Unmarshal([]byte(data), &head)
+		if head.Title == "" {
+			head.Title = strings.TrimPrefix(name, t.ID+":")
+		}
+		out = append(out, TileData{Plugin: p.ID, Tile: name, Kind: t.Kind, Label: Text{"en": head.Title}, Data: json.RawMessage(data), Updated: time.Unix(at, 0)})
+	}
+	slices.SortFunc(out, func(a, b TileData) int {
+		return strings.Compare(strings.ToLower(a.Label["en"]), strings.ToLower(b.Label["en"]))
+	})
+	return out, rows.Err()
+}
+
+func (m *Manager) deleteTile(ctx context.Context, id, tile string) error {
+	_, err := m.o.DB.ExecContext(ctx, `DELETE FROM plugin_tiles WHERE plugin_id = ? AND tile = ?`, id, tile)
 	return err
 }
 

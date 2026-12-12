@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -64,11 +65,13 @@ type NavEntry struct {
 	Icon  string `json:"icon,omitempty"`
 }
 
-// Tile ist eine datengetriebene Kachel der Übersicht.
+// Tile ist eine datengetriebene Kachel der Übersicht. Mit PerDevice meldet das Plugin je Gerät
+// eine eigene Kachel "<id>:<gerät>" (Titel aus den Daten); ohne gemeldete Geräte gibt es keine.
 type Tile struct {
-	ID    string `json:"id"`
-	Kind  string `json:"kind"`
-	Label Text   `json:"label"`
+	ID        string `json:"id"`
+	Kind      string `json:"kind"`
+	Label     Text   `json:"label"`
+	PerDevice bool   `json:"perDevice,omitempty"`
 }
 
 // JobSpec ist ein wiederkehrender Auftrag, den der Kern zur fälligen Zeit am Plugin auslöst.
@@ -116,13 +119,15 @@ var (
 	validName    = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,47}$`)
 	validElement = regexp.MustCompile(`^[a-z][a-z0-9]*-[a-z0-9-]+$`)
 	validSHA     = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	validPath    = regexp.MustCompile(`^[a-zA-Z0-9/_.-]{0,200}$`)
+	// validDevice ist die Kennung eines Geräts in einer Kachel (auch in auth.pluginTileID).
+	validDevice = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,62}$`)
+	validPath   = regexp.MustCompile(`^[a-zA-Z0-9/_.-]{0,200}$`)
 )
 
 // Arten von Geheimnissen und Kacheln, Netze.
 var (
 	secretTypes = []string{"text", "password", "token", "ssh-key"}
-	tileKinds   = []string{"status-list", "number", "chart"}
+	tileKinds   = []string{"status-list", "number", "chart", "facts"}
 	networkKind = []string{"", "home", "any"}
 	outboundTo  = []string{"home", "internet"}
 )
@@ -218,9 +223,12 @@ func (m Manifest) HasSecret(name string) bool {
 	return slices.ContainsFunc(m.Permissions.Secrets, func(s Secret) bool { return s.Name == name })
 }
 
-// HasTile sagt, ob das Manifest eine Kachel dieser ID kennt.
-func (m Manifest) HasTile(id string) bool {
-	return slices.ContainsFunc(m.Tiles, func(t Tile) bool { return t.ID == id })
+// HasTile sagt, ob das Manifest die Kachel "<id>" bzw. bei PerDevice "<id>:<gerät>" kennt.
+func (m Manifest) HasTile(name string) bool {
+	id, dev, hasDev := strings.Cut(name, ":")
+	return slices.ContainsFunc(m.Tiles, func(t Tile) bool {
+		return t.ID == id && t.PerDevice == hasDev && (!hasDev || validDevice.MatchString(dev))
+	})
 }
 
 // HasJob sagt, ob das Manifest einen Job dieser ID kennt.

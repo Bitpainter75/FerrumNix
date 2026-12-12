@@ -4,13 +4,15 @@
   // Zwischenspeicher lesbar. Arten:
   //   status-list: { items: [{ name, state: ok|warning|error|running|unknown, detail, link }] }
   //   number:      { value, unit, detail, level: ok|warning|error }
+  //   facts:       { title, state, sub, link, rows: [{ label, value, pct, state }] }, meist je Gerät
+  //                label, value und sub als Text oder je Sprache ({en, de}); pct zeichnet einen Balken
   //   chart:       { points: [Zahlen], unit, max, detail }
   // link in einem Eintrag ist ein Unterpfad der Seiten des Plugins.
   import Tile from './Tile.svelte'
   import { t, currentLanguage } from '../../lib/i18n.js'
   import { nav } from '../../lib/navstate.svelte.js'
   import { navigate } from '../../lib/router.svelte.js'
-  import { pluginPath } from '../../lib/plugins.js'
+  import { pluginPath, textIn } from '../../lib/plugins.js'
   import { relativeTime } from '../../lib/backup.js'
   import { sparkPath, stateClass } from '../../lib/pluginview.js'
 
@@ -49,6 +51,17 @@
         <li class="dim small">{t('plugins.tile.empty')}</li>
       {/each}
     </ul>
+  {:else if td.kind === 'facts'}
+    <p class="head"><span class="ov-dot {stateClass(data.state)}"></span><span class="dim">{textIn(data.sub, lang)}</span></p>
+    <dl class="facts">
+      {#each (data.rows || []).slice(0, 40) as r, i (i)}
+        <dt title={textIn(r.label, lang)}>{textIn(r.label, lang)}</dt>
+        <dd class={stateClass(r.state)}>
+          {#if Number.isFinite(r.pct)}<span class="bar"><span class={stateClass(r.state)} style:width="{Math.min(100, Math.max(0, r.pct))}%"></span></span>{/if}
+          <span class="val">{textIn(r.value, lang)}</span>
+        </dd>
+      {/each}
+    </dl>
   {:else if td.kind === 'number'}
     <div class="num {stateClass(data.level)}">
       <strong>{data.value ?? '?'}</strong>{#if data.unit}<span class="unit">{data.unit}</span>{/if}
@@ -69,6 +82,66 @@
 </Tile>
 
 <style>
+  .head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0 0 8px;
+    font-size: 0.9rem;
+  }
+  .facts {
+    display: grid;
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+    gap: 5px 12px;
+    margin: 0;
+    font-size: 0.9rem;
+  }
+  .facts dt {
+    max-width: 12em;
+    overflow: hidden;
+    color: var(--text-dim);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .facts dd {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    margin: 0;
+  }
+  .facts .val {
+    min-width: 0;
+    margin-left: auto;
+    overflow-wrap: anywhere;
+    text-align: right;
+  }
+  .facts dd.warning .val {
+    color: var(--warn, #d29922);
+  }
+  .facts dd.error .val {
+    color: var(--danger);
+  }
+  .bar {
+    flex: 1 1 40px;
+    min-width: 30px;
+    max-width: 160px;
+    height: 6px;
+    overflow: hidden;
+    border-radius: 3px;
+    background: var(--surface-2);
+  }
+  .bar span {
+    display: block;
+    height: 100%;
+    background: var(--ok, var(--accent));
+  }
+  .bar span.warning {
+    background: var(--warn, #d29922);
+  }
+  .bar span.error {
+    background: var(--danger);
+  }
   .num {
     display: flex;
     align-items: baseline;
@@ -80,10 +153,10 @@
     color: var(--text-dim);
   }
   .num.warning strong {
-    color: var(--warning, #d9a400);
+    color: var(--warn, #d29922);
   }
   .num.error strong {
-    color: var(--danger, #e5484d);
+    color: var(--danger);
   }
   .spark {
     width: 100%;
@@ -97,5 +170,6 @@
   }
   .upd {
     margin: 8px 0 0;
+    font-size: 0.8rem;
   }
 </style>

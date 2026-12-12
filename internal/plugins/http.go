@@ -125,6 +125,14 @@ func (m *Manager) UserHandler() http.Handler {
 func (m *Manager) tilesOf(ctx context.Context, p plugin) []TileData {
 	out := []TileData{}
 	for _, t := range p.Manifest.Tiles {
+		if t.PerDevice {
+			list, err := m.deviceTiles(ctx, p, t)
+			if err != nil {
+				m.o.Log.Warn("plugin tiles failed", "plugin", p.ID, "error", err)
+			}
+			out = append(out, list...)
+			continue
+		}
 		td := TileData{Plugin: p.ID, Tile: t.ID, Kind: t.Kind, Label: t.Label, Data: json.RawMessage("null")}
 		var data string
 		var at int64
@@ -456,6 +464,19 @@ func (m *Manager) PluginAPIHandler() http.Handler {
 			return
 		}
 		if err := m.setTile(r.Context(), p.ID, r.PathValue("tile"), bytes.TrimSpace(b)); err != nil {
+			errorStatus(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// Kachel eines Geräts entfernen (das Gerät gibt es nicht mehr oder soll keine Kachel haben).
+	mux.HandleFunc("DELETE /plugin-api/tiles/{tile}", func(w http.ResponseWriter, r *http.Request) {
+		p := pluginOf(r)
+		if !p.Manifest.HasTile(r.PathValue("tile")) {
+			writeError(w, http.StatusNotFound, "not_found")
+			return
+		}
+		if err := m.deleteTile(r.Context(), p.ID, r.PathValue("tile")); err != nil {
 			errorStatus(w, err)
 			return
 		}
