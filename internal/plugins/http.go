@@ -115,6 +115,9 @@ func (m *Manager) UserHandler() http.Handler {
 			}
 			if !e.Blocked {
 				e.Tiles = m.tilesOf(r.Context(), p)
+				if r.URL.Query().Get("live") == "1" {
+					m.Live(p.ID)
+				}
 			}
 			out = append(out, e)
 		}
@@ -540,6 +543,13 @@ func (m *Manager) PluginAPIHandler() http.Handler {
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("GET /plugin-api/busy", func(w http.ResponseWriter, r *http.Request) {
+		reason := ""
+		if m.o.Busy != nil {
+			reason = m.o.Busy()
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"busy": reason != "", "reason": reason})
 	})
 	mux.HandleFunc("GET /plugin-api/users", func(w http.ResponseWriter, r *http.Request) {
 		type user struct {

@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Help: plugins have their own chapter in the manual, with installing, updating, backing up and troubleshooting FerrumTix. F1 on the Plugins page opens it.
+- Overview: tiles of plugins are measured every 30 seconds while the overview is open and visible (if the plugin supports it), and show fresh values as soon as you open the overview; otherwise every minute as before.
+- Plugins can ask whether FerrumNix is busy with a backup before they restart it. FerrumTix uses this when it updates FerrumNix automatically.
 
 ## 0.9.15
 

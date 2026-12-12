@@ -49,11 +49,28 @@
 
   // Kacheln abgeschalteter Bereiche (Bereiche je Konto) fallen weg.
   let available = $derived(availableTiles(!!me?.isAdmin, modules, nav.sections, nav.plugins, currentLanguage()))
-  // Werte der Plugin-Kacheln mit jedem Auffrischen der Übersicht neu holen.
-  $effect(() => {
-    if (version > 0) refreshPlugins()
-  })
   let shown = $derived(visibleTiles(me?.dashboard, available))
+  // Plugin-Kacheln: solange die Übersicht sichtbar ist, alle 30 Sekunden mit live anstoßen (die
+  // Plugins messen dann öfter) und kurz darauf die frischen Werte holen; ebenso beim Öffnen, beim
+  // Zurückkehren und über Neu laden.
+  let pluginTiles = $derived(shown.some((tl) => tl.plugin))
+  let lag = null
+  function livePlugins() {
+    if (document.visibilityState !== 'visible') return
+    refreshPlugins(true)
+    clearTimeout(lag)
+    lag = setTimeout(() => refreshPlugins(), 5000)
+  }
+  $effect(() => {
+    version
+    if (!pluginTiles || customizing) return
+    livePlugins()
+    const timer = setInterval(livePlugins, 30000)
+    return () => {
+      clearInterval(timer)
+      clearTimeout(lag)
+    }
+  })
 
   // Spalten wie eine Pinnwand: Breite messen, Zahl der Spalten daraus, Kacheln der Reihe nach
   // von links nach rechts verteilen; in jeder Spalte folgt die nächste direkt darunter. Ein

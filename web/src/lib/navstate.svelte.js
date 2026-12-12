@@ -170,9 +170,10 @@ export function ensureNav(force = false) {
   return pending
 }
 
-// refreshPlugins lädt die Plugins des Kontos neu (Navigation und Kacheln der Übersicht).
-export async function refreshPlugins() {
-  const list = await get('/plugins').catch(() => null)
+// refreshPlugins lädt die Plugins des Kontos neu (Navigation und Kacheln der Übersicht). live sagt
+// dem Server, dass gerade jemand die Kacheln ansieht: Plugins dürfen dann öfter messen.
+export async function refreshPlugins(live = false) {
+  const list = await get(live ? '/plugins?live=1' : '/plugins').catch(() => null)
   if (Array.isArray(list)) nav.plugins = list
 }
 

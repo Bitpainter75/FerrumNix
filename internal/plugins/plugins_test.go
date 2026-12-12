@@ -537,3 +537,62 @@ func itoa(n int64) string {
 	b, _ := json.Marshal(n)
 	return string(b)
 }
+
+// Ein Job mit live läuft öfter, solange jemand die Kacheln ansieht, aber nie öfter als angegeben.
+func TestLiveJobs(t *testing.T) {
+	e := newEnv(t)
+	man := baseManifest()
+	man.Jobs[0].Live = "30s"
+	f := newFakePlugin(t, man)
+	var mu sync.Mutex
+	now := time.Now()
+	e.m.o.Now = func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	if _, err := e.m.Pair(context.Background(), f.srv.URL, "123456", "linux"); err != nil {
+		t.Fatal(err)
+	}
+	look := func(after time.Duration, live string, want int) {
+		t.Helper()
+		mu.Lock()
+		now = now.Add(after)
+		mu.Unlock()
+		e.m.UserHandler().ServeHTTP(httptest.NewRecorder(), as(e.admin, "192.168.1.20", "GET", "/api/plugins"+live, nil))
+		got := 0
+		for range 50 {
+			time.Sleep(10 * time.Millisecond)
+			f.mu.Lock()
+			got = len(f.jobs)
+			f.mu.Unlock()
+			if got > want || (got == want && after > 0) {
+				break
+			}
+		}
+		if got != want {
+			t.Fatalf("after %v%s: %d runs, want %d", after, live, got, want)
+		}
+	}
+	look(0, "", 0)
+	look(0, "?live=1", 1)
+	look(5*time.Second, "?live=1", 1)
+	look(30*time.Second, "?live=1", 2)
+	man.Jobs[0].Live = "5s"
+	if man.Validate(nil) == nil {
+		t.Fatal("live interval below the limit accepted")
+	}
+}
+
+func TestBusy(t *testing.T) {
+	e := newEnv(t)
+	f := newFakePlugin(t, baseManifest())
+	if _, err := e.m.Pair(context.Background(), f.srv.URL, "123456", "linux"); err != nil {
+		t.Fatal(err)
+	}
+	e.m.o.Busy = func() string { return "backup" }
+	req := httptest.NewRequest("GET", "/plugin-api/busy", nil)
+	req.RemoteAddr = "172.18.0.5:4000"
+	req.Header.Set("Authorization", "FerrumNix "+f.pluginToken())
+	rec := httptest.NewRecorder()
+	e.m.PluginAPIHandler().ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"reason":"backup"`) {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+}

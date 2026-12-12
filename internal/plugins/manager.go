@@ -49,6 +49,9 @@ type Options struct {
 	CoreVersion string
 	// Reserved sind die IDs der Module des Kerns; kein Plugin darf sie tragen.
 	Reserved []string
+	// Busy nennt, was einen Neustart von FerrumNix gerade stören würde (etwa "backup"); leer
+	// heißt nichts. Ein Plugin fragt das, ehe es FerrumNix selbst aktualisiert.
+	Busy func() string
 	// Client spricht mit den Plugins; leer heißt ein Client mit kurzer Frist für Verwaltung und
 	// Zustand. Anfragen der Oberfläche haben eigene Fristen (Manifest).
 	Client *http.Client
@@ -63,6 +66,8 @@ type Manager struct {
 	nonces NonceCache
 	uiMu   sync.Mutex
 	ui     map[string][]byte
+	liveMu sync.Mutex
+	liveAt map[string]time.Time // letzter Anstoß je "plugin/job" (Live)
 }
 
 type plugin struct {
@@ -90,7 +95,7 @@ func New(o Options) *Manager {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
-	return &Manager{o: o, byID: map[string]*plugin{}, ui: map[string][]byte{}}
+	return &Manager{o: o, byID: map[string]*plugin{}, ui: map[string][]byte{}, liveAt: map[string]time.Time{}}
 }
 
 // Load liest die gekoppelten Plugins aus der Datenbank.
@@ -610,6 +615,42 @@ func (m *Manager) runDueJobs(ctx context.Context, id string) {
 			continue
 		}
 		m.startJob(ctx, p, j.ID)
+	}
+}
+
+// Live löst die Jobs mit kurzem Abstand aus, solange jemand die Kacheln ansieht: die Oberfläche
+// ruft GET /api/plugins?live=1 bei sichtbarer Übersicht auf. Kehrt sofort zurück.
+func (m *Manager) Live(id string) {
+	p, ok := m.get(id)
+	if !ok || !p.Enabled {
+		return
+	}
+	for _, j := range p.Manifest.Jobs {
+		every, err := time.ParseDuration(j.Live)
+		if err != nil || every <= 0 {
+			continue
+		}
+		key := id + "/" + j.ID
+		now := m.o.Now()
+		m.liveMu.Lock()
+		// Mehrere offene Fenster teilen sich einen Takt.
+		due := now.Sub(m.liveAt[key]) >= every-2*time.Second
+		if due {
+			m.liveAt[key] = now
+		}
+		m.liveMu.Unlock()
+		if !due {
+			continue
+		}
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			var last int64
+			m.o.DB.QueryRowContext(ctx, `SELECT last_start FROM plugin_jobs WHERE plugin_id = ? AND job = ?`, id, j.ID).Scan(&last)
+			if now.Sub(time.Unix(last, 0)) >= every/2 {
+				m.startJob(ctx, p, j.ID)
+			}
+		}()
 	}
 }
 

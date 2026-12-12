@@ -404,6 +404,12 @@ func run() error {
 	pluginManager := plugins.New(plugins.Options{
 		DB: db, Secrets: secretBox, Notify: notifications, Users: users, Log: log,
 		CoreVersion: version, Reserved: reserved,
+		Busy: func() string {
+			if backupModule.Running() {
+				return "backup"
+			}
+			return ""
+		},
 	})
 	if err := pluginManager.Load(context.Background()); err != nil {
 		return fmt.Errorf("plugins: %w", err)

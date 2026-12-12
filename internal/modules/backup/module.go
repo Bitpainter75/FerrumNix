@@ -191,6 +191,13 @@ func (m *Module) Start(ctx context.Context) {
 // Wait wartet, bis alle Läufe beendet sind. Erst nach dem Ende des Kontexts von Start sinnvoll.
 func (m *Module) Wait() { m.wg.Wait() }
 
+// Running sagt, ob gerade ein Lauf (Sicherung, Prüfung, Wiederherstellung) im Gang ist.
+func (m *Module) Running() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.active) > 0
+}
+
 func (m *Module) runContext() context.Context {
 	m.mu.Lock()
 	defer m.mu.Unlock()

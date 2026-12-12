@@ -78,6 +78,9 @@ type Tile struct {
 type JobSpec struct {
 	ID    string `json:"id"`
 	Every string `json:"every"`
+	// Live ist der kürzere Abstand, solange jemand die Kacheln des Plugins ansieht (Live in
+	// manager.go); leer heißt: immer Every.
+	Live  string `json:"live,omitempty"`
 	Label Text   `json:"label"`
 }
 
@@ -134,11 +137,12 @@ var (
 
 // Grenzen für Anfragen an Plugins.
 const (
-	DefaultMaxBody = 32 << 20
-	LimitMaxBody   = 4 << 30
-	DefaultTimeout = 60 * time.Second
-	LimitTimeout   = 30 * time.Minute
-	minJobInterval = time.Minute
+	DefaultMaxBody  = 32 << 20
+	LimitMaxBody    = 4 << 30
+	DefaultTimeout  = 60 * time.Second
+	LimitTimeout    = 30 * time.Minute
+	minJobInterval  = time.Minute
+	minLiveInterval = 20 * time.Second
 )
 
 // ParseManifest liest und prüft ein Manifest. reserved sind IDs, die ein Plugin nicht tragen
@@ -195,6 +199,9 @@ func (m Manifest) Validate(reserved []string) error {
 	seen = map[string]bool{}
 	for _, j := range m.Jobs {
 		if !validName.MatchString(j.ID) || seen[j.ID] || j.Interval() < minJobInterval {
+			return fmt.Errorf("manifest: invalid job %q", j.ID)
+		}
+		if d, err := time.ParseDuration(j.Live); j.Live != "" && (err != nil || d < minLiveInterval) {
 			return fmt.Errorf("manifest: invalid job %q", j.ID)
 		}
 		seen[j.ID] = true
