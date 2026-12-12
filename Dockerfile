@@ -10,7 +10,9 @@
 FROM scratch AS help
 FROM scratch AS helpfonts
 
-FROM docker.io/library/node:22-alpine AS web
+# Oberfläche, Diagramm-Editor und Go-Programm entstehen auf der Plattform des Baus (auch beim Bau
+# für arm64 ohne Emulation); nur Euro-Office und das fertige Abbild laufen auf der Zielplattform.
+FROM --platform=$BUILDPLATFORM docker.io/library/node:22-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
@@ -41,12 +43,12 @@ RUN /src/eurooffice/prepare.sh /tmp/eo-cache /eurooffice /eo-fonttool && rm -rf 
 # Diagramm-Editor (draw.io): die fertige Web-Anwendung, gekürzt um Server, Entwicklung, Dienste im
 # Netz und Übersetzungen außer den Sprachen der Oberfläche, zusammengestellt von
 # docker/drawio/prepare.sh (Fassung und Prüfsumme stehen dort).
-FROM docker.io/library/alpine:3.22 AS drawio
+FROM --platform=$BUILDPLATFORM docker.io/library/alpine:3.22 AS drawio
 RUN apk add --no-cache curl unzip brotli
 COPY docker/drawio/prepare.sh /src/drawio/prepare.sh
 RUN /src/drawio/prepare.sh /tmp/drawio-cache /drawio && rm -rf /tmp/drawio-cache
 
-FROM docker.io/library/golang:1.27-alpine AS build
+FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -54,7 +56,9 @@ COPY . .
 COPY --from=web /src/web/dist ./web/dist
 ARG VERSION=dev
 ARG BUILD=dev
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION} -X main.build=${BUILD}" -o /out/ferrumnix ./cmd/ferrumnix
+ARG TARGETOS=linux
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=${VERSION} -X main.build=${BUILD}" -o /out/ferrumnix ./cmd/ferrumnix
 
 # Alpine statt eines leeren Abbilds: FerrumNix ruft externe Werkzeuge auf, und die kommen als
 # Pakete von Alpine dazu. poppler-utils: Text und Vorschau aus PDF. ocrmypdf mit Tesseract für

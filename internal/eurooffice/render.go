@@ -68,7 +68,10 @@ func renderTool() (string, bool) {
 		return "", false
 	}
 	tool := fontTool()
-	for _, n := range []string{"x2t", "nonet.so", "DoctRenderer.config", "ld-linux-x86-64.so.2"} {
+	if loaderPath(tool) == "" {
+		return "", false
+	}
+	for _, n := range []string{"x2t", "nonet.so", "DoctRenderer.config"} {
 		if _, err := os.Stat(filepath.Join(tool, n)); err != nil {
 			return "", false
 		}
@@ -175,7 +178,7 @@ func Render(ctx context.Context, f *os.File, ext string, edge int) ([]byte, erro
 	}
 	cctx, cancel := context.WithTimeout(ctx, RenderTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(cctx, filepath.Join(tool, "ld-linux-x86-64.so.2"),
+	cmd := exec.CommandContext(cctx, loaderPath(tool),
 		"--preload", filepath.Join(tool, "nonet.so"), "--library-path", tool,
 		filepath.Join(tool, "x2t"), params)
 	cmd.Env = []string{}
@@ -205,4 +208,16 @@ func (w *limitWriter) Write(p []byte) (int, error) {
 		w.b.Write(p[:min(len(p), room)])
 	}
 	return len(p), nil
+}
+
+// loaderPath ist der glibc-Lader im Werkzeugordner: ld.so (seit dem Bau für amd64 und arm64,
+// docker/eurooffice/prepare.sh), sonst der frühere Name für amd64. Leer, wenn keiner da ist.
+func loaderPath(tool string) string {
+	for _, n := range []string{"ld.so", "ld-linux-x86-64.so.2"} {
+		p := filepath.Join(tool, n)
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	return ""
 }

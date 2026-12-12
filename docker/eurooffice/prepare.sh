@@ -44,8 +44,27 @@ EO_X2T_TAG='v9.3.2+4'
 EO_X2T_URL="https://github.com/cryptpad/onlyoffice-x2t-wasm/releases/download/v9.3.2%2B4/x2t.zip"
 EO_X2T_SHA='638483f21230b421e96ada49fdcac7fb62a5beccd4f989aa4ac0764672816ea1'
 EO_DS_TAG='v9.3.8'
-EO_DS_URL="https://github.com/Euro-Office/DocumentServer/releases/download/v9.3.8/euro-office-documentserver_9.3.8-0_amd64.deb"
-EO_DS_SHA='c22213cdaffafd6ac437f2138a174bad1472c8f659d9e833a1163cbb14114393'
+# Das Paket enthält native Programme (allfontsgen, x2t): je Architektur des Baus ein eigenes, dazu
+# der Ordner mit den Laufzeitbibliotheken von glibc und der Name des Laders. Der Lader wird im
+# Werkzeugordner zusätzlich unter dem festen Namen ld.so abgelegt (internal/eurooffice).
+case "$(dpkg --print-architecture)" in
+amd64)
+	EO_DS_URL="https://github.com/Euro-Office/DocumentServer/releases/download/v9.3.8/euro-office-documentserver_9.3.8-0_amd64.deb"
+	EO_DS_SHA='c22213cdaffafd6ac437f2138a174bad1472c8f659d9e833a1163cbb14114393'
+	GLIBC_DIR=/lib/x86_64-linux-gnu
+	LOADER=ld-linux-x86-64.so.2
+	;;
+arm64)
+	EO_DS_URL="https://github.com/Euro-Office/DocumentServer/releases/download/v9.3.8/euro-office-documentserver_9.3.8-0_arm64.deb"
+	EO_DS_SHA='c40f9c6b66af792a051a41182b484a3237be6d0d677313759f6f985c06519255'
+	GLIBC_DIR=/lib/aarch64-linux-gnu
+	LOADER=ld-linux-aarch64.so.1
+	;;
+*)
+	echo "eurooffice: unsupported architecture $(dpkg --print-architecture)" >&2
+	exit 1
+	;;
+esac
 SOURCE_SERIF_URL='https://github.com/adobe-fonts/source-serif/releases/download/4.005R/source-serif-4.005_Desktop.zip'
 SOURCE_SERIF_SHA='549fdb8f9a682bd06944298621404969f6de77c2e422ff3b8244a1dcd6a0c425'
 OSWALD_BASE='https://raw.githubusercontent.com/googlefonts/OswaldFont/89795261ac9eeb9aa8cd99f43982c4e4b0e53261'
@@ -174,9 +193,10 @@ cp "$BIN/tools/allfontsgen" "$TOOL/"
 for l in libgraphics.so libkernel.so libUnicodeConverter.so libicuuc.so.74 libicudata.so.74; do
 	cp -L "$BIN/FileConverter/bin/$l" "$TOOL/"
 done
-for l in ld-linux-x86-64.so.2 libc.so.6 libm.so.6 libstdc++.so.6 libgcc_s.so.1; do
-	cp -L "/lib/x86_64-linux-gnu/$l" "$TOOL/"
+for l in "$LOADER" libc.so.6 libm.so.6 libstdc++.so.6 libgcc_s.so.1; do
+	cp -L "$GLIBC_DIR/$l" "$TOOL/"
 done
+cp -L "$GLIBC_DIR/$LOADER" "$TOOL/ld.so"
 
 # Vorschaubilder: x2t mit genau den Bibliotheken aus FileConverter/bin, die es lädt (laut ldd,
 # unter dem Namen, den es sucht; cp -L über alle Verweise hätte ICU dreifach kopiert). Der
@@ -205,7 +225,7 @@ gcc -shared -fPIC -O2 -Wall -o "$TOOL/nonet.so" "$(dirname "$0")/nonet.c" -ldl
 # Schriften erzeugt (internal/eurooffice/fonts.go); erzeugt mit dem Werkzeug von oben.
 mkdir -p "$WORK/gen/images" "$WORK/run"
 ln -s "$F" "$WORK/run/fonts"
-(cd "$WORK/run" && env -i "$TOOL/ld-linux-x86-64.so.2" --library-path "$TOOL" "$TOOL/allfontsgen" \
+(cd "$WORK/run" && env -i "$TOOL/ld.so" --library-path "$TOOL" "$TOOL/allfontsgen" \
 	--input=fonts --allfonts="$WORK/gen/AllFonts.js" --images="$WORK/gen/images" \
 	--selection="$WORK/gen/font_selection.bin" --use-system=false --use-system-user-fonts=false)
 grep -q '"fonts/LiberationSans-Regular.ttf"' "$WORK/gen/AllFonts.js"

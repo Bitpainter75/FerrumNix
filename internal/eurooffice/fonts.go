@@ -275,8 +275,7 @@ func execFontGen(ctx context.Context, work, out string) error {
 		"--selection=" + filepath.Join(out, "font_selection.bin"),
 		"--use-system=false", "--use-system-user-fonts=false"}
 	var cmd *exec.Cmd
-	loader := filepath.Join(tool, "ld-linux-x86-64.so.2")
-	if _, err := os.Stat(loader); err == nil {
+	if loader := loaderPath(tool); loader != "" {
 		cmd = exec.CommandContext(ctx, loader, append([]string{"--library-path", tool, filepath.Join(tool, "allfontsgen")}, args...)...)
 		cmd.Env = []string{}
 	} else {
