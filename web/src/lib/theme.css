@@ -370,6 +370,14 @@ button.accent {
   margin: 0 0 12px;
 }
 
+/* Der Abstand gehört zu Meldungen. Punkte und Text in einer Zeile (etwa .ov-dot.error) rückte er in
+   einer Flex-Reihe nach oben. */
+span.error,
+dd.error,
+.num.error {
+  margin: 0;
+}
+
 .dim {
   color: var(--text-dim);
 }
