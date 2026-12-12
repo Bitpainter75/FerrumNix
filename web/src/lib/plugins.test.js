@@ -31,7 +31,7 @@ describe('plugins', () => {
     expect(parseRoute('/x/Bad').view).toBe('notfound')
     expect(activeNav({ view: 'plugin', id: 'linux' })).toBe('x:linux')
     expect(helpUrlForRoute('de', parseRoute('/m/plugins'))).toBe('/help/de/14-administration.html#plugins')
-    expect(helpUrlForRoute('en', parseRoute('/x/linux/hosts'))).toBe('/help/en/16-linux-servers.html')
+    expect(helpUrlForRoute('en', parseRoute('/x/linux/hosts'))).toBe('/help/en/17-ferrumtix.html')
     expect(helpUrlForRoute('en', parseRoute('/x/docker'))).toBe('/help/en/14-administration.html#plugins')
   })
 

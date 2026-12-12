@@ -24,6 +24,7 @@ const chapters = {
   vault: '12-passwords.html',
   admin: '14-administration.html',
   backup: '14-administration.html',
+  plugins: '16-plugins.html',
 }
 
 // Seiten des Kontos (lib/account.js): beschrieben sind sie dort, wo die Funktion erklärt wird.
@@ -85,18 +86,18 @@ export function helpUrl(lang, page = '') {
 // Die Seite Bereiche (unter Einstellungen) ist bei der Verwaltung beschrieben.
 // enabled: die eingeschalteten Bereiche des Kontos; für einen abgeschalteten Bereich führt die
 // Hilfe zum Willkommen statt zu dessen Kapitel.
-// Eigene Kapitel einzelner Plugins (FerrumTix).
-const pluginChapters = { linux: '16-linux-servers.html' }
+// Eigene Kapitel einzelner Plugins; "linux" ist die ID von FerrumTix.
+const pluginChapters = { linux: '17-ferrumtix.html' }
 
 export function helpUrlForRoute(lang, route, enabled = null) {
   const sec = routeSection(route)
   if (sec && !sectionOn(enabled, sec)) return helpUrl(lang, '01-welcome.html')
   if (route?.view === 'account') return helpUrl(lang, accountChapters[route.page] || accountChapters.appearance)
   if (route?.view === 'module' && route.id === 'areas') return helpUrl(lang, chapters.admin)
-  // Plugins: die Verwaltung (/m/plugins) und die Seiten der Plugins (/x/<id>) beim Abschnitt
-  // Plugins der Verwaltung; eigene Kapitel bringen Plugins (noch) nicht mit.
+  // Plugins: Seiten mit eigenem Kapitel dorthin, die übrigen und die Verwaltung (/m/plugins) zum
+  // Kapitel Plugins.
   if (route?.view === 'plugin' && pluginChapters[route.id]) return helpUrl(lang, pluginChapters[route.id])
-  if ((route?.view === 'module' && route.id === 'plugins') || route?.view === 'plugin') return helpUrl(lang, chapters.admin + '#plugins')
+  if ((route?.view === 'module' && route.id === 'plugins') || route?.view === 'plugin') return helpUrl(lang, chapters.plugins)
   const page = helpChapter(railActive(activeNav(route)))
   const anchor = helpSection(lang, route)
   return helpUrl(lang, page + (anchor ? '#' + anchor : ''))

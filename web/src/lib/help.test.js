@@ -53,6 +53,9 @@ describe('help', () => {
     for (const p of ['/m/settings', '/m/accounts', '/m/areas', '/m/files/areas', '/m/system', '/m/deploy', '/m/backup/guide']) {
       expect(at(p)).toBe('/help/de/14-administration.html')
     }
+    expect(at('/m/plugins')).toBe('/help/de/16-plugins.html')
+    expect(at('/x/other/page')).toBe('/help/de/16-plugins.html')
+    expect(at('/x/linux/hosts/nas')).toBe('/help/de/17-ferrumtix.html')
     expect(at('/nowhere/at/all')).toBe('/help/de/')
   })
 

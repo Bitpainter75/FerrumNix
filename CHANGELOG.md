@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Help: plugins have their own chapter in the manual, with installing, updating, backing up and troubleshooting FerrumTix. F1 on the Plugins page opens it.
+
 ## 0.9.15
 
 - Files and documents: a saved mail (.eml) opens like in Mail, with sender, recipients, text and attachments, even if no mailbox is set up. Attachments can be opened, downloaded and saved to Files; pictures from the internet stay blocked until you ask for them.

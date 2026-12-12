@@ -294,7 +294,7 @@
     <form class="bk-form" id="plugin-add" onsubmit={(e) => { e.preventDefault(); adding.preview ? pair() : preview() }}>
       {#if adding.error}<p class="error">{adding.error}</p>{/if}
       <p class="dim bk-small">{t('plugins.addIntro')}</p>
-      <label>{t('plugins.url')}<input bind:value={adding.url} class="bk-mono" autocomplete="off" placeholder="http://ferrumtix-linux:8080" disabled={!!adding.preview} /></label>
+      <label>{t('plugins.url')}<input bind:value={adding.url} class="bk-mono" autocomplete="off" placeholder="http://ferrumtix:8080" disabled={!!adding.preview} /></label>
       {#if adding.preview}
         <div class="card detail">
           <strong>{textIn(adding.preview.name, lang)}</strong> <span class="dim bk-small bk-mono">{adding.preview.id} {adding.preview.version}</span>

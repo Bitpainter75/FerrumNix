@@ -6,7 +6,7 @@ Somewhere on a NAS in the hallway there is a folder called "Scans", another one 
 
 It is a small cloud for your own server: your files, your paperwork, your notes, your music, your mail and calendar, in one place, with one sign-in and one search. It runs in the browser, feels at home on the phone as much as on the desktop, and it belongs to you, not to a company somewhere.
 
-FerrumNix is a sibling of [FerrumPix](https://github.com/Bitpainter75/FerrumPix) and [FerrumKix](https://github.com/Bitpainter75/FerrumKix). Like them it started as a private project, built exactly the way I wanted such a tool to work, for me, my family and a few friends. It is free and open source for anyone who finds it useful. It is also young, so expect rough edges.
+FerrumNix is a sibling of [FerrumPix](https://github.com/Bitpainter75/FerrumPix) and [FerrumKix](https://github.com/Bitpainter75/FerrumKix), and [FerrumTix](https://github.com/Bitpainter75/FerrumTix) is its plugin for looking after servers. Like them it started as a private project, built exactly the way I wanted such a tool to work, for me, my family and a few friends. It is free and open source for anyone who finds it useful. It is also young, so expect rough edges.
 
 To be transparent: yes, I use AI to support my development workflow. AI also helps me with translation. However, it still requires a massive amount of manual work, architecture planning, and debugging. I am currently investing a lot of time. A ton of passion, unique ideas, and genuine hard work went into this project.
 
@@ -44,6 +44,10 @@ To be transparent: yes, I use AI to support my development workflow. AI also hel
 
 **From your files to your web server.** Administrators can transfer a folder, for example the files of a website, to a web server over SFTP with one click, see a preview of what changes first, or let it happen at a fixed interval.
 
+**Your servers, too, if you like.** [FerrumTix](https://github.com/Bitpainter75/FerrumTix) is a plugin for FerrumNix that keeps an eye on your Linux servers, NAS and containers: updates, history, alerts, Docker, Proxmox and a terminal in the browser. It runs in a container of its own, so you only add it if you want it (see [Plugins](#plugins)).
+
+<p align="center"><img src="https://ferrumpix.app/cloud/en/images/linux-servers.png" alt="FerrumTix: servers with state, updates and usage" width="900"></p>
+
 It comes in English, German, Dutch, French, Spanish, Italian, Portuguese, Polish, Danish and Swedish, in five themes with your choice of accent color.
 
 ## Manual
@@ -64,7 +68,7 @@ Then open `http://<server>:8080` and create the administrator account. Right aft
 A few things worth setting in `docker-compose.yml`:
 
 - `PUID` and `PGID`: the user and group FerrumNix runs as, so new files belong to the right account.
-- Behind a reverse proxy with HTTPS (needed for push notifications, phone sync and installing it as an app): `FERRUMNIX_SECURE_COOKIES` and `FERRUMNIX_TRUST_PROXY` to `true`, and `FERRUMNIX_PUBLIC_URL` to the address people use from outside. The terminal of the Linux plugin additionally needs the proxy to pass on websockets (in DSM: **Custom Header**, **Create**, **WebSocket**).
+- Behind a reverse proxy with HTTPS (needed for push notifications, phone sync and installing it as an app): `FERRUMNIX_SECURE_COOKIES` and `FERRUMNIX_TRUST_PROXY` to `true`, and `FERRUMNIX_PUBLIC_URL` to the address people use from outside. The terminal of the FerrumTix plugin additionally needs the proxy to pass on websockets (in DSM: **Custom Header**, **Create**, **WebSocket**).
 
 Everything else, from the name of your installation to the trash and share links, is set in the app under Settings.
 
@@ -74,13 +78,13 @@ Everything else, from the name of your installation to the trash and share links
 
 ### Plugins
 
-Plugins are separate programs that run in their own container next to FerrumNix and add tasks outside its core, such as looking after your Linux servers. You only install what you need; without plugins nothing changes. `docker-compose.ferrumtix.yml` adds the plugins from FerrumTix to your setup:
+Plugins are separate programs that run in their own container next to FerrumNix and add tasks outside its core, such as looking after your Linux servers. You only install what you need; without plugins nothing changes. `docker-compose.ferrumtix.yml` adds the first one, [FerrumTix](https://github.com/Bitpainter75/FerrumTix), to your setup:
 
 ```
 docker compose -f docker-compose.yml -f docker-compose.ferrumtix.yml up -d
 ```
 
-Read the pairing code with `docker compose -f docker-compose.yml -f docker-compose.ferrumtix.yml logs ferrumtix-linux` and pair the plugin under Settings, Plugins with the address `http://ferrumtix-linux:8080`. The manual explains the rest.
+Read the pairing code with `docker compose -f docker-compose.yml -f docker-compose.ferrumtix.yml logs ferrumtix` and pair the plugin under Settings, Plugins with the address `http://ferrumtix:8080`. The manual explains the rest in the chapters "Plugins" and "FerrumTix".
 
 ## Keeping your data safe
 

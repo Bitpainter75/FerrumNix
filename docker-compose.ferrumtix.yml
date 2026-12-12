@@ -1,5 +1,5 @@
-# Plugins aus FerrumTix neben FerrumNix (zuerst das Plugin "linux": Linux-Server per SSH prüfen,
-# Updates einspielen, neu starten). Diese Datei ergänzt die vorhandene Compose-Datei, sie ersetzt
+# Das Plugin FerrumTix neben FerrumNix: Linux-Server, NAS und Container per SSH im Blick, Updates,
+# Docker, Proxmox, Terminal. Diese Datei ergänzt die vorhandene Compose-Datei, sie ersetzt
 # sie nicht; FerrumNix selbst bleibt unverändert.
 #
 # Starten, zusammen mit der üblichen Datei (oder mit docker-compose.synology.yml):
@@ -8,10 +8,10 @@
 #
 # Koppeln:
 #   1. Kopplungscode aus dem Log lesen (gilt 15 Minuten, ein Neustart des Plugins gibt einen neuen):
-#        docker compose -f docker-compose.yml -f docker-compose.ferrumtix.yml logs ferrumtix-linux
+#        docker compose -f docker-compose.yml -f docker-compose.ferrumtix.yml logs ferrumtix
 #   2. In FerrumNix unter Einstellungen, Plugins auf "Plugin hinzufügen" klicken, als Adresse
-#      http://ferrumtix-linux:8080 eingeben, die Rechte prüfen und den Code eingeben.
-#   Das Handbuch beschreibt alles im Kapitel "Linux-Server".
+#      http://ferrumtix:8080 eingeben, die Rechte prüfen und den Code eingeben.
+#   Das Handbuch beschreibt alles in den Kapiteln "Plugins" und "FerrumTix".
 #
 # Das Plugin bekommt keinen Port nach außen: nur FerrumNix spricht mit ihm, im gemeinsamen Netz
 # der Compose-Datei. Zugänge (SSH-Schlüssel, Kennwörter) speichert FerrumNix verschlüsselt in
@@ -25,13 +25,13 @@
 #
 # Update: wie bei FerrumNix "pull" und "up -d" mit beiden Dateien.
 services:
-  ferrumtix-linux:
-    image: ghcr.io/bitpainter75/ferrumtix-linux:latest
-    container_name: ferrumtix-linux
+  ferrumtix:
+    image: ghcr.io/bitpainter75/ferrumtix:latest
+    container_name: ferrumtix
     restart: unless-stopped
     volumes:
-      # Gleicher Ort wie der Datenordner von FerrumNix (dort ./data), Unterordner plugins/linux.
-      - ./data/plugins/linux:/data
+      # Gleicher Ort wie der Datenordner von FerrumNix (dort ./data), Unterordner plugins/ferrumtix.
+      - ./data/plugins/ferrumtix:/data
     environment:
       # Dieselben Nummern wie bei FerrumNix (auf einem Synology die des Kontos der Freigaben).
       PUID: "1000"
