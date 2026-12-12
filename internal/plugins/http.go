@@ -606,6 +606,23 @@ func (m *Manager) AdminHandler() http.Handler {
 		m.audit(r.Context(), AuditEntry{UserID: u.ID, Username: u.Username, Plugin: st.ID, Method: "PAIR", Detail: st.URL + " " + st.Manifest.Version})
 		writeJSON(w, http.StatusCreated, st)
 	})
+	mux.HandleFunc("POST /{id}/repair", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			URL  string `json:"url"`
+			Code string `json:"code"`
+		}
+		if !decode(w, r, &body) {
+			return
+		}
+		st, err := m.Repair(r.Context(), r.PathValue("id"), body.URL, body.Code)
+		if err != nil {
+			errorStatus(w, err)
+			return
+		}
+		u, _ := auth.UserFrom(r.Context())
+		m.audit(r.Context(), AuditEntry{UserID: u.ID, Username: u.Username, Plugin: st.ID, Method: "REPAIR", Detail: st.URL + " " + st.Manifest.Version})
+		writeJSON(w, http.StatusOK, st)
+	})
 	mux.HandleFunc("POST /{id}/approve", func(w http.ResponseWriter, r *http.Request) {
 		if err := m.Approve(r.Context(), r.PathValue("id")); err != nil {
 			errorStatus(w, err)

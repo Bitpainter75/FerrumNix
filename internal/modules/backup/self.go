@@ -42,6 +42,9 @@ func (m *Module) selfExcludes() []string {
 	}
 	// Zwischendateien jedes Bereichs (abgebrochene Uploads, Umwandlungen); der Papierkorb bleibt.
 	out = append(out, "sh:"+filepath.Join(d, "files")+"/**/.ferrumnix/tmp")
+	// Plugins, deren Datenordner unter <data>/plugins/<id> liegt (FerrumTix): ihr Zwischenspeicher
+	// (etwa der letzte Zustand der Geräte) wird oft geschrieben und entsteht neu.
+	out = append(out, "sh:"+filepath.Join(d, "plugins")+"/*/cache")
 	return out
 }
 

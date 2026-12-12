@@ -15,7 +15,13 @@
 #
 # Das Plugin bekommt keinen Port nach außen: nur FerrumNix spricht mit ihm, im gemeinsamen Netz
 # der Compose-Datei. Zugänge (SSH-Schlüssel, Kennwörter) speichert FerrumNix verschlüsselt in
-# seiner Datenbank; im Volume des Plugins liegen nur die Kopplung und die Liste der Server.
+# seiner Datenbank; im Datenordner des Plugins liegen die Kopplung und die Liste der Server.
+#
+# Datenordner: ein Unterordner des Datenordners von FerrumNix (data/plugins/<plugin>). So ist er
+# in jeder Sicherung des Datenordners dabei, auch in "FerrumNix selbst sichern" (Borg), und passt
+# beim Zurückspielen zur Datenbank. PUID und PGID wie bei FerrumNix; der Unterordner cache wird
+# nicht gesichert. Geht der Ordner doch verloren: in FerrumNix unter Plugins "Neu koppeln", die
+# Zugänge bleiben.
 #
 # Update: wie bei FerrumNix "pull" und "up -d" mit beiden Dateien.
 services:
@@ -24,14 +30,14 @@ services:
     container_name: ferrumtix-linux
     restart: unless-stopped
     volumes:
-      # Benanntes Volume: Docker legt es mit den Rechten des Plugins an (läuft als uid 1000).
-      - ferrumtix-linux:/data
+      # Gleicher Ort wie der Datenordner von FerrumNix (dort ./data), Unterordner plugins/linux.
+      - ./data/plugins/linux:/data
     environment:
+      # Dieselben Nummern wie bei FerrumNix (auf einem Synology die des Kontos der Freigaben).
+      PUID: "1000"
+      PGID: "1000"
       TZ: "Europe/Berlin"
       # Adresse von FerrumNix im gemeinsamen Netz (Name des Dienstes und Port im Container).
       FERRUMNIX_URL: "http://ferrumnix:8080"
     depends_on:
       - ferrumnix
-
-volumes:
-  ferrumtix-linux:

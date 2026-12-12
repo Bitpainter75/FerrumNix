@@ -307,6 +307,77 @@ func (m *Manager) Pair(ctx context.Context, rawURL, code, expectID string) (Stat
 	return st, nil
 }
 
+// Repair koppelt ein schon bekanntes Plugin neu, etwa nachdem sein Datenordner verloren ging
+// (Patrick, 2026-12-12). Zugänge, Kacheln, Jobs und Protokoll bleiben; nur der Schlüssel wird neu
+// ausgehandelt. rawURL leer heißt: die bisherige Adresse. Das Plugin unter der Adresse muss
+// dieselbe ID tragen. Verlangt seine Fassung mehr Rechte, wartet sie wie sonst auf Zustimmung.
+func (m *Manager) Repair(ctx context.Context, id, rawURL, code string) (Status, error) {
+	old, ok := m.get(id)
+	if !ok {
+		return Status{}, ErrNotFound
+	}
+	base := old.URL
+	if strings.TrimSpace(rawURL) != "" {
+		var err error
+		if base, err = normalizeURL(rawURL); err != nil {
+			return Status{}, err
+		}
+	}
+	man, raw, err := m.fetchManifest(ctx, base)
+	if err != nil {
+		return Status{}, err
+	}
+	if man.ID != id {
+		return Status{}, ErrManifest
+	}
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		return Status{}, err
+	}
+	body, _ := json.Marshal(pairRequest{Code: strings.TrimSpace(code), Key: base64.StdEncoding.EncodeToString(key), Plugin: id, CoreVersion: m.o.CoreVersion, API: APIVersion})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/ferrumnix/pair", bytes.NewReader(body))
+	if err != nil {
+		return Status{}, ErrBadURL
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, err := m.o.Client.Do(req)
+	if err != nil {
+		return Status{}, ErrUnreachable
+	}
+	io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10))
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return Status{}, ErrPairing
+	}
+	sealed, err := m.o.Secrets.Seal(keyPurpose(id), string(key))
+	if err != nil {
+		return Status{}, err
+	}
+	now := m.o.Now()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, ok := m.byID[id]
+	if !ok {
+		return Status{}, ErrNotFound
+	}
+	manifest, pending := string(raw), ""
+	if p.Manifest.MoreRights(man) {
+		b, _ := json.Marshal(p.Manifest)
+		manifest, pending = string(b), string(raw)
+		pm := man
+		p.Pending = &pm
+	} else {
+		p.Manifest, p.Pending = man, nil
+	}
+	if _, err := m.o.DB.ExecContext(ctx, `UPDATE plugins SET url = ?, key = ?, manifest = ?, pending_manifest = ?, last_seen = ?, last_error = '' WHERE id = ?`,
+		base, sealed, manifest, pending, now.Unix(), id); err != nil {
+		return Status{}, err
+	}
+	p.URL, p.key, p.LastSeen, p.LastError, p.failures, p.notified = base, key, now, "", 0, false
+	m.o.Log.Info("plugin paired again", "plugin", id, "url", base)
+	return p.status(), nil
+}
+
 // Approve übernimmt eine neue Fassung des Manifests, die mehr Rechte verlangt.
 func (m *Manager) Approve(ctx context.Context, id string) error {
 	m.mu.Lock()

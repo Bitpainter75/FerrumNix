@@ -4104,4 +4104,7 @@ export default {
   'error.plugin_bad_network': "Ein Eintrag ist kein Netz (etwa 192.168.1.0/24).",
   'error.plugin_network': "Dieses Plugin lässt sich nur aus dem Heimnetz oder über dein VPN benutzen.",
   'error.plugin_unavailable': "Das Plugin antwortet nicht.",
+  'plugins.repair': "Neu koppeln",
+  'plugins.repairCode': "Kopplungscode aus dem Log von {name}",
+  'plugins.repairHint': "Hat das Plugin seinen Datenordner verloren oder wurde es neu eingerichtet, zeigt es einen neuen Kopplungscode in seinem Log. Neu koppeln behält seine Zugänge, Kacheln und Jobs.",
 }

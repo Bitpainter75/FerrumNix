@@ -420,6 +420,34 @@ func TestPairProxyAndBackChannel(t *testing.T) {
 		t.Fatalf("approve: %s", p.Manifest.Version)
 	}
 
+	// Neu koppeln nach verlorenem Datenordner des Plugins: Zugänge bleiben.
+	f.mu.Lock()
+	f.key = nil
+	f.code = "654321"
+	f.mu.Unlock()
+	if _, err := e.m.Tick(ctx); err == nil {
+		t.Fatal("unpaired plugin still answers")
+	}
+	if _, err := e.m.Repair(ctx, "linux", "", "000000"); err != ErrPairing {
+		t.Fatalf("repair with wrong code: %v", err)
+	}
+	if _, err := e.m.Repair(ctx, "nope", "", "654321"); err != ErrNotFound {
+		t.Fatalf("repair unknown: %v", err)
+	}
+	if st, err := e.m.Repair(ctx, "linux", "", "654321"); err != nil || !st.Reachable {
+		t.Fatalf("repair: %v %+v", err, st)
+	}
+	if _, err := e.m.Tick(ctx); err != nil {
+		t.Fatalf("after repair: %v", err)
+	}
+	if rec := call("GET", "/plugin-api/secrets/ssh:nas", "", f.pluginToken(), "172.18.0.5:4000"); rec.Code != 200 || !strings.Contains(rec.Body.String(), "PRIVATE") {
+		t.Fatalf("secret after repair: %d %s", rec.Code, rec.Body)
+	}
+	m3 := New(e.m.o)
+	if err := m3.Load(ctx); err != nil || len(m3.List()) != 1 {
+		t.Fatal("reload after repair")
+	}
+
 	// SSH-Schlüssel erzeugen.
 	pub, err := e.m.GenerateSSHKey(ctx, "linux", "ssh:pve1")
 	if err != nil || !strings.HasPrefix(pub, "ssh-ed25519 ") {

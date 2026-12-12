@@ -13,7 +13,7 @@
   import { refreshPlugins } from '../lib/navstate.svelte.js'
   import { relativeTime } from '../lib/backup.js'
   import {
-    adminList, adminPreview, adminPair, adminApprove, adminSetEnabled, adminRemove, adminSecrets, adminSetSecret,
+    adminList, adminPreview, adminPair, adminApprove, adminRepair, adminSetEnabled, adminRemove, adminSecrets, adminSetSecret,
     adminDeleteSecret, adminGenerateKey, adminJobs, adminRunJob, adminAudit, adminNetworks, adminSetNetworks, textIn, rightsOf,
   } from '../lib/plugins.js'
 
@@ -117,6 +117,13 @@
     after(() => adminRemove(p.id))
   }
 
+  // Neu koppeln (etwa nach verlorenem Datenordner des Plugins): Zugänge, Kacheln und Jobs bleiben.
+  async function repair(p) {
+    const code = await askText(t('plugins.repairCode', { name: textIn(p.manifest.name, lang) }), '')
+    if (!code) return
+    after(() => adminRepair(p.id, code.trim()))
+  }
+
   async function approve(p) {
     if (!(await askConfirm(t('plugins.approveConfirm', { name: textIn(p.manifest.name, lang), version: p.pending.version })))) return
     after(() => adminApprove(p.id))
@@ -210,6 +217,11 @@
             </ul>
             <button class="accent" onclick={() => approve(p)}>{t('plugins.approve')}</button>
           {/if}
+
+          <div class="row">
+            <button onclick={() => repair(p)}>{t('plugins.repair')}</button>
+          </div>
+          <p class="dim bk-small">{t('plugins.repairHint')}</p>
 
           {#if details.secrets.length}
             <h3>{t('plugins.secrets')}</h3>

@@ -4105,4 +4105,7 @@ export default {
   'error.plugin_bad_network': "One of the entries is not a network (for example 192.168.1.0/24).",
   'error.plugin_network': "This plugin can only be used from the home network or your VPN.",
   'error.plugin_unavailable': "The plugin is not responding.",
+  'plugins.repair': "Pair again",
+  'plugins.repairCode': "Pairing code from the log of {name}",
+  'plugins.repairHint': "If the plugin lost its data folder or was set up again, it shows a new pairing code in its log. Pairing again keeps its credentials, tiles and jobs.",
 }
