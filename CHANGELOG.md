@@ -9,6 +9,8 @@ FerrumTix:
 
 - Automatic updates of FerrumNix wait for a running backup. Before, the question went to a wrong address and always counted as "nothing is running".
 - New button "Shut down" for a server. You type its name to confirm, and the question warns if FerrumNix runs on that server or if guests go down with it. A server you shut down here is not reported as an outage.
+- Terminal: after coming back to a session, no more stray characters such as "1;2c" at the prompt that nobody typed.
+- Terminal: the last line is no longer cut off at the bottom.
 - Terminal: the name of the server stands in large letters above it, in a colour of its own, with a warning on the server FerrumNix runs on.
 - Buttons next to each other at the end of a form have the same height.
 - Overview of a server: the bars of the disks start at the same place as those for processor and memory, and long names of disks are no longer cut off so early.
