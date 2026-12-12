@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+FerrumTix:
+
+- Buttons next to each other at the end of a form have the same height.
+- Overview of a server: the bars of the disks start at the same place as those for processor and memory, and long names of disks are no longer cut off so early.
+
 ## 0.9.16
 
 - Help: plugins have their own chapter in the manual, with installing, updating, backing up and troubleshooting FerrumTix. F1 on the Plugins page opens it.
