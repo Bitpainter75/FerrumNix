@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.17
 
 - Sign in with a passkey: fingerprint, face or the PIN of your device instead of username, password and code. Set it up for each device under Account, Sign in with a passkey; this asks for your password and, if you have one, the code of your second factor. Password and code keep working. Needs HTTPS and a host name. The password vault stays separate and locked.
 - Setting a password for an account, resetting its second factor, and "Sign out on all other devices" when changing your own password also remove the passkeys for signing in.
@@ -11,7 +11,7 @@
 - Diagnostic log: the result of every action a plugin carries out (kind, success or error code, duration), without names or paths.
 - Plugins: a download from a plugin may take as long as it needs. Before, it was cut off after the time limit of the plugin (2 minutes for FerrumTix).
 
-FerrumTix:
+FerrumTix (the plugin for servers, now 0.2.1-9):
 
 - Synology: download single files and folders straight from a snapshot. One file comes as it is, a folder or several files as a ZIP; nothing new is created on the NAS. Large downloads need this version of FerrumNix as well.
 - Automatic updates of FerrumNix wait for a running backup. Before, the question went to a wrong address and always counted as "nothing is running".
