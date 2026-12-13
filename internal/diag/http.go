@@ -18,6 +18,15 @@ type ctxKey struct{}
 type reqMeta struct {
 	mu     sync.Mutex
 	userID int64
+	long   func()
+}
+
+// SetOpenEnd nimmt der laufenden Anfrage die Grenze des Wächters: ein Download kann beliebig lange
+// dauern, ohne dass etwas hängt.
+func SetOpenEnd(ctx context.Context) {
+	if m, ok := ctx.Value(ctxKey{}).(*reqMeta); ok && m.long != nil {
+		m.long()
+	}
 }
 
 // SetUser merkt sich das Konto der laufenden Anfrage für das Log (nur die Nummer).
@@ -135,11 +144,18 @@ func (d *Diag) Middleware(next http.Handler) http.Handler {
 		d.reqs[id] = &inflight{method: r.Method, path: path, start: start, limit: limit}
 		d.mu.Unlock()
 
-		meta := &reqMeta{}
+		meta := &reqMeta{long: func() {
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			if q := d.reqs[id]; q != nil {
+				limit, q.limit = openEndLimit, openEndLimit
+			}
+		}}
 		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 		defer func() {
 			d.mu.Lock()
 			delete(d.reqs, id)
+			limit := limit
 			d.mu.Unlock()
 			// Gesundheitsprüfungen (Container alle paar Sekunden) sind Lärm.
 			if !d.Config().Enabled || r.URL.Path == "/api/health" {

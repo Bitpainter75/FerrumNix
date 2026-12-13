@@ -8,9 +8,11 @@
 - Password vault: its passkey now carries "(Passwords)" behind the username, so you can tell it apart from the one for signing in.
 - Plugins: when a plugin has been updated while its page is open, a notice asks you to reload; before, the old page kept running and could show nonsense.
 - Diagnostic log: the result of every action a plugin carries out (kind, success or error code, duration), without names or paths.
+- Plugins: a download from a plugin may take as long as it needs. Before, it was cut off after the time limit of the plugin (2 minutes for FerrumTix).
 
 FerrumTix:
 
+- Synology: download single files and folders straight from a snapshot. One file comes as it is, a folder or several files as a ZIP; nothing new is created on the NAS. Large downloads need this version of FerrumNix as well.
 - Automatic updates of FerrumNix wait for a running backup. Before, the question went to a wrong address and always counted as "nothing is running".
 - New button "Shut down" for a server. You type its name to confirm, and the question warns if FerrumNix runs on that server or if guests go down with it. A server you shut down here is not reported as an outage.
 - Terminal: after coming back to a session, no more stray characters such as "1;2c" at the prompt that nobody typed.

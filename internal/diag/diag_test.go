@@ -469,3 +469,24 @@ func TestStatusWriterUnwrap(t *testing.T) {
 		t.Fatal("not flushed")
 	}
 }
+
+// TestSetOpenEnd: ein Download verliert die Grenze des Wächters, andere Anfragen behalten sie.
+func TestSetOpenEnd(t *testing.T) {
+	d := newDiag(t)
+	for _, open := range []bool{false, true} {
+		h := d.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if open {
+				SetOpenEnd(r.Context())
+			}
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			for _, q := range d.reqs {
+				if (q.limit == openEndLimit) != open {
+					t.Errorf("open %v: limit %v", open, q.limit)
+				}
+			}
+		}))
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/x/linux/downloads/a", nil))
+	}
+	SetOpenEnd(context.Background()) // ohne Middleware ohne Wirkung
+}

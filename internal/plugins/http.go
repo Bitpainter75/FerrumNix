@@ -11,6 +11,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"mime"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
+	"github.com/Bitpainter75/FerrumNix/internal/diag"
 	"github.com/Bitpainter75/FerrumNix/internal/modules"
 )
 
@@ -218,16 +220,14 @@ func (m *Manager) ProxyHandler() http.Handler {
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, p.Manifest.maxBody())
-		ctx := r.Context()
-		if !upgrade {
-			var cancel context.CancelFunc
-			ctx, cancel = context.WithTimeout(ctx, p.Manifest.timeout())
-			defer cancel()
-		} else {
-			var cancel context.CancelFunc
-			ctx, cancel = context.WithCancel(ctx)
-			defer cancel()
+		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		var limit *time.Timer
+		if upgrade {
 			go m.cutWhenGone(ctx, cancel, id, u)
+		} else {
+			limit = time.AfterFunc(p.Manifest.timeout(), cancel)
+			defer limit.Stop()
 		}
 		rp := &httputil.ReverseProxy{
 			Rewrite: func(pr *httputil.ProxyRequest) {
@@ -244,6 +244,12 @@ func (m *Manager) ProxyHandler() http.Handler {
 			ModifyResponse: func(res *http.Response) error {
 				res.Header.Del("Set-Cookie")
 				res.Header.Del("Content-Security-Policy")
+				// Ein Download darf länger dauern als die Frist: sie gilt bis zu seinem Beginn. Danach
+				// endet er mit der Verbindung des Browsers oder mit dem Plugin.
+				if limit != nil && r.Method == http.MethodGet && res.StatusCode == http.StatusOK && isDownload(res.Header) && limit.Stop() {
+					diag.SetOpenEnd(r.Context())
+					go m.cutWhenGone(ctx, cancel, id, u)
+				}
 				return nil
 			},
 			ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
@@ -264,6 +270,11 @@ func (m *Manager) ProxyHandler() http.Handler {
 				Path: "/" + sub, Status: rec.status, Duration: m.o.Now().Sub(start).Milliseconds(), RequestID: rid})
 		}
 	})
+}
+
+func isDownload(h http.Header) bool {
+	kind, _, err := mime.ParseMediaType(h.Get("Content-Disposition"))
+	return err == nil && kind == "attachment"
 }
 
 // logWord ist, was ein Plugin als Art oder Code einer Aktion ins Log schreiben darf.
