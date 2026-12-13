@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The account menu at the top right now lists every page of your account. Sign in with a passkey, Change password and the order of the navigation were missing there and could only be reached through the sidebar of the account area.
+
 ## 0.9.17
 
 - Sign in with a passkey: fingerprint, face or the PIN of your device instead of username, password and code. Set it up for each device under Account, Sign in with a passkey; this asks for your password and, if you have one, the code of your second factor. Password and code keep working. Needs HTTPS and a host name. The password vault stays separate and locked.

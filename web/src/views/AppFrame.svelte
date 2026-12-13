@@ -25,7 +25,7 @@
   import { badgeCount, badgeText, moreCount } from '../lib/navseen.js'
   import { wikiData } from '../lib/wikistore.svelte.js'
   import { helpUrlForRoute, isHelpKey } from '../lib/help.js'
-  import { accountPath } from '../lib/account.js'
+  import { accountPath, accountPagesFor } from '../lib/account.js'
 
   // navPanel: Name der Leistenbreite (panels.svelte.js); die Wiki-Ansicht hat eine eigene.
   // fitDesk: am Rechner füllt die Seite genau die Höhe des Fensters und rollt nur innen (Zwei-Fenster-
@@ -156,16 +156,18 @@
 
   // Die Einträge des Kontos führen auf die Seiten unter /account (lib/account.js).
   let accountHere = $derived(route.current.view === 'account' ? route.current.page || 'appearance' : '')
+  // Alle Seiten aus derselben Liste wie die Leiste des Kontos, damit im Menü keine fehlt.
+  const userPage = (p) => ({
+    icon: p.icon,
+    // Sprache: die gewählte gleich dahinter (Patrick, 2026-12-11).
+    label: t(p.label) + (p.id === 'language' ? ': ' + (languages.find((l) => l.code === me.language)?.name || t('frame.languageBrowser')) : ''),
+    active: accountHere === p.id,
+    action: () => go(accountPath(p.id)),
+  })
   let userItems = $derived([
-    { icon: 'palette', label: t('appearance.title'), active: accountHere === 'appearance', action: () => go(accountPath('appearance')) },
-    { icon: 'bell', label: t('push.title'), active: accountHere === 'notifications', action: () => go(accountPath('notifications')) },
-    { icon: 'download', label: t('offline.title'), active: accountHere === 'offline', action: () => go(accountPath('offline')) },
-    ...(me.totpEnabled ? [{ icon: 'key', label: t('recovery.title'), active: accountHere === 'recovery', action: () => go(accountPath('recovery')) }] : []),
-    { icon: 'devices', label: t('apppw.title'), active: accountHere === 'devices', action: () => go(accountPath('devices')) },
+    ...accountPagesFor(me).filter((p) => p.id !== 'about').map(userPage),
     { icon: 'help', label: t('help.title'), action: openHelp },
-    { icon: 'info', label: t('about.title'), active: accountHere === 'about', action: () => go(accountPath('about')) },
-    // Sprache als eigene Seite (Patrick, 2026-12-11), im Menü nur ein Eintrag mit der gewählten.
-    { icon: 'globe', label: t('frame.language') + ': ' + (languages.find((l) => l.code === me.language)?.name || t('frame.languageBrowser')), active: accountHere === 'language', action: () => go(accountPath('language')) },
+    ...accountPagesFor(me).filter((p) => p.id === 'about').map(userPage),
     { divider: true },
     { icon: 'logout', label: t('nav.logout'), action: logout },
   ])
