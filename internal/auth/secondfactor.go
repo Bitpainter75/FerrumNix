@@ -122,10 +122,8 @@ func (s *Users) SealPlainTOTP(ctx context.Context) (int, error) {
 // Leerraum, klein geschrieben. ok ist false, wenn sie nicht wie ein Wiederherstellungscode aussieht.
 func NormalizeRecoveryCode(in string) (string, bool) {
 	var b strings.Builder
-	for _, r := range strings.ToLower(in) {
+	for _, r := range strings.ToLower(cleanCode(in)) {
 		switch {
-		case r == '-' || r == ' ' || r == '\t':
-			continue
 		case strings.ContainsRune(recoveryAlphabet, r):
 			b.WriteRune(r)
 		default:

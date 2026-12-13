@@ -5,6 +5,7 @@
 - Sign in with a passkey: fingerprint, face or the PIN of your device instead of username, password and code. Set it up for each device under Account, Sign in with a passkey; this asks for your password and, if you have one, the code of your second factor. Password and code keep working. Needs HTTPS and a host name. The password vault stays separate and locked.
 - Setting a password for an account, resetting its second factor, and "Sign out on all other devices" when changing your own password also remove the passkeys for signing in.
 - Sign-in page: password managers on the phone recognize the fields for username, password and code more reliably, also when they fill them in silently. The same goes for setting up, changing the password and unlocking the vault.
+- Codes of the second factor and recovery codes can be pasted the way apps copy them: with non-breaking spaces, other hyphens, a name in front, or the whole list of recovery codes (the first one is used). Before, a correct code was rejected because of such characters.
 - Password vault: its passkey now carries "(Passwords)" behind the username, so you can tell it apart from the one for signing in.
 - Plugins: when a plugin has been updated while its page is open, a notice asks you to reload; before, the old page kept running and could show nonsense.
 - Diagnostic log: the result of every action a plugin carries out (kind, success or error code, duration), without names or paths.

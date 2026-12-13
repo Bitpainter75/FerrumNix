@@ -2,6 +2,7 @@
   import { instance } from '../lib/instance.svelte.js'
   import { onMount } from 'svelte'
   import { post } from '../lib/api.js'
+  import { codepaste } from '../lib/codepaste.js'
   import { t, errorText } from '../lib/i18n.js'
   import RecoveryCodes from './RecoveryCodes.svelte'
 
@@ -110,7 +111,7 @@
       {/if}
       <label>{t('totp.password')}<input id="password" name="password" type="password" bind:value={password} autocomplete="current-password" required /></label>
       <p class="dim small">{t('totp.passwordHint')}</p>
-      <label>{t('login.code')}<input id="code" name="code" type="text" bind:value={code} inputmode="numeric" autocomplete="one-time-code" maxlength="7" required /></label>
+      <label>{t('login.code')}<input id="code" name="code" type="text" bind:value={code} use:codepaste inputmode="numeric" autocomplete="one-time-code" maxlength="7" required /></label>
       <button class="accent" disabled={busy || !secret}>{t('totp.submit')}</button>
       <p><button type="button" class="link" onclick={logout}>{t('nav.logout')}</button></p>
     </form>

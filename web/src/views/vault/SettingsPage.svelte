@@ -8,6 +8,7 @@
   import ContextMenu from '../files/ContextMenu.svelte'
   import { longpress } from '../files/press.js'
   import RecoveryKeyBox from './RecoveryKeyBox.svelte'
+  import { codepaste } from '../../lib/codepaste.js'
   import { t, errorText } from '../../lib/i18n.js'
   import { AUTOLOCK_CHOICES } from '../../lib/vault.js'
   import { vault, saveVaultSettings, renewRecovery, ownPublicKey, loadPasskeys, registerPasskey, removePasskey } from '../../lib/vaultstore.svelte.js'
@@ -154,7 +155,7 @@
       {#if !st.totpEnabled}<p class="dim small">{t('vault.requireTotpNeeds')}</p>{/if}
       {#if askCode}
         <div class="row">
-          <input bind:value={code} inputmode="numeric" autocomplete="one-time-code" placeholder={t('vault.code')} aria-label={t('vault.code')} />
+          <input bind:value={code} use:codepaste inputmode="numeric" autocomplete="one-time-code" placeholder={t('vault.code')} aria-label={t('vault.code')} />
           <button class="accent" onclick={() => setRequire(false)}>{t('vault.confirm')}</button>
           <button onclick={() => { askCode = false; code = '' }}>{t('vault.cancel')}</button>
         </div>

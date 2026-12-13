@@ -5,6 +5,7 @@
   import Icon from '../Icon.svelte'
   import ContextMenu from '../files/ContextMenu.svelte'
   import { longpress } from '../files/press.js'
+  import { codepaste } from '../../lib/codepaste.js'
   import { t, errorText } from '../../lib/i18n.js'
   import { formatDateTime } from '../../lib/format.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
@@ -113,7 +114,7 @@
       <label>{t('passkeys.label')}<input name="label" type="text" bind:value={label} maxlength="80" autocomplete="off" required /></label>
       <label>{t('apppw.confirmPassword')}<input name="password" type="password" bind:value={password} autocomplete="current-password" required /></label>
       {#if me.totpEnabled}
-        <label>{t('login.code')}<input name="code" type="text" bind:value={code} inputmode="numeric" autocomplete="one-time-code" maxlength="16" required /></label>
+        <label>{t('login.code')}<input name="code" type="text" bind:value={code} use:codepaste inputmode="numeric" autocomplete="one-time-code" maxlength="16" required /></label>
       {/if}
       <div class="page-actions"><button class="accent" disabled={busy || !label.trim()}><Icon name="fingerprint" size={16} /> {t('passkeys.add')}</button></div>
     </form>

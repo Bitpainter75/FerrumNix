@@ -7,6 +7,7 @@
   // Tresor löschen (Neuanfang) kann nur ein Administrator.
   import Icon from '../Icon.svelte'
   import RecoveryKeyBox from './RecoveryKeyBox.svelte'
+  import { codepaste } from '../../lib/codepaste.js'
   import { t, errorText } from '../../lib/i18n.js'
   import { onMount } from 'svelte'
   import { vault, setupVault, unlockWithPassword, unlockWithRecovery, unlockWithPasskey, loadPasskeys, passkeysHere } from '../../lib/vaultstore.svelte.js'
@@ -153,7 +154,7 @@
           <label>{t('vault.loginPassword')}<input id="password" name="password" type="password" bind:value={password} autocomplete="current-password" required autofocus /></label>
         {/if}
         {#if needCode}
-          <label>{t('vault.code')}<input bind:value={code} inputmode="numeric" autocomplete="one-time-code" maxlength="11" required /></label>
+          <label>{t('vault.code')}<input bind:value={code} use:codepaste inputmode="numeric" autocomplete="one-time-code" maxlength="11" required /></label>
         {/if}
         {#if error}<p class="error">{error}</p>{/if}
         <div class="page-actions">

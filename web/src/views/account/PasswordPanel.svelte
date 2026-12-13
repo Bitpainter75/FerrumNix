@@ -4,6 +4,7 @@
   // Kennwort neu; der Server speichert Kennwort und Verpackung in einem Schritt.
   import { onMount } from 'svelte'
   import { get, post } from '../../lib/api.js'
+  import { codepaste } from '../../lib/codepaste.js'
   import { t, errorText } from '../../lib/i18n.js'
   import { instance } from '../../lib/instance.svelte.js'
   import { navigate } from '../../lib/router.svelte.js'
@@ -92,7 +93,7 @@
       <label>{t('password.repeat')}<input id="confirm-password" name="confirm-password" type="password" bind:value={newPw2} autocomplete="new-password" minlength={minLen} required /></label>
       <p class="dim small">{t('password.minLength', { n: minLen })}</p>
       {#if me.totpEnabled}
-        <label>{t('login.code')}<input bind:value={code} inputmode="numeric" autocomplete="one-time-code" maxlength="11" required /></label>
+        <label>{t('login.code')}<input bind:value={code} use:codepaste inputmode="numeric" autocomplete="one-time-code" maxlength="11" required /></label>
       {/if}
       <label class="check"><input type="checkbox" bind:checked={endOthers} /> {t('password.endOthers')}</label>
     </form>

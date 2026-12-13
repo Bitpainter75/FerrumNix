@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // TOTP nach RFC 6238 mit den Werten, die jede Authenticator-App versteht: SHA-1, sechs
@@ -63,11 +64,22 @@ func hotp(key []byte, counter uint64) string {
 	return fmt.Sprintf("%0*d", totpDigits, bin%1_000_000)
 }
 
+// cleanCode entfernt, was beim Kopieren aus Apps mitkommt: Leerzeichen aller Art (auch geschützte
+// und schmale), Bindestriche aller Art und unsichtbare Zeichen.
+func cleanCode(code string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || unicode.In(r, unicode.Z, unicode.Pd, unicode.Cf, unicode.Cc) {
+			return -1
+		}
+		return r
+	}, code)
+}
+
 // VerifyTOTP prüft code für den Zeitpunkt t. Bei Erfolg kommt der Zähler des getroffenen
 // Fensters zurück. Der Aufrufer muss ihn speichern und nur größere Zähler annehmen; erst das
 // verhindert, dass ein mitgelesener Code ein zweites Mal gilt.
 func VerifyTOTP(secret, code string, t time.Time) (counter int64, ok bool) {
-	code = strings.ReplaceAll(strings.TrimSpace(code), " ", "")
+	code = cleanCode(code)
 	if len(code) != totpDigits {
 		return 0, false
 	}

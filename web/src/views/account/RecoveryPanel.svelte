@@ -3,6 +3,7 @@
   // verlangen einen Code aus der Authenticator-App oder das Kennwort und machen alle alten ungültig.
   import RecoveryCodes from '../RecoveryCodes.svelte'
   import { post } from '../../lib/api.js'
+  import { codepaste } from '../../lib/codepaste.js'
   import { t, errorText } from '../../lib/i18n.js'
 
   let { me } = $props()
@@ -50,7 +51,7 @@
         <label><input type="radio" bind:group={method} value="password" /> {t('recovery.byPassword')}</label>
       </div>
       {#if method === 'code'}
-        <label>{t('login.code')}<input bind:value={code} inputmode="numeric" autocomplete="one-time-code" maxlength="7" required /></label>
+        <label>{t('login.code')}<input bind:value={code} use:codepaste inputmode="numeric" autocomplete="one-time-code" maxlength="7" required /></label>
       {:else}
         <label>{t('login.password')}<input type="password" bind:value={password} autocomplete="current-password" required /></label>
       {/if}

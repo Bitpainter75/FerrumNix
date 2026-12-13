@@ -5,6 +5,7 @@
   import { loginWithPasskey } from '../lib/loginpasskeys.js'
   import { loginPasskeySupport } from '../lib/passkey.js'
   import { post } from '../lib/api.js'
+  import { codepaste } from '../lib/codepaste.js'
   import { t, errorText, currentLanguage } from '../lib/i18n.js'
   import { helpUrl } from '../lib/help.js'
 
@@ -77,11 +78,11 @@
     {#if needCode}
       {#if useRecovery}
         <!-- svelte-ignore a11y_autofocus -->
-        <label>{t('login.recoveryCode')}<input id="recovery-code" name="code" type="text" bind:value={code} autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="16" placeholder="xxxxx-xxxxx" autofocus required /></label>
+        <label>{t('login.recoveryCode')}<input id="recovery-code" name="code" type="text" bind:value={code} use:codepaste={true} autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="16" placeholder="xxxxx-xxxxx" autofocus required /></label>
       {:else}
         <!-- Platz für 16 Zeichen: auch ein Wiederherstellungscode gilt hier und wird nicht abgeschnitten. -->
         <!-- svelte-ignore a11y_autofocus -->
-        <label>{t('login.code')}<input id="code" name="code" type="text" bind:value={code} inputmode="numeric" autocomplete="one-time-code" maxlength="16" autofocus required /></label>
+        <label>{t('login.code')}<input id="code" name="code" type="text" bind:value={code} use:codepaste inputmode="numeric" autocomplete="one-time-code" maxlength="16" autofocus required /></label>
       {/if}
       <p><button type="button" class="link" onclick={() => { useRecovery = !useRecovery; code = '' }}>{useRecovery ? t('login.useApp') : t('login.useRecovery')}</button></p>
     {/if}
