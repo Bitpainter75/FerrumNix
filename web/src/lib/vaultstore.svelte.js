@@ -35,6 +35,7 @@ import {
 	wrapItemKey,
 	wrapWithPassword
 } from './vaultcrypto.js'
+import { t } from './i18n.js'
 import { normalizeEntry, withHistory, copyTitle } from './vault.js'
 import { parsePins, shouldBootstrap, bootstrapPins, withPin, pinState, splitPending, formatFingerprint, MAX_PINS } from './vaultpins.js'
 import { createPasskey, getPasskey, passkeyError, rememberPasskey, forgetPasskey, rememberedPasskeys, localPasskeys } from './passkey.js'
@@ -815,7 +816,9 @@ export async function registerPasskey(password, label) {
 		const begin = await post(base + '/passkeys/register/begin', {})
 		let cred
 		try {
-			cred = await createPasskey(begin, rpId(), 'FerrumNix')
+			// Der Zusatz unterscheidet ihn in der Auswahl des Geräts vom Passkey der Anmeldung.
+			const name = `${begin.user.name} (${t('vault.title')})`
+			cred = await createPasskey({ ...begin, user: { ...begin.user, name, displayName: name } }, rpId(), 'FerrumNix')
 		} catch (err) {
 			throw codeError(passkeyError(err))
 		}
@@ -863,15 +866,15 @@ export async function removePasskey(p) {
 	await loadPasskeys()
 }
 
-// unlockWithPasskey entsperrt mit Fingerabdruck oder Gesicht. allow leer: Auswahl über den
-// Browser. Gilt die Verpackung mit dem Kennwort nicht mehr (Administrator hat das Kennwort
+// unlockWithPasskey entsperrt mit Fingerabdruck oder Gesicht. allow leer: alle Passkeys des
+// Tresors für diese Adresse (nicht die der Anmeldung, die öffnen ihn nicht). Gilt die Verpackung mit dem Kennwort nicht mehr (Administrator hat das Kennwort
 // gesetzt) und ist password angegeben, wird mit dem aktuellen Kennwort neu verpackt.
 export async function unlockWithPasskey(allow = [], password = '') {
 	const uid = vault.state.userId
 	const begin = await post(base + '/passkeys/unlock/begin', { rpId: rpId() })
 	let a
 	try {
-		a = await getPasskey(begin.challenge, rpId(), allow)
+		a = await getPasskey(begin.challenge, rpId(), allow.length ? allow : begin.credentials)
 	} catch (err) {
 		throw codeError(passkeyError(err))
 	}

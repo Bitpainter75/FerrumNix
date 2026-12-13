@@ -123,7 +123,9 @@
       <li>{t('vault.setupPoint3')}</li>
     </ul>
     <form onsubmit={setup}>
-      <label>{t('vault.loginPassword')}<input type="password" bind:value={password} autocomplete="current-password" required /></label>
+      <!-- Für Passwort-Manager: zu welchem Konto das Kennwort gehört. -->
+      <input class="pm-user" name="username" type="text" value={me.username} autocomplete="username" readonly tabindex="-1" aria-hidden="true" />
+      <label>{t('vault.loginPassword')}<input id="password" name="password" type="password" bind:value={password} autocomplete="current-password" required /></label>
       {#if error}<p class="error">{error}</p>{/if}
       <div class="page-actions"><button class="accent" disabled={busy || !password}>{busy ? t('vault.working') : t('vault.setupSubmit')}</button></div>
     </form>
@@ -142,12 +144,13 @@
       {/if}
       <p class="dim">{mode === 'recovery' ? t('vault.unlockRecoveryIntro') : t('vault.unlockIntro')}</p>
       <form onsubmit={unlock}>
+        <input class="pm-user" name="username" type="text" value={me.username} autocomplete="username" readonly tabindex="-1" aria-hidden="true" />
         {#if mode === 'recovery'}
           <label>{t('vault.recoveryKey')}<input bind:value={recovery} autocomplete="off" spellcheck="false" class="mono" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" required /></label>
-          <label>{t('vault.currentLoginPassword')}<input type="password" bind:value={password} autocomplete="current-password" required /></label>
+          <label>{t('vault.currentLoginPassword')}<input id="password" name="password" type="password" bind:value={password} autocomplete="current-password" required /></label>
         {:else}
           <!-- svelte-ignore a11y_autofocus -->
-          <label>{t('vault.loginPassword')}<input type="password" bind:value={password} autocomplete="current-password" required autofocus /></label>
+          <label>{t('vault.loginPassword')}<input id="password" name="password" type="password" bind:value={password} autocomplete="current-password" required autofocus /></label>
         {/if}
         {#if needCode}
           <label>{t('vault.code')}<input bind:value={code} inputmode="numeric" autocomplete="one-time-code" maxlength="11" required /></label>

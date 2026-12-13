@@ -87,7 +87,8 @@ type PluginRoutes interface {
 }
 
 type Server struct {
-	o Options
+	o         Options
+	passkeyCh *passkeyChallenges
 }
 
 // Das PWA-Manifest kennt nicht jede Typtabelle des Systems; ohne Eintrag käme es als
@@ -109,7 +110,7 @@ func New(o Options) *Server {
 	if o.Modules == nil {
 		o.Modules = modules.NewRegistry()
 	}
-	return &Server{o: o}
+	return &Server{o: o, passkeyCh: newPasskeyChallenges()}
 }
 
 // Handler gibt den vollständigen HTTP-Handler zurück.
@@ -148,6 +149,7 @@ func (s *Server) Handler() http.Handler {
 		mux.Handle("GET /api/notifications", s.requireUser(false, http.HandlerFunc(s.handleNotifications)))
 		mux.Handle("POST /api/notifications/read", s.requireUser(false, http.HandlerFunc(s.handleNotificationsRead)))
 	}
+	s.passkeyRoutes(mux)
 	s.pushRoutes(mux)
 	s.diagRoutes(mux)
 	s.pluginRoutes(mux)

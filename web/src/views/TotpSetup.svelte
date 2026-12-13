@@ -108,9 +108,9 @@
         <p class="secret">{grouped}</p>
         <p><a href={uri}>{t('totp.open')}</a></p>
       {/if}
-      <label>{t('totp.password')}<input type="password" bind:value={password} autocomplete="current-password" required /></label>
+      <label>{t('totp.password')}<input id="password" name="password" type="password" bind:value={password} autocomplete="current-password" required /></label>
       <p class="dim small">{t('totp.passwordHint')}</p>
-      <label>{t('login.code')}<input bind:value={code} inputmode="numeric" autocomplete="one-time-code" maxlength="7" required /></label>
+      <label>{t('login.code')}<input id="code" name="code" type="text" bind:value={code} inputmode="numeric" autocomplete="one-time-code" maxlength="7" required /></label>
       <button class="accent" disabled={busy || !secret}>{t('totp.submit')}</button>
       <p><button type="button" class="link" onclick={logout}>{t('nav.logout')}</button></p>
     </form>

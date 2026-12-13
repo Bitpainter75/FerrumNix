@@ -442,6 +442,20 @@ body.fnx-offline [data-write] {
   --foot-bg: var(--surface);
 }
 
+/* Benutzername neben einem Kennwortfeld nur für Passwort-Manager: im Formular vorhanden, aber
+   unsichtbar (display: none übergehen sie). */
+.pm-user {
+  position: absolute;
+  width: 1px !important;
+  height: 1px !important;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
 /* Knöpfe am Ende einer Seite, die früher ein Dialog war (Konto, Postfächer, Adressbücher):
    dort, wo sonst der Fuß des Dialogs stand, links bündig unter dem Inhalt. */
 .page-actions {

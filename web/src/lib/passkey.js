@@ -1,5 +1,5 @@
-// Passkeys zum Entsperren des Passwort-Tresors mit Fingerabdruck oder Gesicht (WebAuthn mit der
-// PRF-Erweiterung). Hier nur der Teil, der mit dem Browser spricht, und reine Hilfen; Schlüssel
+// Passkeys (WebAuthn) für zwei getrennte Zwecke: die Anmeldung an FerrumNix (ersetzt Kennwort und
+// Code) und das Entsperren des Passwort-Tresors (mit der PRF-Erweiterung). Hier nur der Teil, der mit dem Browser spricht, und reine Hilfen; Schlüssel
 // und Verpackung in vaultcrypto.js, der Ablauf in vaultstore.svelte.js.
 import { b64u, fromB64u, PRF_INPUT } from './vaultcrypto.js'
 
@@ -26,6 +26,15 @@ export async function passkeySupport(w = globalThis) {
 		return 'no'
 	}
 	return 'maybe'
+}
+
+// loginPasskeySupport: 'yes', 'insecure' (kein HTTPS), 'address' (über eine IP-Adresse geöffnet;
+// Passkeys verlangen einen Rechnernamen) oder 'no'. Die PRF-Erweiterung braucht die Anmeldung nicht.
+export function loginPasskeySupport(w = globalThis) {
+	const host = w.location?.hostname || ''
+	if (/^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(':')) return 'address'
+	if (w.isSecureContext === false) return 'insecure'
+	return w.PublicKeyCredential && w.navigator?.credentials?.create ? 'yes' : 'no'
 }
 
 // Auf diesem Gerät eingerichtete Passkeys (Kennungen) je Konto, damit die Sperrseite den Knopf
@@ -88,8 +97,9 @@ function prfResult(cred) {
 }
 
 // createPasskey legt den Passkey an und liefert die Angaben für den Server und, wenn das Gerät
-// sie schon beim Anlegen liefert, die PRF-Ausgabe.
-export async function createPasskey(begin, rpId, rpName) {
+// sie schon beim Anlegen liefert, die PRF-Ausgabe. login: Passkey der Anmeldung, er muss ohne
+// Benutzernamen auffindbar sein und darf auch auf einem Sicherheitsschlüssel oder Handy liegen.
+export async function createPasskey(begin, rpId, rpName, { login = false } = {}) {
 	const cred = await navigator.credentials.create({
 		publicKey: {
 			rp: { id: rpId, name: rpName },
@@ -100,11 +110,13 @@ export async function createPasskey(begin, rpId, rpName) {
 				{ type: 'public-key', alg: -8 },
 				{ type: 'public-key', alg: -257 }
 			],
-			authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'preferred', requireResidentKey: false, userVerification: 'required' },
+			authenticatorSelection: login
+				? { residentKey: 'required', requireResidentKey: true, userVerification: 'required' }
+				: { authenticatorAttachment: 'platform', residentKey: 'preferred', requireResidentKey: false, userVerification: 'required' },
 			attestation: 'none',
 			excludeCredentials: (begin.exclude || []).map((id) => ({ type: 'public-key', id: fromB64u(id) })),
 			timeout: 120000,
-			extensions: { prf: { eval: { first: PRF_INPUT } } }
+			...(login ? {} : { extensions: { prf: { eval: { first: PRF_INPUT } } } })
 		}
 	})
 	const prf = prfResult(cred)
@@ -118,8 +130,8 @@ export async function createPasskey(begin, rpId, rpName) {
 }
 
 // getPasskey meldet sich mit einem Passkey an und fragt dabei die PRF-Ausgabe ab. allow: Liste
-// von Kennungen; leer heißt Auswahl über den Browser (auffindbare Passkeys).
-export async function getPasskey(challenge, rpId, allow) {
+// von Kennungen; leer heißt Auswahl über den Browser (auffindbare Passkeys). login: ohne PRF.
+export async function getPasskey(challenge, rpId, allow, { login = false } = {}) {
 	const cred = await navigator.credentials.get({
 		publicKey: {
 			rpId,
@@ -127,7 +139,7 @@ export async function getPasskey(challenge, rpId, allow) {
 			allowCredentials: (allow || []).map((id) => ({ type: 'public-key', id: fromB64u(id) })),
 			userVerification: 'required',
 			timeout: 120000,
-			extensions: { prf: { eval: { first: PRF_INPUT } } }
+			...(login ? {} : { extensions: { prf: { eval: { first: PRF_INPUT } } } })
 		}
 	})
 	return {
@@ -136,6 +148,16 @@ export async function getPasskey(challenge, rpId, allow) {
 		authenticatorData: b64u(new Uint8Array(cred.response.authenticatorData)),
 		signature: b64u(new Uint8Array(cred.response.signature)),
 		prfOutput: prfResult(cred).output
+	}
+}
+
+// forgetOnDevice bittet den Passwort-Manager des Geräts, einen Passkey zu vergessen, den der Server
+// nicht (mehr) kennt. Nicht jeder Browser kann das.
+export async function forgetOnDevice(rpId, credentialId) {
+	try {
+		await globalThis.PublicKeyCredential?.signalUnknownCredential?.({ rpId, credentialId })
+	} catch {
+		// nichts
 	}
 }
 

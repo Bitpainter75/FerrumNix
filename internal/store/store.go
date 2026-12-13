@@ -1837,4 +1837,20 @@ CREATE TABLE plugin_config (
 	value TEXT NOT NULL
 );
 `,
+	// 52: Anmeldung mit Passkey (Patrick, 2026-12-13): je Gerät ein Passkey, der Kennwort und Code
+	// ersetzt. Getrennt von vault_passkeys (Migration 42), die nur den Tresor öffnen.
+	`
+CREATE TABLE login_passkeys (
+	id            INTEGER PRIMARY KEY,
+	user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	credential_id TEXT    NOT NULL UNIQUE,
+	public_key    BLOB    NOT NULL,
+	rp_id         TEXT    NOT NULL,
+	sign_count    INTEGER NOT NULL DEFAULT 0,
+	label         TEXT    NOT NULL,
+	created_at    INTEGER NOT NULL,
+	last_used_at  INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX login_passkeys_user ON login_passkeys(user_id);
+`,
 }

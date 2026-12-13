@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { passkeySupport, rememberedPasskeys, rememberPasskey, forgetPasskey, localPasskeys, deviceLabel, passkeyError } from './passkey.js'
+import { passkeySupport, rememberedPasskeys, rememberPasskey, forgetPasskey, localPasskeys, deviceLabel, passkeyError, loginPasskeySupport } from './passkey.js'
 
 function memStore() {
 	const m = new Map()
@@ -51,5 +51,16 @@ describe('manifest', () => {
 		expect(sc.name).toBe('Passwörter')
 		expect(sc.icons.some((i) => i.sizes === '96x96' && i.src.startsWith('/'))).toBe(true)
 		for (const i of sc.icons) expect(() => readFileSync(new URL('../../public' + i.src, import.meta.url))).not.toThrow()
+	})
+})
+
+describe('login passkeys', () => {
+	it('needs a host name, a secure context and the browser API', () => {
+		const w = { isSecureContext: true, location: { hostname: 'cloud.example.org' }, PublicKeyCredential: {}, navigator: { credentials: { create() {} } } }
+		expect(loginPasskeySupport(w)).toBe('yes')
+		expect(loginPasskeySupport({ ...w, location: { hostname: '192.168.1.5' } })).toBe('address')
+		expect(loginPasskeySupport({ ...w, location: { hostname: '[fd00::1]' } })).toBe('address')
+		expect(loginPasskeySupport({ ...w, isSecureContext: false })).toBe('insecure')
+		expect(loginPasskeySupport({ ...w, PublicKeyCredential: undefined })).toBe('no')
 	})
 })

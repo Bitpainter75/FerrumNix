@@ -21,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
+	"github.com/Bitpainter75/FerrumNix/internal/webauthn"
 )
 
 const (
@@ -185,7 +186,7 @@ func (m *Module) handlePasskeyRegister(w http.ResponseWriter, r *http.Request) {
 	req.Label = strings.TrimSpace(req.Label)
 	cdj, ok1 := decodeB64(req.ClientDataJSON)
 	att, ok2 := decodeB64(req.AttestationObject)
-	if !ok1 || !ok2 || !validRPID(req.RPID) || req.Label == "" || utf8.RuneCountInString(req.Label) > maxLabel ||
+	if !ok1 || !ok2 || !webauthn.ValidRPID(req.RPID) || req.Label == "" || utf8.RuneCountInString(req.Label) > maxLabel ||
 		len(req.PRFSalt) < 16 || !validBlob(req.PRFSalt, 128) || !validBlob(req.Wrap, maxKeyBlob) {
 		writeError(w, http.StatusBadRequest, "invalid_passkey")
 		return
@@ -201,7 +202,7 @@ func (m *Module) handlePasskeyRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ch := m.passkeyCh.take(chKey(u.ID, "register"), m.now())
-	reg, err := verifyRegistration(cdj, att, ch, req.RPID, r.Header.Get("Origin"))
+	reg, err := webauthn.VerifyRegistration(cdj, att, ch, req.RPID, r.Header.Get("Origin"))
 	if err != nil {
 		m.log.Info("vault passkey registration rejected", "user", u.ID, "error", err)
 		writeError(w, http.StatusBadRequest, "invalid_passkey")
@@ -324,7 +325,7 @@ func (m *Module) handlePasskeyUnlock(w http.ResponseWriter, r *http.Request) {
 		m.internal(w, "passkey", err)
 		return
 	}
-	newCount, err := verifyAssertion(cdj, ad, sig, ch, pub, rpID, r.Header.Get("Origin"), uint32(count))
+	newCount, err := webauthn.VerifyAssertion(cdj, ad, sig, ch, pub, rpID, r.Header.Get("Origin"), uint32(count))
 	if err != nil {
 		m.log.Info("vault passkey unlock rejected", "user", u.ID, "error", err)
 		writeError(w, http.StatusUnauthorized, "invalid_passkey")

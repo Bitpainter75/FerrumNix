@@ -17,6 +17,8 @@ import (
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
 	"github.com/Bitpainter75/FerrumNix/internal/modules/accounts"
 	"github.com/Bitpainter75/FerrumNix/internal/notify"
+
+	"github.com/Bitpainter75/FerrumNix/internal/webauthn/webauthntest"
 )
 
 func attEnv(t *testing.T, maxMB int) (*env, string) {
@@ -231,7 +233,7 @@ func TestAdminVaultReset(t *testing.T) {
 	ben.setup()
 	anna.addItem(id(1), "")
 	anna.upload(id(1), aid(1), make([]byte, 64))
-	anna.registerPasskey(newSoftAuth(t), "Handy")
+	anna.registerPasskey(webauthntest.New(), "Handy")
 	anna.v("POST", "/shares", map[string]any{"kind": "item", "targetId": id(1), "userId": ben.user.ID,
 		"keys": []any{map[string]any{"userId": ben.user.ID, "wrapped": blob("rsa"), "keyVersion": 1}}})
 	call := func(as auth.User, uid int64, body string) int {

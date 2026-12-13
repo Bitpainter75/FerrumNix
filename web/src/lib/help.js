@@ -37,6 +37,7 @@ const accountChapters = {
   offline: '13-mobile.html',
   devices: '06-contacts-calendar.html',
   password: '01-welcome.html',
+  passkeys: '01-welcome.html',
   about: '14-administration.html',
 }
 

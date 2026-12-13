@@ -8,6 +8,7 @@ export const accountPages = [
   { id: 'language', icon: 'globe', label: 'frame.language' },
   { id: 'navigation', icon: 'sidebar', label: 'navlayout.title' },
   { id: 'password', icon: 'password', label: 'password.title' },
+  { id: 'passkeys', icon: 'fingerprint', label: 'passkeys.title' },
   { id: 'notifications', icon: 'bell', label: 'push.title' },
   { id: 'offline', icon: 'download', label: 'offline.title' },
   { id: 'devices', icon: 'devices', label: 'apppw.title' },

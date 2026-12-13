@@ -1,10 +1,9 @@
-package vault
-
-// Kleiner eigener Prüfer für WebAuthn (Passkeys) zum Entsperren des Tresors mit Fingerabdruck
-// oder Gesicht: Registrierung (Attestierung "none", die Aussage des Geräts wird nicht geprüft,
+// Package webauthn ist ein kleiner eigener Prüfer für Passkeys. Ihn nutzen die Anmeldung
+// (internal/server) und das Entsperren des Passwort-Tresors (internal/modules/vault): Registrierung (Attestierung "none", die Aussage des Geräts wird nicht geprüft,
 // nur Herkunft, Challenge, Flags und der öffentliche Schlüssel) und Anmeldung (Signatur über
 // authenticatorData und den Hash von clientDataJSON). Unterstützt ES256, RS256 und EdDSA; dafür
 // genügt ein kleiner CBOR-Leser.
+package webauthn
 
 import (
 	"bytes"
@@ -33,14 +32,14 @@ const (
 
 // Flags in authenticatorData.
 const (
-	flagUP = 0x01
-	flagUV = 0x04
-	flagAT = 0x40
+	FlagUP = 0x01
+	FlagUV = 0x04
+	FlagAT = 0x40
 )
 
-var errWebAuthn = errors.New("webauthn verification failed")
+var ErrVerification = errors.New("webauthn verification failed")
 
-func waErr(why string) error { return errors.Join(errWebAuthn, errors.New(why)) }
+func waErr(why string) error { return errors.Join(ErrVerification, errors.New(why)) }
 
 // --- CBOR (nur was WebAuthn braucht) ---
 
@@ -175,15 +174,16 @@ type clientData struct {
 	CrossOrigin bool   `json:"crossOrigin"`
 }
 
-// originAllowed: https mit dem Rechner der RP-ID oder einer Unterdomain davon; http nur für
-// localhost (sicherer Kontext ohne TLS).
+// originAllowed: https mit genau dem Rechner der RP-ID, nie eine Unterdomain: die Oberfläche nimmt
+// immer ihren eigenen Rechnernamen als RP-ID, und eine fremde Seite auf einer Unterdomain soll
+// keine Anmeldung abfangen können. http nur für localhost (sicherer Kontext ohne TLS).
 func originAllowed(origin, rpID string) bool {
 	u, err := url.Parse(origin)
 	if err != nil || u.Host == "" || u.Path != "" {
 		return false
 	}
 	host := strings.ToLower(u.Hostname())
-	if host != rpID && !strings.HasSuffix(host, "."+rpID) {
+	if host != rpID {
 		return false
 	}
 	switch u.Scheme {
@@ -195,8 +195,8 @@ func originAllowed(origin, rpID string) bool {
 	return false
 }
 
-// validRPID: Rechnername in Kleinbuchstaben ohne Port.
-func validRPID(s string) bool {
+// ValidRPID: Rechnername in Kleinbuchstaben ohne Port.
+func ValidRPID(s string) bool {
 	if s == "" || len(s) > 253 || strings.HasPrefix(s, ".") || strings.HasSuffix(s, ".") {
 		return false
 	}
@@ -231,6 +231,17 @@ func checkClientData(raw []byte, typ string, challenge []byte, rpID, requestOrig
 	return nil
 }
 
+// Challenge liest die Challenge aus clientDataJSON, ohne etwas zu prüfen. Für Aufrufer, die ihre
+// Challenges an einer Signatur erkennen statt sie zu speichern.
+func Challenge(clientDataJSON []byte) ([]byte, bool) {
+	var cd clientData
+	if json.Unmarshal(clientDataJSON, &cd) != nil {
+		return nil, false
+	}
+	b, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(cd.Challenge, "="))
+	return b, err == nil
+}
+
 type authData struct {
 	rpIDHash  []byte
 	flags     byte
@@ -247,7 +258,7 @@ func parseAuthData(b []byte) (authData, error) {
 	a.rpIDHash = b[:32]
 	a.flags = b[32]
 	a.signCount = binary.BigEndian.Uint32(b[33:37])
-	if a.flags&flagAT != 0 {
+	if a.flags&FlagAT != 0 {
 		rest := b[37:]
 		if len(rest) < 18 {
 			return a, waErr("attested data short")
@@ -341,16 +352,16 @@ func verifySignature(coseKey, signed, sig []byte) error {
 	return nil
 }
 
-// registration ist das Ergebnis einer geprüften Registrierung.
-type registration struct {
+// Registration ist das Ergebnis einer geprüften Registrierung.
+type Registration struct {
 	CredentialID []byte
 	PublicKey    []byte
 	SignCount    uint32
 }
 
-// verifyRegistration prüft eine Registrierung (navigator.credentials.create).
-func verifyRegistration(clientDataJSON, attestationObject, challenge []byte, rpID, requestOrigin string) (registration, error) {
-	var out registration
+// VerifyRegistration prüft eine Registrierung (navigator.credentials.create).
+func VerifyRegistration(clientDataJSON, attestationObject, challenge []byte, rpID, requestOrigin string) (Registration, error) {
+	var out Registration
 	if err := checkClientData(clientDataJSON, "webauthn.create", challenge, rpID, requestOrigin); err != nil {
 		return out, err
 	}
@@ -375,22 +386,22 @@ func verifyRegistration(clientDataJSON, attestationObject, challenge []byte, rpI
 	if !bytes.Equal(a.rpIDHash, rh[:]) {
 		return out, waErr("rp id")
 	}
-	if a.flags&flagUP == 0 || a.flags&flagUV == 0 {
+	if a.flags&FlagUP == 0 || a.flags&FlagUV == 0 {
 		return out, waErr("user verification")
 	}
-	if a.flags&flagAT == 0 || len(a.credID) == 0 {
+	if a.flags&FlagAT == 0 || len(a.credID) == 0 {
 		return out, waErr("no credential")
 	}
 	if _, _, err := parseCOSEKey(a.coseKey); err != nil {
 		return out, err
 	}
-	return registration{CredentialID: a.credID, PublicKey: a.coseKey, SignCount: a.signCount}, nil
+	return Registration{CredentialID: a.credID, PublicKey: a.coseKey, SignCount: a.signCount}, nil
 }
 
-// verifyAssertion prüft eine Anmeldung (navigator.credentials.get) gegen den gespeicherten
+// VerifyAssertion prüft eine Anmeldung (navigator.credentials.get) gegen den gespeicherten
 // Schlüssel und liefert den neuen Zähler. Ein Zähler, der nicht steigt, obwohl beide Seiten
 // zählen, deutet auf einen kopierten Schlüssel und wird abgewiesen.
-func verifyAssertion(clientDataJSON, authenticatorData, signature, challenge, coseKey []byte, rpID, requestOrigin string, storedCount uint32) (uint32, error) {
+func VerifyAssertion(clientDataJSON, authenticatorData, signature, challenge, coseKey []byte, rpID, requestOrigin string, storedCount uint32) (uint32, error) {
 	if err := checkClientData(clientDataJSON, "webauthn.get", challenge, rpID, requestOrigin); err != nil {
 		return 0, err
 	}
@@ -402,7 +413,7 @@ func verifyAssertion(clientDataJSON, authenticatorData, signature, challenge, co
 	if !bytes.Equal(a.rpIDHash, rh[:]) {
 		return 0, waErr("rp id")
 	}
-	if a.flags&flagUP == 0 || a.flags&flagUV == 0 {
+	if a.flags&FlagUP == 0 || a.flags&FlagUV == 0 {
 		return 0, waErr("user verification")
 	}
 	ch := sha256.Sum256(clientDataJSON)

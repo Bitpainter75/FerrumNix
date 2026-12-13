@@ -13,6 +13,7 @@
   import RecoveryPanel from '../account/RecoveryPanel.svelte'
   import AboutPanel from '../account/AboutPanel.svelte'
   import PasswordPanel from '../account/PasswordPanel.svelte'
+  import PasskeysPanel from '../account/PasskeysPanel.svelte'
   import NavigationPanel from '../account/NavigationPanel.svelte'
   import LanguagePanel from '../account/LanguagePanel.svelte'
   import { t } from '../../lib/i18n.js'
@@ -66,6 +67,8 @@
         <NavigationPanel />
       {:else if current === 'password'}
         <PasswordPanel {me} />
+      {:else if current === 'passkeys'}
+        <PasskeysPanel {me} />
       {:else if current === 'notifications'}
         <PushPanel {me} />
       {:else if current === 'offline'}

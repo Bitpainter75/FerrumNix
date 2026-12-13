@@ -16,6 +16,8 @@ export const instance = $state({
   trashDays: 30,
   // Mindestlänge neuer Kennwörter.
   minPasswordLength: 8,
+  // Es gibt Passkeys für die Anmeldung; erst dann zeigt die Anmeldeseite den Knopf.
+  passkeyLogin: false,
   // Version des eigenen Logos; leer heißt FerrumNix-Logo.
   logo: '',
 })

@@ -85,9 +85,11 @@
       <p class="note card">{vaultState.passwordStale ? t('password.vaultStale') : t('password.vaultHint')}</p>
     {/if}
     <form id="password-change" onsubmit={submit}>
-      <label>{t('password.old')}<input type="password" bind:value={oldPw} autocomplete="current-password" required /></label>
-      <label>{t('password.new')}<input type="password" bind:value={newPw} autocomplete="new-password" minlength={minLen} required /></label>
-      <label>{t('password.repeat')}<input type="password" bind:value={newPw2} autocomplete="new-password" minlength={minLen} required /></label>
+      <!-- Für Passwort-Manager: zu welchem Konto das Kennwort gehört. -->
+      <input class="pm-user" name="username" type="text" value={me.username} autocomplete="username" readonly tabindex="-1" aria-hidden="true" />
+      <label>{t('password.old')}<input id="old-password" name="old-password" type="password" bind:value={oldPw} autocomplete="current-password" required /></label>
+      <label>{t('password.new')}<input id="new-password" name="new-password" type="password" bind:value={newPw} autocomplete="new-password" minlength={minLen} required /></label>
+      <label>{t('password.repeat')}<input id="confirm-password" name="confirm-password" type="password" bind:value={newPw2} autocomplete="new-password" minlength={minLen} required /></label>
       <p class="dim small">{t('password.minLength', { n: minLen })}</p>
       {#if me.totpEnabled}
         <label>{t('login.code')}<input bind:value={code} inputmode="numeric" autocomplete="one-time-code" maxlength="11" required /></label>
