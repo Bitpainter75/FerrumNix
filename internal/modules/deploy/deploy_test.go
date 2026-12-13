@@ -757,6 +757,22 @@ func TestStartMarksInterrupted(t *testing.T) {
 	}
 }
 
+// Ein Schlüsseltyp, den rclone nicht kennt, darf nicht in known_hosts landen: rclone lehnt sonst
+// die ganze Datei ab.
+func TestParseKeyscanUnknownToRclone(t *testing.T) {
+	newer, err := os.ReadFile(filepath.Join("testdata", "hostkey-mldsa44-ed25519.pub"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, _, _ := ed25519.GenerateKey(rand.Reader)
+	sp, _ := ssh.NewPublicKey(pub)
+	out := "h.example " + strings.TrimSpace(string(newer)) + "\nh.example " + string(ssh.MarshalAuthorizedKey(sp))
+	k := parseKeyscan([]byte(out), "h.example", 22)
+	if len(k.lines) != 1 || len(k.fingerprints) != 1 || k.preferred != ssh.FingerprintSHA256(sp) {
+		t.Fatalf("%+v", k)
+	}
+}
+
 func TestParseKeyscanPort(t *testing.T) {
 	pub, _, _ := ed25519.GenerateKey(rand.Reader)
 	sp, _ := ssh.NewPublicKey(pub)

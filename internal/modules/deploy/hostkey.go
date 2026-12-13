@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -68,8 +69,13 @@ func isExitError(err error) bool {
 	return ok
 }
 
-// parseKeyscan liest die Ausgabe von ssh-keyscan. Kommentare und alles, was sich nicht als
-// Host-Schlüssel lesen lässt, fallen weg.
+// hostKeyTypes sind die Schlüsseltypen, die in known_hosts kommen. rclone bricht bei einer Datei mit
+// einem Typ, den es nicht kennt, ganz ab ("unknown key algorithm"), auch wenn daneben ein
+// ed25519-Schlüssel steht; OpenSSH ab 10.6 bietet etwa ssh-mldsa44-ed25519 an.
+var hostKeyTypes = []string{ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521, ssh.KeyAlgoRSA}
+
+// parseKeyscan liest die Ausgabe von ssh-keyscan. Kommentare, andere Schlüsseltypen als
+// hostKeyTypes und alles, was sich nicht als Host-Schlüssel lesen lässt, fallen weg.
 func parseKeyscan(data []byte, host string, port int) hostKeys {
 	var h hostKeys
 	addr := knownhosts.Normalize(net.JoinHostPort(host, strconv.Itoa(port)))
@@ -81,7 +87,7 @@ func parseKeyscan(data []byte, host string, port int) hostKeys {
 			continue
 		}
 		_, _, key, _, _, err := ssh.ParseKnownHosts([]byte(line))
-		if err != nil || key == nil {
+		if err != nil || key == nil || !slices.Contains(hostKeyTypes, key.Type()) {
 			continue
 		}
 		fp := ssh.FingerprintSHA256(key)

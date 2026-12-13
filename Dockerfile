@@ -1,5 +1,5 @@
-# Fünf Stufen: Frontend, Dateien des Office-Editors, Dateien des Diagramm-Editors, Go-Programm mit
-# eingebautem Frontend, schlankes Abbild.
+# Sechs Stufen: Frontend, Dateien des Office-Editors, Dateien des Diagramm-Editors, Go-Programm mit
+# eingebautem Frontend, OCRmyPDF, schlankes Abbild.
 
 # Das fertige Handbuch liegt im Repository FerrumDocs (Homepage/cloud) und kommt als benannter
 # Kontext "help" dazu: --build-context help=../FerrumDocs/Homepage/cloud, seine Schriften
@@ -12,7 +12,7 @@ FROM scratch AS helpfonts
 
 # Oberfläche, Diagramm-Editor und Go-Programm entstehen auf der Plattform des Baus (auch beim Bau
 # für arm64 ohne Emulation); nur Euro-Office und das fertige Abbild laufen auf der Zielplattform.
-FROM --platform=$BUILDPLATFORM docker.io/library/node:22-alpine AS web
+FROM --platform=$BUILDPLATFORM docker.io/library/node:26-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
@@ -43,7 +43,7 @@ RUN /src/eurooffice/prepare.sh /tmp/eo-cache /eurooffice /eo-fonttool && rm -rf 
 # Diagramm-Editor (draw.io): die fertige Web-Anwendung, gekürzt um Server, Entwicklung, Dienste im
 # Netz und Übersetzungen außer den Sprachen der Oberfläche, zusammengestellt von
 # docker/drawio/prepare.sh (Fassung und Prüfsumme stehen dort).
-FROM --platform=$BUILDPLATFORM docker.io/library/alpine:3.22 AS drawio
+FROM --platform=$BUILDPLATFORM docker.io/library/alpine:3.25 AS drawio
 RUN apk add --no-cache curl unzip brotli
 COPY docker/drawio/prepare.sh /src/drawio/prepare.sh
 RUN /src/drawio/prepare.sh /tmp/drawio-cache /drawio && rm -rf /tmp/drawio-cache
@@ -60,13 +60,24 @@ ARG TARGETOS=linux
 ARG TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=${VERSION} -X main.build=${BUILD}" -o /out/ferrumnix ./cmd/ferrumnix
 
+# OCRmyPDF von PyPI in einer eigenen Python-Umgebung: Alpine liefert nur die Linie 16. Fassungen und
+# Prüfsummen stehen in docker/ocrmypdf/requirements.txt, installiert werden nur fertige Pakete.
+# Dasselbe Alpine wie im fertigen Abbild, denn die Umgebung nutzt dessen Python.
+FROM docker.io/library/alpine:3.25 AS ocrmypdf
+RUN apk add --no-cache python3 uv
+COPY docker/ocrmypdf/requirements.txt /src/requirements.txt
+RUN uv venv --python /usr/bin/python3 /usr/local/lib/ocrmypdf \
+    && uv pip install --no-cache --python /usr/local/lib/ocrmypdf/bin/python --require-hashes --only-binary :all: \
+        --compile-bytecode -r /src/requirements.txt
+
 # Alpine statt eines leeren Abbilds: FerrumNix ruft externe Werkzeuge auf, und die kommen als
-# Pakete von Alpine dazu. poppler-utils: Text und Vorschau aus PDF. ocrmypdf mit Tesseract für
-# Deutsch und Englisch: Texterkennung für Dokumente aus den Eingängen. weasyprint mit Python und
+# Pakete von Alpine dazu. poppler-utils: Text und Vorschau aus PDF. Tesseract mit Sprachen,
+# ghostscript, jbig2enc, pngquant und unpaper: Programme, die OCRmyPDF (Stufe ocrmypdf) für die
+# Texterkennung der Dokumente aus den Eingängen aufruft. weasyprint mit Python und
 # Schriften: Mails als PDF (docker/mail2pdf.py, Umwandlung aus mail-pdf-bridge).
 # borgbackup mit openssh-client: Abschnitt Backup (Sicherungen auf SSH-Ziele oder lokal).
-# qpdf, py3-pikepdf und py3-img2pdf: PDF-Editor (docker/pdfkit.py); pikepdf und img2pdf bringt
-# ocrmypdf ohnehin mit, sie stehen hier, damit der Editor nicht von dessen Abhängigkeiten abhängt.
+# qpdf, py3-pikepdf und py3-img2pdf: PDF-Editor (docker/pdfkit.py), unabhängig von der Umgebung von
+# OCRmyPDF.
 # ffmpeg (mit ffprobe): Musik; Angaben und Cover lesen, Formate umwandeln, die der Browser nicht
 # spielt. Läuft wie alle Werkzeuge als eigenes Programm.
 # libjpeg-turbo-utils (jpegtran): Fotos im Betrachter verlustfrei drehen und zuschneiden.
@@ -74,16 +85,17 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags 
 # ffmpeg liefert dazu Standbilder als Vorschaubilder von Videos.
 # rclone: Ordner der Ablage per SFTP auf einen Webserver übertragen (Modul deploy); ssh-keyscan
 # aus openssh-client holt dafür den Host-Schlüssel.
-# Alpine 3.23: ocrmypdf 16.11 (16.4.3 aus 3.22 brach bei manchen PDF mit "pikepdf.Object is not a
-# Dictionary or Stream" ab).
-FROM docker.io/library/alpine:3.23
+FROM docker.io/library/alpine:3.25
 RUN apk add --no-cache ca-certificates tzdata poppler-utils su-exec \
-        ocrmypdf tesseract-ocr tesseract-ocr-data-deu tesseract-ocr-data-eng tesseract-ocr-data-nld \
+        ghostscript jbig2enc pngquant unpaper \
+        tesseract-ocr tesseract-ocr-data-deu tesseract-ocr-data-eng tesseract-ocr-data-nld \
         tesseract-ocr-data-fra tesseract-ocr-data-spa tesseract-ocr-data-ita tesseract-ocr-data-por tesseract-ocr-data-pol \
         tesseract-ocr-data-swe tesseract-ocr-data-dan \
         python3 weasyprint font-dejavu font-noto \
         borgbackup openssh-client-default qpdf py3-pikepdf py3-img2pdf ffmpeg rclone libjpeg-turbo-utils heif-thumbnailer \
     && mkdir /data
+COPY --from=ocrmypdf /usr/local/lib/ocrmypdf /usr/local/lib/ocrmypdf
+RUN ln -s /usr/local/lib/ocrmypdf/bin/ocrmypdf /usr/local/bin/ocrmypdf && ocrmypdf --version
 COPY --from=build /out/ferrumnix /usr/local/bin/ferrumnix
 COPY --from=eurooffice /eurooffice /usr/local/share/ferrumnix/eurooffice
 COPY --from=eurooffice /eo-fonttool /usr/local/lib/ferrumnix/eo-fonttool

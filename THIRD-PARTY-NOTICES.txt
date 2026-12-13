@@ -2,12 +2,12 @@ FerrumNix is licensed under the GNU Affero General Public License v3.0 or later 
 It includes the following third-party components. Their licenses follow below.
 
 Go modules (compiled into the program):
-  github.com/andybalholm/cascadia v1.3.3    BSD-2-Clause (CSS selectors for watched pages)
+  github.com/andybalholm/cascadia v1.3.5    BSD-2-Clause (CSS selectors for watched pages)
   github.com/dustin/go-humanize   v1.1.0    MIT
-  github.com/emersion/go-imap/v2  v2.0.0-beta.9  MIT
+  github.com/emersion/go-imap/v2  v2.0.0-beta.10 MIT
   github.com/emersion/go-message  v0.18.2   MIT
   github.com/emersion/go-sasl     v0.0.0-20241020182733  MIT
-  github.com/emersion/go-webdav   v0.8.0    MIT (CardDAV and CalDAV)
+  github.com/emersion/go-webdav   v0.8.1    MIT (CardDAV and CalDAV)
   github.com/emersion/go-vcard    v0.1.0    MIT (contacts as vCard)
   github.com/emersion/go-ical     v0.0.0-20261112170022 MIT (calendar data: events, tasks, CalDAV)
   github.com/teambition/rrule-go  v1.8.2    MIT (recurring events in the calendar)
@@ -17,19 +17,19 @@ Go modules (compiled into the program):
   github.com/fsnotify/fsnotify    v1.10.1   BSD-3-Clause (notice changes in folders)
   github.com/google/uuid          v1.6.0    BSD-3-Clause
   github.com/remyoudompheng/bigfft          BSD-3-Clause
-  golang.org/x/crypto             v0.59.0   BSD-3-Clause
-  golang.org/x/image              v0.48.0   BSD-3-Clause
-  golang.org/x/net                v0.63.0   BSD-3-Clause (HTML parser for watched pages and mails)
-  golang.org/x/text               v0.44.0   BSD-3-Clause (character sets of mails and RTF files)
+  golang.org/x/crypto             v0.61.0   BSD-3-Clause
+  golang.org/x/image              v0.49.0   BSD-3-Clause
+  golang.org/x/net                v0.65.0   BSD-3-Clause (HTML parser for watched pages and mails)
+  golang.org/x/text               v0.45.0   BSD-3-Clause (character sets of mails and RTF files)
   github.com/microcosm-cc/bluemonday v1.0.27 BSD-3-Clause (cleaning HTML mails)
   github.com/aymerick/douceur     v0.2.0    MIT (CSS parser, used by bluemonday)
   github.com/gorilla/css          v1.0.1    BSD-3-Clause (CSS scanner, used by bluemonday)
-  golang.org/x/sys                v0.50.0   BSD-3-Clause
+  golang.org/x/sys                v0.51.0   BSD-3-Clause
   modernc.org/libc                v1.80.1   BSD-3-Clause
   modernc.org/mathutil            v1.7.1    BSD-3-Clause
   rsc.io/qr                       v0.2.0    BSD-3-Clause (QR code for setting up the second factor)
-  modernc.org/memory              v1.12.1   BSD-3-Clause
-  modernc.org/sqlite              v1.63.0   BSD-3-Clause (SQLite itself is in the public domain)
+  modernc.org/memory              v1.13.2   BSD-3-Clause
+  modernc.org/sqlite              v1.64.0   BSD-3-Clause (SQLite itself is in the public domain)
 
 Frontend (bundled into the web interface):
   svelte                          5         MIT
@@ -38,13 +38,13 @@ Frontend (bundled into the web interface):
   codemirror, @codemirror/*, @lezer/*, style-mod, w3c-keyname, crelt   6   MIT (Markdown editor)
   diff                            9         BSD-3-Clause (version history)
   @phosphor-icons/core            2.1.1     MIT (icons, only the drawings in use, see web/src/lib/phosphor.js)
-  @fontsource/ibm-plex-sans, @fontsource/ibm-plex-mono   5.3.0   OFL-1.1 (IBM Plex fonts, latin subsets, workbench layout)
+  @fontsource/ibm-plex-sans, @fontsource/ibm-plex-mono   5.3   OFL-1.1 (IBM Plex fonts, latin subsets, workbench layout)
   foliate-js (commit 78914ae)               MIT (e-book reader, embedded in web/vendor/foliate-js)
   @zip.js/zip.js                  2.7       BSD-3-Clause (bundled by foliate-js)
   fflate                          0.8, 0.7  MIT (bundled by foliate-js and by kdbxweb)
   jsqr                            1.4.0     Apache-2.0 (reading QR codes for TOTP in the password vault)
   kdbxweb                         2.1.1     MIT (reading and writing KeePass files in the password vault)
-  hash-wasm                       4.12.0    MIT (Argon2 for KeePass files, WebAssembly in a worker)
+  hash-wasm                       4.13.0    MIT (Argon2 for KeePass files, WebAssembly in a worker)
   EFF Short Wordlist 1            2016      CC BY 3.0 US (word list for passphrases, web/src/lib/wordlist.js)
 
 Diagram editor (draw.io; files in the container image under /usr/local/share/ferrumnix/drawio,
@@ -89,6 +89,14 @@ assembled by docker/eurooffice/prepare.sh, served only under /office/eo/ inside 
 
 Programs in the container image (called as separate programs, not compiled in):
   WeasyPrint                                BSD-3-Clause (mails as PDF)
+  OCRmyPDF                                  MPL-2.0 (text recognition), from PyPI in /usr/local/lib/ocrmypdf
+    with the Python packages it needs: pikepdf (MPL-2.0); fpdf2 and img2pdf (LGPL-3.0); pdfminer.six,
+    pydantic, pydantic-core, fonttools, rich, pluggy, attrs, jsonschema, jsonschema-specifications,
+    referencing, rpds-py, charset-normalizer, markdown-it-py, mdurl, annotated-types,
+    typing-inspection (MIT); Pillow (MIT-CMU); cffi (MIT-0); lxml, pycparser (BSD-3-Clause); Pygments
+    (BSD-2-Clause); pypdfium2 with PDFium (BSD-3-Clause, Apache-2.0); packaging, cryptography
+    (Apache-2.0 or BSD); uharfbuzz (Apache-2.0); typing-extensions (PSF-2.0). Versions in
+    docker/ocrmypdf/requirements.txt, license texts next to each package.
   BorgBackup                                BSD-3-Clause (backups)
   OpenSSH                                   BSD (connections to backup servers, host keys for transfers)
   rclone                                    MIT (transfer folders to a web server over SFTP)

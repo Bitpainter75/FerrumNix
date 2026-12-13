@@ -1,0 +1,6 @@
+# OCRmyPDF mit fester Fassung von PyPI (Alpine liefert nur die Linie 16). requirements.txt daneben
+# nennt alle Pakete mit Prüfsummen, gültig für amd64 und arm64. Aktualisieren: hier die Fassung
+# erhöhen, dann in einem Container mit dem Alpine des Abbilds (apk add uv python3):
+#   uv pip compile --generate-hashes --no-header --python-version 3.14 \
+#     --python-platform x86_64-unknown-linux-musl -U requirements.in -o requirements.txt
+ocrmypdf==17.15.1
