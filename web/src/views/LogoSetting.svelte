@@ -5,12 +5,31 @@
   import Icon from './Icon.svelte'
   import { t, errorText } from '../lib/i18n.js'
   import { askConfirm } from '../lib/ask.svelte.js'
-  import { instance, applyInstance, logoUrl } from '../lib/instance.svelte.js'
+  import { instance, applyInstance, loadInstance, logoUrl } from '../lib/instance.svelte.js'
+  import { onMount } from 'svelte'
+  import { sendAppIcon } from '../lib/appicon.js'
   import { uploadLogo, removeLogo, logoAccept } from '../lib/adminsettings.js'
 
   let input = $state(null)
   let busy = $state(false)
   let error = $state('')
+
+  // SVG kann der Server nicht zeichnen: die PNG-Fassung für das Symbol der App kommt von hier. Auch
+  // beim Öffnen der Seite, für ein Logo aus einer früheren Fassung. Scheitert es, behält die App
+  // ihr Symbol.
+  async function ensureAppIcon() {
+    if (!instance.logo || instance.appIcon) return
+    try {
+      applyInstance({ appIcon: await sendAppIcon(instance.logo) })
+    } catch {
+      // nichts
+    }
+  }
+
+  onMount(async () => {
+    await loadInstance()
+    await ensureAppIcon()
+  })
 
   async function pick(e) {
     const file = e.currentTarget.files?.[0]
@@ -20,6 +39,8 @@
     error = ''
     try {
       applyInstance({ logo: await uploadLogo(file) })
+      await loadInstance()
+      await ensureAppIcon()
     } catch (err) {
       error = errorText(err)
     } finally {
@@ -53,6 +74,7 @@
   </div>
   {#if error}<p class="error small">{error}</p>{/if}
   <p class="dim small">{instance.logo ? t('settings.logoHelpCustom') : t('settings.logoHelp')}</p>
+  <p class="dim small">{t('settings.logoAppHint')}</p>
 </div>
 
 <style>

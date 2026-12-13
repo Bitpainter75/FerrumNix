@@ -834,6 +834,7 @@ export default {
   'settings.logoRemoveConfirm': "Je eigen logo verwijderen? Daarna verschijnt weer het FerrumNix-logo.",
   'settings.logoHelp': "PNG, JPEG, WebP of SVG, maximaal 1 MB. Verschijnt in de zijbalk, op de aanmeldpagina, op deelpagina's, in het browsertabblad en op gepubliceerde sites zonder eigen logo.",
   'settings.logoHelpCustom': "Je eigen logo is actief. Een nieuw logo vervangt het, Verwijderen brengt het FerrumNix-logo terug.",
+  'settings.logoAppHint': "Ook het pictogram van de geïnstalleerde app volgt het logo, het liefst vierkant met minstens 512 pixels. Android neemt een nieuw pictogram na enige tijd vanzelf over; verwijder op de iPhone de app en zet die opnieuw op het beginscherm.",
   'error.logo_type': "Dit is geen PNG-, JPEG-, WebP- of SVG-afbeelding.",
   'error.logo_unsafe': "Dit SVG-bestand bevat scripts of laadt inhoud van buitenaf en wordt niet geaccepteerd.",
   'error.logo_too_large': "Het logo is groter dan 1 MB.",

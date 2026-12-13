@@ -1,0 +1,396 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"image"
+	"image/color"
+	stddraw "image/draw"
+	_ "image/jpeg"
+	"image/png"
+	"io"
+	"io/fs"
+	"math"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+
+	"golang.org/x/image/draw"
+	_ "golang.org/x/image/webp"
+
+	"github.com/Bitpainter75/FerrumNix/internal/auth"
+)
+
+// Symbol der installierten App (PWA) aus dem eigenen Logo der Installation. Das Manifest verweist
+// dann auf GET /api/instance/icon, ohne eigenes Logo bleiben die eingebauten Symbole.
+//
+// PNG, JPEG und WebP liest der Server selbst. SVG kann er nicht rastern: dafür schickt der Browser
+// des Administrators eine PNG-Fassung (PUT /api/admin/settings/logo/icon), gespeichert unter
+// iconKey als "<Version des Logos>;<Base64>". Sie gilt nur für genau dieses Logo.
+
+const (
+	iconKey       = "branding.icon"
+	iconMaxSize   = 4 << 20
+	iconMaxPixels = 40_000_000
+	iconEdge      = 1024 // so groß bleibt das Logo im Speicher höchstens
+)
+
+// Grund hinter Logos mit durchsichtigen Stellen: der der App, für dunkle Logos weiß.
+var (
+	iconDark  = color.NRGBA{0x0B, 0x0E, 0x11, 0xFF}
+	iconLight = color.NRGBA{0xFF, 0xFF, 0xFF, 0xFF}
+)
+
+// iconSource ist das Logo, beschnitten auf seinen sichtbaren Teil, samt allem, was das Setzen auf
+// eine quadratische Fläche wissen muss.
+type iconSource struct {
+	img    *image.NRGBA
+	bg     color.NRGBA
+	blend  bool    // der Rand des Logos hat die Farbe bg, es darf bis an die Kante reichen
+	full   bool    // deckendes, etwa quadratisches Bild ohne einheitlichen Rand: füllt die Fläche
+	radius float64 // Abstand des fernsten Punkts, der sich vom Grund abhebt, von der Mitte
+}
+
+// appIcons hält das aufbereitete Logo und die fertigen Symbole der aktuellen Version.
+type appIcons struct {
+	mu       sync.Mutex
+	version  string
+	src      *iconSource
+	rendered map[string][]byte
+}
+
+func (a *appIcons) reset() {
+	a.mu.Lock()
+	a.version, a.src, a.rendered = "", nil, nil
+	a.mu.Unlock()
+}
+
+// load sorgt dafür, dass a.src zum aktuellen Logo gehört; a.mu muss gehalten sein.
+func (s *Server) loadIcon(ctx context.Context) (string, *iconSource) {
+	a := &s.icons
+	_, data, version, ok := s.loadLogo(ctx)
+	if !ok {
+		a.version, a.src, a.rendered = "", nil, nil
+		return "", nil
+	}
+	if a.version == version {
+		return version, a.src
+	}
+	src, err := decodeIcon(data)
+	if err != nil {
+		v, enc, _ := strings.Cut(s.o.Settings.String(ctx, iconKey, ""), ";")
+		if v == version {
+			if d, derr := base64.StdEncoding.DecodeString(enc); derr == nil {
+				src, _ = decodeIcon(d)
+			}
+		}
+	}
+	a.version, a.src, a.rendered = version, src, map[string][]byte{}
+	return version, src
+}
+
+// hasAppIcon: es gibt ein eigenes Symbol. Fehlt es trotz Logo, schickt die Seite Einstellungen eine
+// PNG-Fassung nach.
+func (s *Server) hasAppIcon(ctx context.Context) bool {
+	s.icons.mu.Lock()
+	defer s.icons.mu.Unlock()
+	_, src := s.loadIcon(ctx)
+	return src != nil
+}
+
+// appIcon liefert das Symbol als PNG in der gewünschten Größe, nil ohne eigenes.
+func (s *Server) appIcon(ctx context.Context, size int, purpose string) (data []byte, version string) {
+	s.icons.mu.Lock()
+	defer s.icons.mu.Unlock()
+	version, src := s.loadIcon(ctx)
+	if src == nil {
+		return nil, ""
+	}
+	key := purpose + strconv.Itoa(size)
+	if b, ok := s.icons.rendered[key]; ok {
+		return b, version
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, src.render(size, purpose)); err != nil {
+		return nil, ""
+	}
+	s.icons.rendered[key] = buf.Bytes()
+	return buf.Bytes(), version
+}
+
+var errIcon = errors.New("logo_type")
+
+func decodeIcon(b []byte) (*iconSource, error) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > iconMaxPixels/cfg.Height {
+		return nil, errIcon
+	}
+	m, _, err := image.Decode(bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	return newIconSource(m)
+}
+
+func newIconSource(m image.Image) (*iconSource, error) {
+	w, h := m.Bounds().Dx(), m.Bounds().Dy()
+	if f := float64(iconEdge) / float64(max(w, h)); f < 1 {
+		w, h = max(1, int(float64(w)*f)), max(1, int(float64(h)*f))
+	}
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	draw.CatmullRom.Scale(img, img.Bounds(), m, m.Bounds(), draw.Src, nil)
+
+	// Durchsichtigen Rand wegnehmen, sonst säße das Logo klein oder schief im Symbol.
+	box := image.Rectangle{}
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			if img.NRGBAAt(x, y).A > 16 {
+				box = box.Union(image.Rect(x, y, x+1, y+1))
+			}
+		}
+	}
+	if box.Empty() {
+		return nil, errIcon
+	}
+	cut := image.NewNRGBA(image.Rect(0, 0, box.Dx(), box.Dy()))
+	stddraw.Draw(cut, cut.Bounds(), img, box.Min, stddraw.Src)
+	s := &iconSource{img: cut, bg: iconDark}
+	s.analyze()
+	return s, nil
+}
+
+func near(a, b color.NRGBA) bool {
+	d := func(x, y uint8) bool { return x-min(x, y) <= 24 && y-min(x, y) <= 24 }
+	return d(a.R, b.R) && d(a.G, b.G) && d(a.B, b.B)
+}
+
+func (s *iconSource) analyze() {
+	w, h := s.img.Bounds().Dx(), s.img.Bounds().Dy()
+	at := s.img.NRGBAAt
+	area := float64(w * h)
+	opaque, light := 0.0, 0.0
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			if c := at(x, y); c.A > 128 {
+				opaque++
+				light += 0.299*float64(c.R) + 0.587*float64(c.G) + 0.114*float64(c.B)
+			}
+		}
+	}
+
+	// Einheitliche Farbe in der Mitte aller vier Kanten: das Logo bringt seinen Grund mit (auch
+	// rund oder mit runden Ecken). Es muss sich aber etwas davon abheben, sonst wäre das Symbol
+	// nach dem Füllen eine leere Fläche.
+	e := [4]color.NRGBA{at(w/2, min(1, h-1)), at(w/2, max(0, h-2)), at(min(1, w-1), h/2), at(max(0, w-2), h/2)}
+	uniform := opaque/area >= 0.7
+	for _, c := range e {
+		uniform = uniform && c.A > 240 && near(c, e[0])
+	}
+	if uniform {
+		differs := 0.0
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				if c := at(x, y); c.A > 128 && !near(c, e[0]) {
+					differs++
+				}
+			}
+		}
+		if differs/opaque >= 0.03 {
+			s.bg, s.blend = color.NRGBA{e[0].R, e[0].G, e[0].B, 0xFF}, true
+		}
+	}
+	if !s.blend {
+		if opaque > 0 && light/opaque < 90 {
+			s.bg = iconLight
+		}
+		ratio := float64(w) / float64(h)
+		s.full = opaque/area >= 0.98 && ratio > 0.9 && ratio < 1.11
+	}
+
+	cx, cy := float64(w-1)/2, float64(h-1)/2
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			c := at(x, y)
+			if c.A <= 16 || (s.blend && (c.A <= 240 || near(c, s.bg))) {
+				continue
+			}
+			s.radius = max(s.radius, math.Hypot(float64(x)-cx, float64(y)-cy))
+		}
+	}
+	s.radius += math.Sqrt2 / 2 // bis zur Ecke des Bildpunkts, nicht nur zu seiner Mitte
+}
+
+// render setzt das Logo auf eine quadratische Fläche. purpose: "any" behält durchsichtige Stellen,
+// "maskable" (Android schneidet bis auf einen Kreis von 80 Prozent zu) und "apple" (nur die Ecken
+// werden rund, Durchsichtiges würde schwarz) sind immer deckend.
+func (s *iconSource) render(size int, purpose string) image.Image {
+	w, h := float64(s.img.Bounds().Dx()), float64(s.img.Bounds().Dy())
+	dst := image.NewNRGBA(image.Rect(0, 0, size, size))
+	n := float64(size)
+	scale := n / max(w, h) // ganz eingepasst
+	if purpose != "any" {
+		stddraw.Draw(dst, dst.Bounds(), image.NewUniform(s.bg), image.Point{}, stddraw.Src)
+		switch {
+		case s.full:
+			scale = n / min(w, h)
+		case purpose == "maskable":
+			limit := scale * 0.8
+			if s.blend {
+				limit = scale
+			}
+			scale = min(limit, 0.4*n/s.radius)
+		case !s.blend:
+			scale *= 0.8
+		}
+	}
+	dw, dh := max(1, math.Round(w*scale)), max(1, math.Round(h*scale))
+	x0, y0 := int(math.Round((n-dw)/2)), int(math.Round((n-dh)/2))
+	draw.CatmullRom.Scale(dst, image.Rect(x0, y0, x0+int(dw), y0+int(dh)), s.img, s.img.Bounds(), draw.Over, nil)
+	return dst
+}
+
+// handleAppIcon liefert das Symbol der App, auch ohne Anmeldung (wie das Logo). Ohne eigenes das
+// eingebaute. Erlaubt sind nur die Größen aus dem Manifest, damit niemand beliebige erzeugen lässt.
+func (s *Server) handleAppIcon(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	size, purpose := 192, "any"
+	if q.Get("size") == "512" {
+		size = 512
+	}
+	if q.Get("purpose") == "maskable" {
+		purpose = "maskable"
+	}
+	data, version := s.appIcon(r.Context(), size, purpose)
+	if data == nil {
+		name := "icon-"
+		if purpose == "maskable" {
+			name += "maskable-"
+		}
+		s.serveStaticIcon(w, r, name+strconv.Itoa(size)+".png")
+		return
+	}
+	writeIcon(w, r, data, version)
+}
+
+func (s *Server) serveStaticIcon(w http.ResponseWriter, r *http.Request, name string) {
+	if s.o.Static != nil {
+		if b, err := fs.ReadFile(s.o.Static, name); err == nil {
+			w.Header().Set("Content-Type", "image/png")
+			w.Header().Set("Cache-Control", "no-cache")
+			w.Write(b)
+			return
+		}
+	}
+	writeError(w, http.StatusNotFound, "not_found")
+}
+
+func writeIcon(w http.ResponseWriter, r *http.Request, data []byte, version string) {
+	h := w.Header()
+	etag := `"` + version + `"`
+	h.Set("ETag", etag)
+	if r.URL.Query().Get("v") == version {
+		h.Set("Cache-Control", "public, max-age=31536000, immutable")
+	} else {
+		h.Set("Cache-Control", "no-cache")
+	}
+	if strings.Contains(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	h.Set("Content-Type", "image/png")
+	w.Write(data)
+}
+
+// handleAppleIcon: iOS nimmt das Symbol aus index.html, nicht aus dem Manifest.
+func (s *Server) handleAppleIcon(w http.ResponseWriter, r *http.Request) {
+	data, version := s.appIcon(r.Context(), 180, "apple")
+	if data == nil {
+		s.serveStaticIcon(w, r, "apple-touch-icon.png")
+		return
+	}
+	writeIcon(w, r, data, version)
+}
+
+// handleManifest liefert das Manifest der App, mit eigenem Logo samt dessen Symbolen. Die Version
+// in der Adresse sagt dem Browser, dass sich das Symbol einer installierten App geändert hat.
+func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
+	if s.o.Static == nil {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	raw, err := fs.ReadFile(s.o.Static, "manifest.webmanifest")
+	if err != nil {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	s.icons.mu.Lock()
+	version, src := s.loadIcon(r.Context())
+	s.icons.mu.Unlock()
+	if src != nil {
+		var m map[string]any
+		if err := json.Unmarshal(raw, &m); err == nil {
+			icons := []map[string]string{}
+			for _, purpose := range []string{"any", "maskable"} {
+				for _, size := range []string{"192", "512"} {
+					icons = append(icons, map[string]string{
+						"src":     "/api/instance/icon?size=" + size + "&purpose=" + purpose + "&v=" + version,
+						"sizes":   size + "x" + size,
+						"type":    "image/png",
+						"purpose": purpose,
+					})
+				}
+			}
+			m["icons"] = icons
+			if b, err := json.Marshal(m); err == nil {
+				raw = b
+			}
+		}
+	}
+	w.Header().Set("Content-Type", "application/manifest+json")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Write(raw)
+}
+
+// handleAppIconPut nimmt die PNG-Fassung eines Logos, das der Server nicht selbst rastern kann.
+// v nennt das Logo, zu dem sie gehört.
+func (s *Server) handleAppIconPut(w http.ResponseWriter, r *http.Request) {
+	if u, _ := auth.UserFrom(r.Context()); !u.IsAdmin {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	data, err := io.ReadAll(io.LimitReader(r.Body, iconMaxSize+1))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request")
+		return
+	}
+	if len(data) > iconMaxSize {
+		writeError(w, http.StatusRequestEntityTooLarge, "logo_too_large")
+		return
+	}
+	version := s.logoVersion(r.Context())
+	if version == "" || r.URL.Query().Get("v") != version {
+		writeError(w, http.StatusConflict, "logo_changed")
+		return
+	}
+	if !bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
+		writeError(w, http.StatusBadRequest, "logo_type")
+		return
+	}
+	if _, err := decodeIcon(data); err != nil {
+		writeError(w, http.StatusBadRequest, "logo_type")
+		return
+	}
+	if err := s.o.Settings.Set(r.Context(), iconKey, version+";"+base64.StdEncoding.EncodeToString(data)); err != nil {
+		s.internal(w, "save app icon", err)
+		return
+	}
+	s.icons.reset()
+	writeJSON(w, http.StatusOK, map[string]bool{"appIcon": s.hasAppIcon(r.Context())})
+}

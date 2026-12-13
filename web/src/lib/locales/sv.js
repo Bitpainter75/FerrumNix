@@ -834,6 +834,7 @@ export default {
   'settings.logoRemoveConfirm': "Ta bort din egen logotyp? FerrumNix-logotypen visas igen.",
   'settings.logoHelp': "PNG, JPEG, WebP eller SVG, högst 1 MB. Visas i sidofältet, på inloggningssidan, på delningssidor, i webbläsarfliken och på publicerade webbplatser utan egen logotyp.",
   'settings.logoHelpCustom': "Din egen logotyp är aktiv. En ny ersätter den, Ta bort återställer FerrumNix-logotypen.",
+  'settings.logoAppHint': "Ikonen för den installerade appen följer också logotypen, helst kvadratisk och minst 512 pixlar. Android tar själv över en ny ikon efter ett tag; på iPhone tar du bort appen och lägger till den på hemskärmen igen.",
   'error.logo_type': "Det här är inte en PNG-, JPEG-, WebP- eller SVG-bild.",
   'error.logo_unsafe': "Den här SVG-filen innehåller skript eller läser in innehåll utifrån och godtas inte.",
   'error.logo_too_large': "Logotypen är större än 1 MB.",

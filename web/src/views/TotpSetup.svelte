@@ -1,5 +1,5 @@
 <script>
-  import { instance } from '../lib/instance.svelte.js'
+  import { instance, logoUrl } from '../lib/instance.svelte.js'
   import { onMount } from 'svelte'
   import { post } from '../lib/api.js'
   import { codepaste } from '../lib/codepaste.js'
@@ -85,14 +85,14 @@
 <div class="page-center">
   {#if codes}
     <div class="card">
-      <div class="brand"><img src="/icon-192.png" alt="" />{instance.name}</div>
+      <div class="brand"><img src={logoUrl(instance.logo, '/icon-192.png')} alt="" />{instance.name}</div>
       <h1>{t('recovery.title')}</h1>
       <RecoveryCodes {codes} {username} />
       <button class="accent next" onclick={onDone}>{t('recovery.continue')}</button>
     </div>
   {:else}
     <form class="card" onsubmit={submit}>
-      <div class="brand"><img src="/icon-192.png" alt="" />{instance.name}</div>
+      <div class="brand"><img src={logoUrl(instance.logo, '/icon-192.png')} alt="" />{instance.name}</div>
       <h1>{t('totp.title')}</h1>
       <p class="dim">{t('totp.intro')}</p>
       {#if error}<p class="error">{error}</p>{/if}

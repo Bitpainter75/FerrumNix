@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The icon of the installed app (phone and desktop) now follows your own logo, as do notifications. Any shape works; FerrumNix puts the logo on a square background that fits it. Android picks up the new icon by itself after a while, on the iPhone remove the app and add it to the home screen again.
 - The account menu at the top right now lists every page of your account. Sign in with a passkey, Change password and the order of the navigation were missing there and could only be reached through the sidebar of the account area.
 
 ## 0.9.17

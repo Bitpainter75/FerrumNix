@@ -20,6 +20,9 @@ export const instance = $state({
   passkeyLogin: false,
   // Version des eigenen Logos; leer heißt FerrumNix-Logo.
   logo: '',
+  // Das Symbol der installierten App folgt dem Logo; false trotz Logo heißt, dass der Server es
+  // nicht selbst erzeugen kann (SVG) und noch eine PNG-Fassung braucht.
+  appIcon: false,
 })
 
 // logoUrl ist die Adresse des Logos: das eigene der Installation mit Version (darf der Browser

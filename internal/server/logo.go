@@ -213,7 +213,7 @@ func (s *Server) handleLogoPut(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, "save logo", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"logo": s.logoVersion(r.Context())})
+	writeJSON(w, http.StatusOK, map[string]any{"logo": s.logoVersion(r.Context()), "appIcon": s.hasAppIcon(r.Context())})
 }
 
 // handleLogoDelete entfernt das eigene Logo; danach gilt wieder das FerrumNix-Logo.
@@ -224,6 +224,10 @@ func (s *Server) handleLogoDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.o.Settings.Delete(r.Context(), logoKey); err != nil {
 		s.internal(w, "delete logo", err)
+		return
+	}
+	if err := s.o.Settings.Delete(r.Context(), iconKey); err != nil {
+		s.internal(w, "delete app icon", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"logo": ""})

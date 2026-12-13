@@ -89,6 +89,7 @@ type PluginRoutes interface {
 type Server struct {
 	o         Options
 	passkeyCh *passkeyChallenges
+	icons     appIcons // Symbol der App aus dem eigenen Logo
 }
 
 // Das PWA-Manifest kennt nicht jede Typtabelle des Systems; ohne Eintrag käme es als
@@ -126,10 +127,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/logout", s.handleLogout)
 	mux.HandleFunc("GET /api/instance", s.handleInstance)
 	mux.HandleFunc("GET /api/instance/logo", s.handleLogo)
+	mux.HandleFunc("GET /api/instance/icon", s.handleAppIcon)
+	mux.HandleFunc("GET /manifest.webmanifest", s.handleManifest)
+	mux.HandleFunc("GET /apple-touch-icon.png", s.handleAppleIcon)
 	if s.o.Settings != nil {
 		mux.Handle("GET /api/admin/settings", s.requireUser(false, http.HandlerFunc(s.handleAdminSettingsGet)))
 		mux.Handle("PUT /api/admin/settings", s.requireUser(false, http.HandlerFunc(s.handleAdminSettingsPut)))
 		mux.Handle("PUT /api/admin/settings/logo", s.requireUser(false, http.HandlerFunc(s.handleLogoPut)))
+		mux.Handle("PUT /api/admin/settings/logo/icon", s.requireUser(false, http.HandlerFunc(s.handleAppIconPut)))
 		mux.Handle("DELETE /api/admin/settings/logo", s.requireUser(false, http.HandlerFunc(s.handleLogoDelete)))
 	}
 

@@ -198,14 +198,15 @@ export function mergeMailFlags(storedItems, pageItems) {
   })
 }
 
-// isShellPath: Dateien des App-Gerüsts (gebaute Assets mit Hash, Symbole, Manifest).
+// isShellPath: Dateien des App-Gerüsts (gebaute Assets mit Hash, Symbole). Manifest und
+// apple-touch-icon nicht: sie folgen dem Logo der Installation und müssen vom Server kommen, sonst
+// bliebe das alte Symbol bis zum nächsten Bau stehen.
 export function isShellPath(pathname) {
   return (
     pathname.startsWith('/assets/') ||
-    pathname === '/manifest.webmanifest' ||
     pathname === '/icon.svg' ||
     pathname === '/favicon.ico' ||
-    /^\/(icon-[a-z0-9-]+|apple-touch-icon)\.png$/.test(pathname)
+    /^\/icon-[a-z0-9-]+\.png$/.test(pathname)
   )
 }
 
@@ -254,7 +255,7 @@ export function classify(method, url, mode, origin, ctx = {}) {
 // Teilen, die nur das Leselayout veröffentlichter Seiten braucht, und ausser exclude (Teile, die
 // nur der Office-Editor braucht, samt WebAssembly), dazu die festen Dateien.
 export function shellAssets(fileNames, exclude = new Set()) {
-  const fixed = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg', '/favicon.ico', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png']
+  const fixed = ['/', '/index.html', '/icon.svg', '/favicon.ico', '/icon-192.png', '/icon-512.png']
   const built = fileNames
     .filter((f) => f.startsWith('assets/') && !/^assets\/site-/.test(f) && !f.endsWith('.map') && !f.endsWith('.wasm') && !exclude.has(f))
     .map((f) => '/' + f)

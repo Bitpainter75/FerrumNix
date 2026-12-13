@@ -834,6 +834,7 @@ export default {
   'settings.logoRemoveConfirm': "¿Quitar tu propio logotipo? Volverá a mostrarse el logotipo de FerrumNix.",
   'settings.logoHelp': "PNG, JPEG, WebP o SVG, como máximo 1 MB. Se muestra en la barra lateral, en la página de inicio de sesión, en las páginas de enlaces compartidos, en la pestaña del navegador y en los sitios publicados sin logotipo propio.",
   'settings.logoHelpCustom': "Tu propio logotipo está activo. Uno nuevo lo sustituye; Quitar restablece el logotipo de FerrumNix.",
+  'settings.logoAppHint': "El icono de la aplicación instalada también sigue al logotipo, mejor cuadrado y de al menos 512 píxeles. Android adopta un icono nuevo por sí solo al cabo de un tiempo; en el iPhone, elimina la aplicación y vuelve a añadirla a la pantalla de inicio.",
   'error.logo_type': "No es una imagen PNG, JPEG, WebP o SVG.",
   'error.logo_unsafe': "Este archivo SVG contiene scripts o carga contenido externo y no se acepta.",
   'error.logo_too_large': "El logotipo ocupa más de 1 MB.",

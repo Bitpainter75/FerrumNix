@@ -8,6 +8,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
@@ -34,8 +35,10 @@ func newSettingsEnv(t *testing.T) (*testEnv, *settings.Store) {
 		Limiter:  auth.NewLimiter(50, time.Minute),
 		Modules:  reg,
 		Settings: st,
+		Static:   fstest.MapFS{},
 		Now:      func() time.Time { return env.now },
 	})
+	env.s = s
 	env.srv = httptest.NewServer(s.Handler())
 	t.Cleanup(env.srv.Close)
 	jar, _ := cookiejar.New(nil)

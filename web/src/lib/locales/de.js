@@ -838,6 +838,7 @@ export default {
   'settings.logoRemoveConfirm': "Das eigene Logo entfernen? Danach erscheint wieder das FerrumNix-Logo.",
   'settings.logoHelp': "PNG, JPEG, WebP oder SVG, höchstens 1 MB. Erscheint in der Leiste, auf der Anmeldeseite, auf Freigabeseiten, im Browser-Tab und auf veröffentlichten Seiten ohne eigenes Logo.",
   'settings.logoHelpCustom': "Eigenes Logo aktiv. Ein neues ersetzt es, Entfernen stellt das FerrumNix-Logo wieder her.",
+  'settings.logoAppHint': "Auch das Symbol der installierten App folgt dem Logo, am besten quadratisch mit mindestens 512 Pixeln. Android übernimmt ein neues Symbol verzögert von selbst; auf dem iPhone die App entfernen und neu zum Home-Bildschirm hinzufügen.",
   'error.logo_type': "Das ist kein Bild im Format PNG, JPEG, WebP oder SVG.",
   'error.logo_unsafe': "Diese SVG-Datei enthält Skripte oder lädt Inhalte von außen und wird deshalb nicht angenommen.",
   'error.logo_too_large': "Das Logo ist größer als 1 MB.",

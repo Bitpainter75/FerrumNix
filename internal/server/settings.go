@@ -80,7 +80,7 @@ func (s *Server) passwordLongEnough(ctx context.Context, pw string) bool {
 func (s *Server) handleInstance(w http.ResponseWriter, r *http.Request) {
 	st := s.o.Settings
 	if st == nil {
-		writeJSON(w, http.StatusOK, map[string]any{"name": "FerrumNix", "publicUrl": "", "defaultLanguage": "", "defaultTheme": "dark", "defaultAccent": "#F08A1A", "sharesEnabled": true, "shareMaxDays": 0, "watchDefaultMinutes": 360, "trashDays": 30, "minPasswordLength": auth.MinPasswordLength, "logo": "", "passkeyLogin": s.hasPasskeys(r)})
+		writeJSON(w, http.StatusOK, map[string]any{"name": "FerrumNix", "publicUrl": "", "defaultLanguage": "", "defaultTheme": "dark", "defaultAccent": "#F08A1A", "sharesEnabled": true, "shareMaxDays": 0, "watchDefaultMinutes": 360, "trashDays": 30, "minPasswordLength": auth.MinPasswordLength, "logo": "", "appIcon": false, "passkeyLogin": s.hasPasskeys(r)})
 		return
 	}
 	ctx := r.Context()
@@ -100,6 +100,8 @@ func (s *Server) handleInstance(w http.ResponseWriter, r *http.Request) {
 		"minPasswordLength": st.IntValue(ctx, settings.MinPasswordLength),
 		// Version des eigenen Logos (leer: FerrumNix-Logo); die Oberfläche hängt sie an die Adresse.
 		"logo": s.logoVersion(ctx),
+		// Das Symbol der installierten App folgt dem Logo (appicon.go).
+		"appIcon": s.hasAppIcon(ctx),
 		// Gibt es Passkeys für die Anmeldung? Nur dann zeigt die Anmeldeseite den Knopf.
 		"passkeyLogin": s.hasPasskeys(r),
 	})
