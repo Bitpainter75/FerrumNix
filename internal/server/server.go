@@ -23,6 +23,7 @@ import (
 	"github.com/Bitpainter75/FerrumNix/internal/drawio"
 	"github.com/Bitpainter75/FerrumNix/internal/eurooffice"
 	"github.com/Bitpainter75/FerrumNix/internal/modules"
+	"github.com/Bitpainter75/FerrumNix/internal/naming"
 	"github.com/Bitpainter75/FerrumNix/internal/notify"
 	"github.com/Bitpainter75/FerrumNix/internal/push"
 	"github.com/Bitpainter75/FerrumNix/internal/settings"
@@ -291,6 +292,7 @@ func (s *Server) requireUser(allowWithoutTOTP bool, next http.Handler) http.Hand
 		diag.SetUser(r.Context(), u.ID)
 		// Absenderadresse auch für angemeldete Wege (Sperre nach Fehlversuchen im Tresor).
 		ctx := modules.WithRequestInfo(r.Context(), modules.RequestInfo{ClientIP: s.clientIP(r), SecureCookies: s.o.SecureCookies})
+		ctx = naming.WithAcceptLanguage(ctx, r.Header.Get("Accept-Language"))
 		next.ServeHTTP(w, r.WithContext(auth.WithUser(ctx, u)))
 	})
 }

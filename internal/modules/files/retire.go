@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/Bitpainter75/FerrumNix/internal/naming"
 )
 
 // Persönliche Ordner gelöschter Konten.
@@ -24,10 +26,9 @@ import (
 // Ordner unter users/, zu denen es keinen Bereich mehr gibt (frühere Löschungen), heißen
 // verwaist und lassen sich auf dieselbe Weise übernehmen oder löschen.
 
-// formerName ist der Name des Bereichs für behaltene Dateien. Er hält die Grenze von 64
-// Zeichen für Bereichsnamen ein.
-func formerName(who string) string {
-	name := "Ehemals " + who
+// formerName kürzt den Namen des Bereichs für behaltene Dateien auf die 64 Zeichen für
+// Bereichsnamen.
+func formerName(name string) string {
 	for utf8.RuneCountInString(name) > 64 {
 		r := []rune(name)
 		name = string(r[:64])
@@ -72,7 +73,7 @@ func (m *Module) RetireUser(ctx context.Context, userID int64, username string, 
 		return deleteUser(ctx)
 	}
 	if keep {
-		if _, err := m.keepFolder(ctx, a, formerName(username)); err != nil {
+		if _, err := m.keepFolder(ctx, a, formerName(naming.Get(naming.Current(ctx, m.db), naming.Former, username))); err != nil {
 			return err
 		}
 		return deleteUser(ctx)
@@ -227,16 +228,16 @@ func (m *Module) orphanPath(ctx context.Context, name string) (string, error) {
 	return "", errNotFound
 }
 
-// orphanLabel macht aus einem Ordnernamen wie "7-abc..." den Namen "Konto 7".
-func orphanLabel(name string) string {
+// orphanLabel macht aus einem Ordnernamen wie "7-abc..." den Namen "Ehemals Konto 7".
+func orphanLabel(lang, name string) string {
 	num := name
 	if i := strings.IndexByte(name, '-'); i > 0 {
 		num = name[:i]
 	}
 	if _, err := strconv.ParseInt(num, 10, 64); err == nil {
-		return "Konto " + num
+		return naming.Get(lang, naming.FormerAccount, num)
 	}
-	return name
+	return naming.Get(lang, naming.Former, name)
 }
 
 // adoptOrphan übernimmt einen verwaisten Ordner als neuen gemeinsamen Bereich.
@@ -246,7 +247,7 @@ func (m *Module) adoptOrphan(ctx context.Context, name string) (Area, error) {
 		return Area{}, err
 	}
 	res, err := m.db.ExecContext(ctx, "INSERT INTO areas(name, kind, root, created_at) VALUES(?, 'shared', '', ?)",
-		formerName(orphanLabel(name)), m.now().Unix())
+		formerName(orphanLabel(naming.Current(ctx, m.db), name)), m.now().Unix())
 	if err != nil {
 		return Area{}, err
 	}

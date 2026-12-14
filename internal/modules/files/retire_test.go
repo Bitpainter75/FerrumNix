@@ -180,10 +180,10 @@ func TestFormerNameLimit(t *testing.T) {
 	if n := formerName(strings.Repeat("x", 80)); len([]rune(n)) != 64 {
 		t.Fatalf("len %d", len([]rune(n)))
 	}
-	if got := orphanLabel("12-abc"); got != "Konto 12" {
+	if got := orphanLabel("de", "12-abc"); got != "Ehemals Konto 12" {
 		t.Fatal(got)
 	}
-	if got := orphanLabel("fremd"); got != "fremd" {
+	if got := orphanLabel("de", "fremd"); got != "Ehemals fremd" {
 		t.Fatal(got)
 	}
 }

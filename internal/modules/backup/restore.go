@@ -6,12 +6,13 @@ import (
 	"time"
 
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
+	"github.com/Bitpainter75/FerrumNix/internal/naming"
 )
 
 // restoreFolderName ist der Name des neuen Ordners einer Wiederherstellung. Zeichen, die auf
 // Netzlaufwerken (SMB) nicht erlaubt sind, werden ersetzt; Archivnamen enthalten oft ":".
-func restoreFolderName(archive string, now time.Time) string {
-	name := "Wiederhergestellt " + archive + " " + now.Format("2006-01-02 1504")
+func restoreFolderName(lang, archive string, now time.Time) string {
+	name := naming.Get(lang, naming.Restored, archive+" "+now.Format("2006-01-02 1504"))
 	name = strings.Map(func(r rune) rune {
 		if strings.ContainsRune(`:*?"<>|\/`, r) || r < ' ' {
 			return '-'
@@ -59,7 +60,7 @@ func (m *Module) startRestore(ctx context.Context, u auth.User, repoID int64, ar
 	if err != nil {
 		return 0, "", err
 	}
-	abs, rel, err := m.restorer.PrepareRestoreTarget(ctx, u, areaID, parent, restoreFolderName(archive, m.now()))
+	abs, rel, err := m.restorer.PrepareRestoreTarget(ctx, u, areaID, parent, restoreFolderName(naming.Lang(ctx, m.db, u.Language), archive, m.now()))
 	if err != nil {
 		return 0, "", err
 	}

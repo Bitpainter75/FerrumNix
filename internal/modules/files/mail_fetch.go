@@ -314,15 +314,12 @@ func (m *Module) mailTarget(ctx context.Context, mb Mailbox) (Inbox, Area, error
 	if err := m.ensurePersonalInbox(ctx, v); err != nil {
 		return Inbox{}, Area{}, err
 	}
-	a, err := m.areas.EnsurePersonal(ctx, u.ID, u.Username)
-	if err != nil {
-		return Inbox{}, Area{}, err
-	}
-	in, err := m.inboxAt(ctx, a.ID, personalInboxName)
+	in, err := m.personalInbox(ctx, u.ID)
 	if err != nil {
 		return Inbox{}, Area{}, fmt.Errorf("no inbox for mailbox %q", mb.Name)
 	}
-	return in, a, nil
+	a, err := m.areas.Get(ctx, in.AreaID)
+	return in, a, err
 }
 
 func (m *Module) fetchMailboxLocked(ctx context.Context, mb Mailbox) (int, error) {

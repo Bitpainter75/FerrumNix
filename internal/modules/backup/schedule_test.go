@@ -109,7 +109,7 @@ func TestArchiveNames(t *testing.T) {
 }
 
 func TestRestoreFolderName(t *testing.T) {
-	got := restoreFolderName("docs-2026-11-29T03:00:00Z", time.Date(2026, 11, 29, 15, 30, 0, 0, time.UTC))
+	got := restoreFolderName("de", "docs-2026-11-29T03:00:00Z", time.Date(2026, 11, 29, 15, 30, 0, 0, time.UTC))
 	if got != "Wiederhergestellt docs-2026-11-29T03-00-00Z 2026-11-29 1530" {
 		t.Errorf("%q", got)
 	}

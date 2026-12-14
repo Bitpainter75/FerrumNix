@@ -253,6 +253,11 @@ func movePaths(ctx context.Context, tx *sql.Tx, fromArea int64, from string, toA
 		WHERE trash_id IS NULL AND area_id = ? AND `+match, toArea, to, from, fromArea, from, from, from); err != nil {
 		return err
 	}
+	// Hieß der Eingang wie sein Ordner, heißt er danach wie der neue.
+	if _, err := tx.ExecContext(ctx, "UPDATE inboxes SET name = ? WHERE area_id = ? AND path = ? AND name = ?",
+		lastSegment(to), fromArea, from, lastSegment(from)); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE inboxes SET area_id = ?, path = ? || substr(path, length(?) + 1)
 		WHERE area_id = ? AND `+match, toArea, to, from, fromArea, from, from, from); err != nil {
 		return err

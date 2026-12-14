@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest'
-import { weatherKind, weatherIcon, weatherTextKey, temp, windDirection, upcomingDays, todayOf, placeLabel, notePlace, noteDirs, defaultNotePath } from './widgets.js'
+import { weatherKind, weatherIcon, weatherTextKey, temp, windDirection, upcomingDays, todayOf, placeLabel, notePlace, noteDirs } from './widgets.js'
 import { iconMap } from './iconmap.js'
 import { _messages, loadAllLanguages } from './i18n.js'
 
@@ -74,10 +74,10 @@ describe('note place', () => {
   const areas = [{ id: 4, own: false }, { id: 7, own: true }]
 
   it('defaults to the own personal area', () => {
-    expect(notePlace({}, areas)).toEqual({ area: 7, path: defaultNotePath })
-    expect(notePlace(null, areas)).toEqual({ area: 7, path: 'Notizen/Pinnwand.md' })
+    expect(notePlace({ noteDefault: 'Notes/Pinboard.md' }, areas)).toEqual({ area: 7, path: 'Notes/Pinboard.md' })
+    expect(notePlace(null, areas)).toEqual({ area: 7, path: '' })
     expect(notePlace({ noteArea: 4, notePath: 'Team/Notiz.md' }, areas)).toEqual({ area: 4, path: 'Team/Notiz.md' })
-    expect(notePlace({}, [])).toEqual({ area: 0, path: defaultNotePath })
+    expect(notePlace({}, [])).toEqual({ area: 0, path: '' })
   })
 
   it('lists folders to create before the first save', () => {

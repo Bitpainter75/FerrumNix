@@ -15,6 +15,8 @@ import (
 	"path"
 	"strings"
 	"time"
+
+	"github.com/Bitpainter75/FerrumNix/internal/naming"
 )
 
 // Bildbearbeitung im Betrachter: drehen, spiegeln, zuschneiden, Größe ändern. Gespeichert wird
@@ -356,7 +358,7 @@ func (m *Module) handleImageEdit(w http.ResponseWriter, r *http.Request) {
 			ext = ".png"
 		}
 		base := strings.TrimSuffix(lastSegment(t.path), path.Ext(t.path))
-		if name, err = imageTargetName(req.Target.Name, base+" (bearbeitet)", ext); err != nil {
+		if name, err = imageTargetName(req.Target.Name, naming.Get(naming.Current(r.Context(), m.db), naming.Edited, base), ext); err != nil {
 			m.fail(w, err)
 			return
 		}

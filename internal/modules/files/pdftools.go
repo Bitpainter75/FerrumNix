@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Bitpainter75/FerrumNix/internal/naming"
 )
 
 // PDF-Werkzeuge: Seiten drehen, löschen, umsortieren, eine Datei teilen, mehrere zusammenführen.
@@ -401,7 +403,7 @@ func (m *Module) handlePDFEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	name := ""
 	if req.Mode == "new" {
-		if name, err = pdfTargetName(req.Name, pdfBase(t.path)+" (bearbeitet)"); err != nil {
+		if name, err = pdfTargetName(req.Name, naming.Get(naming.Current(r.Context(), m.db), naming.Edited, pdfBase(t.path))); err != nil {
 			m.fail(w, err)
 			return
 		}
@@ -622,6 +624,7 @@ func (m *Module) handlePDFSplit(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	base := pdfBase(t.path)
+	lang := naming.Current(r.Context(), m.db)
 	written := []string{}
 	for i, rg := range req.Ranges {
 		args := []string{fdPath(0), "--pages", ".", strconv.Itoa(rg[0]) + "-" + strconv.Itoa(rg[1]), "--", "-"}
@@ -630,7 +633,7 @@ func (m *Module) handlePDFSplit(w http.ResponseWriter, r *http.Request) {
 			m.fail(w, err)
 			return
 		}
-		name, err := pdfTargetName(base+" (Teil "+strconv.Itoa(i+1)+")", "")
+		name, err := pdfTargetName(base+" ("+naming.Get(lang, naming.Part, strconv.Itoa(i+1))+")", "")
 		if err != nil {
 			root.Remove(tmp)
 			m.fail(w, err)

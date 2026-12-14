@@ -30,10 +30,9 @@ const (
 )
 
 type Module struct {
-	db          *sql.DB
-	log         *slog.Logger
-	now         func() time.Time
-	defaultName string
+	db  *sql.DB
+	log *slog.Logger
+	now func() time.Time
 }
 
 // New baut das Modul.
@@ -41,7 +40,7 @@ func New(db *sql.DB, log *slog.Logger) *Module {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Module{db: db, log: log, now: time.Now, defaultName: "Kontakte"}
+	return &Module{db: db, log: log, now: time.Now}
 }
 
 func (m *Module) Info() modules.Info {

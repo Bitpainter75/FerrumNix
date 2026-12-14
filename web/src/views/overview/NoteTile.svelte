@@ -1,6 +1,6 @@
 <script>
   // Kachel Notizzettel: eine kurze Markdown-Notiz, die als gewöhnliche Datei in der Ablage liegt
-  // (Vorgabe Notizen/Pinnwand.md im eigenen Bereich). Lesen und Speichern über die Wege der
+  // (Vorgabe etwa Notizen/Pinnwand.md im eigenen Bereich, je nach Sprache). Lesen und Speichern über die Wege der
   // Ablage mit Konfliktschutz (etag), Versionen entstehen dort wie gewohnt. Bearbeitet wird direkt
   // in der Kachel; gespeichert kurz nach dem Tippen, beim Verlassen des Felds und der Seite.
   import { onMount, tick, untrack } from 'svelte'

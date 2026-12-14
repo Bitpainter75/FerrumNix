@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Bitpainter75/FerrumNix/internal/naming"
+
 	"github.com/emersion/go-vcard"
 )
 
@@ -74,7 +76,7 @@ func (m *Module) ensureDefault(ctx context.Context, userID int64) error {
 		return nil
 	}
 	_, err := m.db.ExecContext(ctx, "INSERT INTO addressbooks(owner_id, name, is_default, created_at) VALUES(?, ?, 1, ?)",
-		userID, m.defaultName, m.now().Unix())
+		userID, naming.Get(naming.OfUser(ctx, m.db, userID), naming.Contacts, ""), m.now().Unix())
 	return err
 }
 

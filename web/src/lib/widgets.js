@@ -2,8 +2,6 @@
 // Hilfen ohne Oberfläche. Vertrag in docs/uebersicht-api.md.
 import { api, get } from './api.js'
 
-export const defaultNotePath = 'Notizen/Pinnwand.md'
-
 export const getWidgetConfig = () => get('/m/widgets/config')
 export const putWidgetConfig = (config) => api('PUT', '/m/widgets/config', config)
 export const getWeather = () => get('/m/widgets/weather')
@@ -104,9 +102,10 @@ export function placeLabel(p) {
   return parts.join(', ')
 }
 
-// notePlace: Bereich und Pfad des Notizzettels; Bereich 0 heißt der eigene persönliche.
+// notePlace: Bereich und Pfad des Notizzettels; Bereich 0 heißt der eigene persönliche. Die
+// Vorgabe (noteDefault, in der Sprache des Kontos) nennt der Server.
 export function notePlace(config, areas) {
-  const path = config?.notePath || defaultNotePath
+  const path = config?.notePath || config?.noteDefault || ''
   let area = config?.noteArea || 0
   if (!area) area = (areas || []).find((a) => a.own)?.id || 0
   return { area, path }

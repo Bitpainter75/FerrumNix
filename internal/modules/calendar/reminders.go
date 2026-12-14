@@ -16,6 +16,7 @@ import (
 	"github.com/emersion/go-ical"
 
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
+	"github.com/Bitpainter75/FerrumNix/internal/naming"
 )
 
 // --- Erinnerungen ---
@@ -284,7 +285,7 @@ func (m *Module) birthdayEvents(ctx context.Context, userID int64) ([]*ical.Cale
 	if err != nil {
 		return nil, err
 	}
-	en := strings.HasPrefix(m.userLanguage(ctx, userID), "en")
+	en := naming.OfUser(ctx, m.db, userID) != "de"
 	seen := map[string]bool{}
 	var out []*ical.Calendar
 	for _, b := range list {
@@ -353,19 +354,9 @@ func (m *Module) birthdayCalendar(ctx context.Context, userID int64) (*ical.Cale
 	cal := ical.NewCalendar()
 	cal.Props.SetText(ical.PropProductID, "-//FerrumNix//Calendar//DE")
 	cal.Props.SetText(ical.PropVersion, "2.0")
-	name := "Geburtstage"
-	if strings.HasPrefix(m.userLanguage(ctx, userID), "en") {
-		name = "Birthdays"
-	}
-	cal.Props.SetText("X-WR-CALNAME", name)
+	cal.Props.SetText("X-WR-CALNAME", naming.Get(naming.OfUser(ctx, m.db, userID), naming.Birthdays, ""))
 	for _, e := range events {
 		cal.Children = append(cal.Children, e.Children...)
 	}
 	return cal, nil
-}
-
-func (m *Module) userLanguage(ctx context.Context, userID int64) string {
-	var lang string
-	m.db.QueryRowContext(ctx, "SELECT language FROM users WHERE id = ?", userID).Scan(&lang)
-	return lang
 }

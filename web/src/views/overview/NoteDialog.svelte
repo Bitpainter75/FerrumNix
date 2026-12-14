@@ -1,14 +1,14 @@
 <script>
   // Einstellung des Notizzettels: welche Datei der Ablage er zeigt. Eine vorhandene Markdown-
   // oder Textdatei wählen, eine neue in einem Ordner anlegen lassen (entsteht beim ersten
-  // Speichern) oder zurück zur Vorgabe Notizen/Pinnwand.md im eigenen Bereich.
+  // Speichern) oder zurück zur Vorgabe im eigenen Bereich.
   import Dialog from '../files/Dialog.svelte'
   import MoveDialog from '../files/MoveDialog.svelte'
   import Icon from '../Icon.svelte'
   import { t, errorText } from '../../lib/i18n.js'
   import { askText } from '../../lib/ask.svelte.js'
   import { joinPath } from '../../lib/files.js'
-  import { notePlace, defaultNotePath } from '../../lib/widgets.js'
+  import { notePlace } from '../../lib/widgets.js'
   import { widgets, saveWidgetConfig } from '../../lib/widgetstore.svelte.js'
 
   let { areas = [], onclose } = $props()
@@ -16,6 +16,7 @@
   let picking = $state('')
   let error = $state('')
 
+  let defaultNote = $derived(widgets.config?.noteDefault || 'Notizen/Pinnwand.md')
   let place = $derived(notePlace(widgets.config, areas))
   let areaName = $derived.by(() => {
     const a = (areas || []).find((x) => x.id === place.area)
@@ -42,7 +43,7 @@
 
   async function folderChosen(area, dir) {
     picking = ''
-    let name = await askText(t('note.newName'), 'Pinnwand.md')
+    let name = await askText(t('note.newName'), defaultNote.split('/').pop())
     name = (name || '').trim()
     if (!name) return
     if (!isNote(name)) name += '.md'
@@ -63,7 +64,7 @@
   <div class="choices">
     <button disabled={!areas?.length} onclick={() => (picking = 'file')}><Icon name="file" size={16} /> {t('note.pickFile')}</button>
     <button disabled={!areas?.length} onclick={() => (picking = 'folder')}><Icon name="folder-plus" size={16} /> {t('note.newIn')}</button>
-    <button onclick={() => store(0, defaultNotePath)}><Icon name="restore" size={16} /> {t('note.default')}</button>
+    <button onclick={() => store(0, '')}><Icon name="restore" size={16} /> {t('note.default', { path: defaultNote })}</button>
   </div>
   {#snippet actions()}
     <button onclick={() => onclose?.()}>{t('widgets.cancel')}</button>

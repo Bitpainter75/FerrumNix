@@ -51,7 +51,7 @@
   function edit(mb) {
     info = ''
     invalid = []
-    editing = mb ? { id: mb.id, form: formFrom(mb) } : { id: 0, form: emptyMailbox() }
+    editing = mb ? { id: mb.id, form: formFrom(mb) } : { id: 0, form: { ...emptyMailbox(), moveFolder: t('mail.doneFolder') } }
   }
 
   function setTLS(v) {

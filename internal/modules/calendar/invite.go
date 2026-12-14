@@ -11,6 +11,7 @@ import (
 	"github.com/emersion/go-ical"
 
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
+	"github.com/Bitpainter75/FerrumNix/internal/naming"
 )
 
 // Einladungen per Mail nach iTIP (RFC 5546), Etappe 3 des Mail-Clients.
@@ -299,17 +300,17 @@ func inviteICS(cal *ical.Calendar, method string, now time.Time, linkLabel strin
 }
 
 // docLinkLabel steht vor dem Freigabelink in Einladungen.
-func docLinkLabel(u auth.User) string {
-	if strings.HasPrefix(u.Language, "en") {
+func docLinkLabel(lang string) string {
+	if lang != "de" {
 		return "Document: "
 	}
 	return "Dokument: "
 }
 
 // inviteText ist der lesbare Teil der Einladung (Betreff, Zeit, Ort, Beschreibung).
-func (m *Module) inviteText(u auth.User, cal *ical.Calendar, method string) (string, string) {
+func (m *Module) inviteText(lang string, cal *ical.Calendar, method string) (string, string) {
 	mst := master(cal)
-	en := strings.HasPrefix(u.Language, "en")
+	en := lang != "de"
 	it, _ := m.zone.itemFromComponent(mst)
 	summary := it.Summary
 	if summary == "" {
@@ -337,7 +338,7 @@ func (m *Module) inviteText(u auth.User, cal *ical.Calendar, method string) (str
 		b.WriteString("\n" + it.Description + "\n")
 	}
 	if link := shareURLOf(mst); link != "" && method != "CANCEL" {
-		b.WriteString("\n" + docLinkLabel(u) + link + "\n")
+		b.WriteString("\n" + docLinkLabel(lang) + link + "\n")
 	}
 	return prefix + summary, b.String()
 }
@@ -361,6 +362,7 @@ func (m *Module) sendInvites(ctx context.Context, u auth.User, accountID int64, 
 		return "invite_failed"
 	}
 	now := m.now()
+	lang := naming.Lang(ctx, m.db, u.Language)
 	var errs []string
 	current := attendeeEmails(after)
 	keep := map[string]bool{}
@@ -368,8 +370,8 @@ func (m *Module) sendInvites(ctx context.Context, u auth.User, accountID int64, 
 		keep[strings.ToLower(e)] = true
 	}
 	if after != nil && len(current) > 0 {
-		if data, err := inviteICS(after, "REQUEST", now, docLinkLabel(u)); err == nil {
-			subject, text := m.inviteText(u, after, "REQUEST")
+		if data, err := inviteICS(after, "REQUEST", now, docLinkLabel(lang)); err == nil {
+			subject, text := m.inviteText(lang, after, "REQUEST")
 			if err := m.inviter.SendInvite(ctx, u, accountID, "REQUEST", current, subject, text, data); err != nil {
 				errs = append(errs, err.Error())
 			}
@@ -388,7 +390,7 @@ func (m *Module) sendInvites(ctx context.Context, u auth.User, accountID int64, 
 				touch(master(cp), now)
 			}
 			if data, err := inviteICS(cp, "CANCEL", now, ""); err == nil {
-				subject, text := m.inviteText(u, cp, "CANCEL")
+				subject, text := m.inviteText(lang, cp, "CANCEL")
 				if err := m.inviter.SendInvite(ctx, u, accountID, "CANCEL", removed, subject, text, data); err != nil {
 					errs = append(errs, err.Error())
 				}

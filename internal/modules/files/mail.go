@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Bitpainter75/FerrumNix/internal/naming"
 	"github.com/Bitpainter75/FerrumNix/internal/secrets"
 )
 
@@ -169,7 +170,7 @@ func validMailFolder(f string) bool {
 }
 
 // normalize prüft die Eingaben und setzt Vorgaben.
-func (in *mailboxInput) normalize() error {
+func (in *mailboxInput) normalize(lang string) error {
 	in.Name = strings.TrimSpace(in.Name)
 	in.Host = strings.TrimSpace(in.Host)
 	in.Username = strings.TrimSpace(in.Username)
@@ -191,7 +192,7 @@ func (in *mailboxInput) normalize() error {
 		in.After = "move"
 	}
 	if in.MoveFolder == "" {
-		in.MoveFolder = "Consume/Erledigt"
+		in.MoveFolder = naming.Get(lang, naming.MailDone, "")
 	}
 	if in.Name == "" {
 		in.Name = in.Username
@@ -297,7 +298,7 @@ func (m *Module) handleMailCreate(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, err)
 		return
 	}
-	if err := in.normalize(); err != nil || in.Password == "" {
+	if err := in.normalize(naming.Current(r.Context(), m.db)); err != nil || in.Password == "" {
 		m.fail(w, errBadMailbox)
 		return
 	}
@@ -362,7 +363,7 @@ func (m *Module) handleMailUpdate(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, err)
 		return
 	}
-	if err := in.normalize(); err != nil {
+	if err := in.normalize(naming.Current(r.Context(), m.db)); err != nil {
 		m.fail(w, err)
 		return
 	}
@@ -477,7 +478,7 @@ func (m *Module) handleMailTest(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, err)
 		return
 	}
-	if err := in.normalize(); err != nil {
+	if err := in.normalize(naming.Current(r.Context(), m.db)); err != nil {
 		m.fail(w, err)
 		return
 	}

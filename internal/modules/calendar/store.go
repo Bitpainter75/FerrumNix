@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Bitpainter75/FerrumNix/internal/naming"
+
 	"github.com/emersion/go-ical"
 )
 
@@ -80,16 +82,6 @@ func (m *Module) access(ctx context.Context, userID, calID int64) (calendarRow, 
 	return c, lvl, err
 }
 
-// defaultCalendarName nach der Sprache des Kontos.
-func (m *Module) defaultCalendarName(ctx context.Context, userID int64) string {
-	var lang string
-	m.db.QueryRowContext(ctx, "SELECT language FROM users WHERE id = ?", userID).Scan(&lang)
-	if strings.HasPrefix(lang, "en") {
-		return "Calendar"
-	}
-	return "Kalender"
-}
-
 // ensureDefault legt beim ersten Aufruf einen Kalender für das Konto an.
 func (m *Module) ensureDefault(ctx context.Context, userID int64) error {
 	var n int
@@ -100,7 +92,7 @@ func (m *Module) ensureDefault(ctx context.Context, userID int64) error {
 		return nil
 	}
 	_, err := m.db.ExecContext(ctx, "INSERT INTO calendars(owner_id, name, color, kind, created_at) VALUES(?, ?, '#F08A1A', 'both', ?)",
-		userID, m.defaultCalendarName(ctx, userID), m.now().Unix())
+		userID, naming.Get(naming.OfUser(ctx, m.db, userID), naming.Calendar, ""), m.now().Unix())
 	return err
 }
 

@@ -193,7 +193,7 @@ func parseMail(raw []byte, keepData bool) (*parsedMail, error) {
 				name := params["name"]
 				p.keepCalendar(ct, name, body)
 				if name == "" {
-					name = fmt.Sprintf("Teil %d", len(p.Atts)+1)
+					name = fmt.Sprintf("attachment-%d", len(p.Atts)+1)
 					if isCalendarPart(ct, "") {
 						name = "invite.ics"
 					}

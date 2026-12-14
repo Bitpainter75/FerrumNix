@@ -13,6 +13,7 @@ import (
 	"github.com/emersion/go-webdav/caldav"
 
 	"github.com/Bitpainter75/FerrumNix/internal/dav"
+	"github.com/Bitpainter75/FerrumNix/internal/naming"
 )
 
 // CalDAV ist das Backend für internal/dav. Pfade: /dav/calendars/<benutzer>/<id>/ für einen
@@ -135,13 +136,9 @@ func (b *CalDAV) toCalendar(username string, v CalendarView) caldav.Calendar {
 }
 
 func (b *CalDAV) birthdayCal(ctx context.Context, d davPath) caldav.Calendar {
-	name := "Geburtstage"
-	if strings.HasPrefix(b.m.userLanguage(ctx, d.userID), "en") {
-		name = "Birthdays"
-	}
 	return caldav.Calendar{
 		Path:                  dav.CalendarHomeSet(d.username) + birthdaysSegment + "/",
-		Name:                  name,
+		Name:                  naming.Get(naming.OfUser(ctx, b.m.db, d.userID), naming.Birthdays, ""),
 		MaxResourceSize:       maxObjectSize,
 		SupportedComponentSet: []string{ical.CompEvent},
 		Color:                 "#F03B88",

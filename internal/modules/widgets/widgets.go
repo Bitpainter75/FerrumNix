@@ -26,11 +26,8 @@ import (
 
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
 	"github.com/Bitpainter75/FerrumNix/internal/modules"
+	"github.com/Bitpainter75/FerrumNix/internal/naming"
 )
-
-// DefaultNotePath ist der Notizzettel, solange das Konto keinen anderen gewählt hat (im eigenen
-// persönlichen Bereich).
-const DefaultNotePath = "Notizen/Pinnwand.md"
 
 // Place ist ein Ort für das Wetter: Name zur Anzeige und Koordinaten.
 type Place struct {
@@ -48,6 +45,8 @@ type Config struct {
 	// NoteArea 0 heißt der eigene persönliche Bereich; NotePath relativ zum Bereich.
 	NoteArea int64  `json:"noteArea"`
 	NotePath string `json:"notePath"`
+	// NoteDefault ist der Notizzettel ohne eigene Wahl, nur in Antworten (nie gespeichert).
+	NoteDefault string `json:"noteDefault,omitempty"`
 	// SecondZone ist eine zweite Zeitzone (IANA-Name) für die Uhr, leer heißt keine;
 	// SecondLabel ein frei wählbarer Name dafür.
 	SecondZone  string `json:"secondZone"`
@@ -116,19 +115,19 @@ func (m *Module) loadConfig(ctx context.Context, u auth.User) (Config, error) {
 	var raw string
 	err := m.db.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = ?", configKey(u.ID)).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
-		return withDefaults(Config{}), nil
+		return m.withDefaults(ctx, u, Config{}), nil
 	}
 	if err != nil {
 		return Config{}, err
 	}
 	var s stored
 	if json.Unmarshal([]byte(raw), &s) != nil || s.Owner != u.CreatedAt.Unix() {
-		return withDefaults(Config{}), nil
+		return m.withDefaults(ctx, u, Config{}), nil
 	}
 	if normalizeConfig(&s.Config) != nil {
-		return withDefaults(Config{}), nil
+		return m.withDefaults(ctx, u, Config{}), nil
 	}
-	return withDefaults(s.Config), nil
+	return m.withDefaults(ctx, u, s.Config), nil
 }
 
 func (m *Module) saveConfig(ctx context.Context, u auth.User, c Config) error {
@@ -141,12 +140,42 @@ func (m *Module) saveConfig(ctx context.Context, u auth.User, c Config) error {
 	return err
 }
 
-func withDefaults(c Config) Config {
+func (m *Module) withDefaults(ctx context.Context, u auth.User, c Config) Config {
+	c.NoteDefault = m.defaultNote(ctx, u)
 	if c.NotePath == "" {
 		c.NoteArea = 0
-		c.NotePath = DefaultNotePath
+		c.NotePath = c.NoteDefault
 	}
 	return c
+}
+
+// defaultNote ist der Notizzettel im eigenen persönlichen Bereich, solange das Konto keinen
+// anderen gewählt hat. Liegt dort schon einer unter dem Namen einer der Sprachen, bleibt es bei
+// ihm (auch nach einem Wechsel der Sprache), sonst gilt der Name in der Sprache des Kontos.
+func (m *Module) defaultNote(ctx context.Context, u auth.User) string {
+	all := naming.All(naming.Note)
+	args := []any{u.ID}
+	for _, p := range all {
+		args = append(args, p)
+	}
+	have := map[string]bool{}
+	rows, err := m.db.QueryContext(ctx, `SELECT f.path FROM files f JOIN areas a ON a.id = f.area_id
+		WHERE a.kind = 'personal' AND a.owner_id = ? AND f.path IN (?`+strings.Repeat(", ?", len(all)-1)+")", args...)
+	if err == nil {
+		for rows.Next() {
+			var p string
+			if rows.Scan(&p) == nil {
+				have[p] = true
+			}
+		}
+		rows.Close()
+	}
+	for _, p := range all {
+		if have[p] {
+			return p
+		}
+	}
+	return naming.Get(naming.Lang(ctx, m.db, u.Language), naming.Note, "")
 }
 
 var errInvalid = errors.New("invalid widget config")
@@ -252,12 +281,13 @@ func (m *Module) handleConfigPut(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_widget_config")
 		return
 	}
+	c.NoteDefault = ""
 	u := userOf(r)
 	if err := m.saveConfig(r.Context(), u, c); err != nil {
 		m.internal(w, "save config", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, withDefaults(c))
+	writeJSON(w, http.StatusOK, m.withDefaults(r.Context(), u, c))
 }
 
 func (m *Module) internal(w http.ResponseWriter, what string, err error) {

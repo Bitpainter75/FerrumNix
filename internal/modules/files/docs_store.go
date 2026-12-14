@@ -7,12 +7,11 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/Bitpainter75/FerrumNix/internal/naming"
 )
 
 // Datenschicht der Sicht Dokumente: Schlagworte, Korrespondenten, Eingänge, Dokumente, Regeln.
-
-// Name des persönlichen Eingangs, den jedes Konto beim ersten Aufruf bekommt.
-const personalInboxName = "Eingang"
 
 var (
 	errTagNameTaken  = apiError{409, "tag_name_taken"}
@@ -233,10 +232,16 @@ func (m *Module) inboxAt(ctx context.Context, areaID int64, p string) (Inbox, er
 	return scanInbox(m.db.QueryRowContext(ctx, inboxSelect+" WHERE i.area_id = ? AND i.path = ?", areaID, p))
 }
 
-// ensurePersonalInbox legt den Ordner "Eingang" im persönlichen Bereich an und markiert ihn
-// als Eingang, falls das noch nicht geschehen ist. War er einmal markiert und wurde die
-// Markierung entfernt, bleibt das so: angelegt wird nur, solange das Konto noch nie einen
-// persönlichen Eingang hatte.
+// personalInbox ist der persönliche Eingang des Kontos: der älteste Eingang, der ihm gehört.
+// Gesucht wird nie über den Namen des Ordners, der von der Sprache abhängt und sich ändern lässt.
+func (m *Module) personalInbox(ctx context.Context, userID int64) (Inbox, error) {
+	return scanInbox(m.db.QueryRowContext(ctx, inboxSelect+" WHERE i.owner_id = ? ORDER BY i.id LIMIT 1", userID))
+}
+
+// ensurePersonalInbox legt den Ordner "Eingang" (in der Sprache des Kontos) im persönlichen
+// Bereich an und markiert ihn als Eingang, falls das noch nicht geschehen ist. War er einmal
+// markiert und wurde die Markierung entfernt, bleibt das so: angelegt wird nur, solange das
+// Konto noch nie einen persönlichen Eingang hatte.
 func (m *Module) ensurePersonalInbox(ctx context.Context, v *Viewer) error {
 	a, err := m.areas.EnsurePersonal(ctx, v.User.ID, v.User.Username)
 	if err != nil {
@@ -246,19 +251,20 @@ func (m *Module) ensurePersonalInbox(ctx context.Context, v *Viewer) error {
 	if m.db.QueryRowContext(ctx, "SELECT 1 FROM settings WHERE key = ?", personalInboxKey(v.User.ID)).Scan(&marker) == nil {
 		return nil
 	}
+	name := naming.Get(naming.Lang(ctx, m.db, v.User.Language), naming.Inbox, "")
 	root, err := m.areas.Open(a)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	if err := checkNoSymlink(root, personalInboxName); err != nil {
+	if err := checkNoSymlink(root, name); err != nil {
 		return err
 	}
-	if err := root.MkdirAll(personalInboxName, 0o750); err != nil {
+	if err := root.MkdirAll(name, 0o750); err != nil {
 		return err
 	}
 	if _, err := m.db.ExecContext(ctx, `INSERT INTO inboxes(area_id, path, name, owner_id, created_at) VALUES(?, ?, ?, ?, ?)
-		ON CONFLICT(area_id, path) DO NOTHING`, a.ID, personalInboxName, personalInboxName, v.User.ID, m.now().Unix()); err != nil {
+		ON CONFLICT(area_id, path) DO NOTHING`, a.ID, name, name, v.User.ID, m.now().Unix()); err != nil {
 		return err
 	}
 	_, err = m.db.ExecContext(ctx, "INSERT INTO settings(key, value) VALUES(?, '1') ON CONFLICT(key) DO NOTHING", personalInboxKey(v.User.ID))

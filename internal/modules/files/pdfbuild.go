@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Bitpainter75/FerrumNix/internal/naming"
 )
 
 // PDF-Editor: eine neue PDF aus Seiten beliebiger Quellen
@@ -444,7 +446,7 @@ func (m *Module) handlePDFBuild(w http.ResponseWriter, r *http.Request) {
 			m.fail(w, err)
 			return
 		}
-		if name, err = pdfTargetName(req.Target.Name, pdfBase(first.path)+" (bearbeitet)"); err != nil {
+		if name, err = pdfTargetName(req.Target.Name, naming.Get(naming.Current(r.Context(), m.db), naming.Edited, pdfBase(first.path))); err != nil {
 			m.fail(w, err)
 			return
 		}
@@ -486,12 +488,12 @@ type pdfExportReq struct {
 }
 
 // exportName ist der Dateiname eines exportierten Bildes.
-func exportName(base string, label int, format string) string {
+func exportName(lang, base string, label int, format string) string {
 	ext := ".png"
 	if format == "jpeg" {
 		ext = ".jpg"
 	}
-	return base + " Seite " + strconv.Itoa(label) + ext
+	return base + " " + naming.Get(lang, naming.Page, strconv.Itoa(label)) + ext
 }
 
 // handlePDFExport baut die Seiten wie beim Speichern (mit Drehung und Zuschnitt) und legt jede
@@ -595,7 +597,7 @@ func (m *Module) handlePDFExport(w http.ResponseWriter, r *http.Request) {
 			m.fail(w, errPDFFailed)
 			return
 		}
-		p, err := writeUpload(root, dst.path, exportName(base, label, req.Format), f, false)
+		p, err := writeUpload(root, dst.path, exportName(naming.Current(r.Context(), m.db), base, label, req.Format), f, false)
 		f.Close()
 		os.Remove(file)
 		if err != nil {

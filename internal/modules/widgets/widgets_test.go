@@ -151,7 +151,7 @@ func TestConfigDefaultsAndOwnership(t *testing.T) {
 	e := newEnv(t)
 	st, b := e.do(e.anna, "GET", "/config", nil)
 	c := decode[Config](t, b)
-	if st != 200 || c.Weather != nil || c.NotePath != DefaultNotePath || c.NoteArea != 0 || c.SecondZone != "" {
+	if st != 200 || c.Weather != nil || c.NotePath != "Notizen/Pinnwand.md" || c.NoteArea != 0 || c.SecondZone != "" {
 		t.Fatalf("default: %d %s", st, b)
 	}
 	want := Config{Weather: &Place{Name: " Berlin ", Admin: "Berlin", Country: "Deutschland", Lat: 52.52437, Lon: 13.41053},
@@ -163,7 +163,7 @@ func TestConfigDefaultsAndOwnership(t *testing.T) {
 	}
 	// Ben sieht nur seine eigenen (Vorgabe), nicht die von Anna.
 	_, b = e.do(e.ben, "GET", "/config", nil)
-	if c := decode[Config](t, b); c.Weather != nil || c.NotePath != DefaultNotePath {
+	if c := decode[Config](t, b); c.Weather != nil || c.NotePath != "Notizen/Pinnwand.md" {
 		t.Fatalf("ben sees anna: %s", b)
 	}
 	_, b = e.do(e.anna, "GET", "/config", nil)
@@ -209,7 +209,7 @@ func TestConfigValidation(t *testing.T) {
 	}
 	// Ohne Zeitzone fällt der Name weg; ohne Pfad gilt die Vorgabe.
 	st, b := e.do(e.anna, "PUT", "/config", map[string]any{"secondLabel": "x", "notePath": ""})
-	if c := decode[Config](t, b); st != 200 || c.SecondLabel != "" || c.NotePath != DefaultNotePath {
+	if c := decode[Config](t, b); st != 200 || c.SecondLabel != "" || c.NotePath != "Notizen/Pinnwand.md" {
 		t.Fatalf("normalize: %d %s", st, b)
 	}
 	if st, _ := e.do(e.anna, "PUT", "/config", map[string]any{"secondZone": "UTC", "notePath": "/Ordner/Notiz.txt/"}); st != 200 {
@@ -378,5 +378,40 @@ func TestRoundingHelpers(t *testing.T) {
 	}
 	if placeLanguage("", "") != "en" || placeLanguage("EN", "de") != "en" || placeLanguage("", "de-AT") != "de" {
 		t.Fatal("placeLanguage")
+	}
+}
+
+// Der Notizzettel ohne eigene Wahl heißt in der Sprache des Kontos; liegt schon einer unter dem
+// Namen einer anderen Sprache da, bleibt es bei ihm.
+func TestNoteDefaultFollowsLanguage(t *testing.T) {
+	e := newEnv(t)
+	get := func(u auth.User) Config {
+		t.Helper()
+		st, b := e.do(u, "GET", "/config", nil)
+		if st != 200 {
+			t.Fatalf("config: %d %s", st, b)
+		}
+		return decode[Config](t, b)
+	}
+	u := e.anna
+	u.Language = "en"
+	if c := get(u); c.NotePath != "Notes/Pinboard.md" || c.NoteDefault != c.NotePath {
+		t.Fatalf("english default: %+v", c)
+	}
+	if _, err := e.m.db.Exec("INSERT INTO users(id, username, password_hash, is_admin, created_at) VALUES(?, 'anna', 'x', 0, 1000)", u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.db.Exec("INSERT INTO areas(id, name, kind, root, owner_id, created_at) VALUES(901, 'anna', 'personal', 'users/x', ?, 1)", u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.db.Exec("INSERT INTO files(area_id, path, name, parent, is_dir, size, mtime) VALUES(901, 'Notizen/Pinnwand.md', 'Pinnwand.md', 'Notizen', 0, 1, 1)"); err != nil {
+		t.Fatal(err)
+	}
+	if c := get(u); c.NotePath != "Notizen/Pinnwand.md" {
+		t.Fatalf("existing note lost: %+v", c)
+	}
+	// Die Oberfläche schickt die Vorgabe mit zurück; gespeichert wird sie nicht.
+	if st, b := e.do(u, "PUT", "/config", Config{NoteDefault: "x.md"}); st != 200 || decode[Config](t, b).NoteDefault != "Notizen/Pinnwand.md" {
+		t.Fatalf("put: %d %s", st, b)
 	}
 }
