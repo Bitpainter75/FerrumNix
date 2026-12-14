@@ -20,10 +20,11 @@ import (
 // Shell, mit leerer Umgebung. Die Datei bekommt es als Dateideskriptor 3 (/proc/self/fd/3), nie
 // als Pfad im Bereich.
 //
-// Sicherheit: Dokumente können Bilder aus dem Netz verlinken, und x2t lädt sie über curl bzw.
-// wget nach. Deshalb lädt der Lader vor x2t die Sperre nonet.so (--preload): keine Verbindungen
-// außer AF_UNIX, keine Namensauflösung, kein Start anderer Programme. Ohne nonet.so wird nichts
-// gezeichnet. Dazu Frist, höchstens zwei Läufe zugleich (Aufrufer) und ein eigener Ordner je Lauf.
+// Sicherheit: Dokumente können Bilder aus dem Netz und von der Platte des Servers verlinken, und x2t
+// holt sie; ein präpariertes Dokument zeigte so Bilder aus Bereichen anderer. Deshalb lädt der Lader
+// vor x2t die Sperre x2tguard.so (--preload): keine Verbindungen außer AF_UNIX, keine
+// Namensauflösung, kein Start anderer Programme, und geöffnet wird nur, was x2t selbst braucht
+// (FNX_READ, FNX_WRITE, siehe docker/eurooffice/x2tguard.c). Ohne x2tguard.so wird nichts gezeichnet. Dazu Frist, höchstens zwei Läufe zugleich (Aufrufer) und ein eigener Ordner je Lauf.
 //
 // Arbeitsordner: <data>/cache/eurooffice/render mit den Verweisen fonts (mitgelieferte Schriften)
 // und user (eigene Schriften), weil die Schriftliste relative Pfade "fonts/..." und "user/..."
@@ -60,6 +61,9 @@ func RenderExt(ext string) bool {
 	return ok
 }
 
+// guardLib ist die Sperre im Werkzeugordner.
+const guardLib = "x2tguard.so"
+
 var errRenderMissing = errors.New("eurooffice_render_missing")
 
 // renderTool liefert den Werkzeugordner, wenn alles zum Zeichnen da ist.
@@ -71,7 +75,7 @@ func renderTool() (string, bool) {
 	if loaderPath(tool) == "" {
 		return "", false
 	}
-	for _, n := range []string{"x2t", "nonet.so", "DoctRenderer.config"} {
+	for _, n := range []string{"x2t", guardLib, "DoctRenderer.config"} {
 		if _, err := os.Stat(filepath.Join(tool, n)); err != nil {
 			return "", false
 		}
@@ -179,9 +183,15 @@ func Render(ctx context.Context, f *os.File, ext string, edge int) ([]byte, erro
 	cctx, cancel := context.WithTimeout(ctx, RenderTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(cctx, loaderPath(tool),
-		"--preload", filepath.Join(tool, "nonet.so"), "--library-path", tool,
+		"--preload", filepath.Join(tool, guardLib), "--library-path", tool,
 		filepath.Join(tool, "x2t"), params)
-	cmd.Env = []string{}
+	// Lesen: Programm, Editor-Dateien samt Schriften, eigene Schriften und deren Liste, dazu die
+	// Schriften des Systems (RTF bliebe ohne sie leer). Schreiben nur in den Ordner dieses Laufs.
+	read := []string{tool, dir, userFontDir(), "/usr/share/fonts"}
+	if g := currentGen(); g != "" {
+		read = append(read, g)
+	}
+	cmd.Env = []string{"FNX_READ=" + strings.Join(read, "\n"), "FNX_WRITE=" + run}
 	cmd.Dir = rd
 	cmd.ExtraFiles = []*os.File{f}
 	var msg bytes.Buffer

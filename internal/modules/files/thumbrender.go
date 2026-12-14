@@ -15,8 +15,9 @@ import (
 // Pfad. Läuft unter toolSem wie Videos (makeThumb).
 
 // renderVersion steht im Schlüssel der Vorschaubilder dieser Arten: steigt sie, entstehen sie neu
-// (auch Marken "kein Bild" aus der Zeit, als es nur die Miniatur in der Datei gab).
-const renderVersion = "1"
+// (auch Marken "kein Bild" aus der Zeit, als es nur die Miniatur in der Datei gab, und aus der, als
+// x2t mit einem relativen Datenverzeichnis immer scheiterte).
+const renderVersion = "2"
 
 // Grenzen der Dateigröße: Text wird nur angezeigt, nicht gezeichnet, wenn er riesig ist (Logs).
 const (

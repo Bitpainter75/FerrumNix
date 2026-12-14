@@ -62,6 +62,11 @@ var (
 // Scheitert das, gilt die Liste aus dem Bau bzw. die bisherige; das Log nennt den Grund in einer
 // Zeile.
 func Init(data string, log *slog.Logger) {
+	// Die Hilfsprogramme laufen in eigenen Arbeitsordnern und die Verweise dort zeigen auf das
+	// Datenverzeichnis: mit einem relativen Pfad (der Vorgabe ./data) scheiterte beides.
+	if abs, err := filepath.Abs(data); err == nil {
+		data = abs
+	}
 	k, err := loadKey(filepath.Join(data, "cache", "eurooffice", "key"))
 	stateMu.Lock()
 	dataDir = data

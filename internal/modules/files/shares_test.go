@@ -346,3 +346,39 @@ func TestShareEndsWhenOwnerLosesAccess(t *testing.T) {
 		t.Fatalf("owner without access: %d", r.code)
 	}
 }
+
+// Ein Absender bekommt über einen Link höchstens zwei ZIP-Dateien zugleich, andere Links und Absender
+// bleiben davon unberührt.
+func TestShareZipLimit(t *testing.T) {
+	var c zipCounter
+	var done []func()
+	for i := range maxSenderZips {
+		d, err := c.begin(1, "a")
+		if err != nil {
+			t.Fatal(i, err)
+		}
+		done = append(done, d)
+	}
+	if _, err := c.begin(1, "a"); err != errShareZipLimit {
+		t.Fatalf("third zip of one sender: %v", err)
+	}
+	if _, err := c.begin(2, "a"); err != nil {
+		t.Fatal(err)
+	}
+	for i := maxSenderZips; i < maxShareZips; i++ {
+		d, err := c.begin(1, fmt.Sprint("b", i))
+		if err != nil {
+			t.Fatal(i, err)
+		}
+		done = append(done, d)
+	}
+	if _, err := c.begin(1, "z"); err != errShareZipLimit {
+		t.Fatalf("more than the link allows: %v", err)
+	}
+	for _, d := range done {
+		d()
+	}
+	if len(c.running) != 2 { // nur noch Link 2
+		t.Fatalf("left over: %v", c.running)
+	}
+}

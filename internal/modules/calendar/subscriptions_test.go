@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -457,5 +458,30 @@ func TestDefaultCalendarOnce(t *testing.T) {
 	db.QueryRow("SELECT COUNT(*) FROM calendars").Scan(&n)
 	if n != 1 {
 		t.Fatalf("%d calendars", n)
+	}
+}
+
+// Ein Kennwort über http geht nur ins eigene Netz; geprüft wird, bevor etwas gesendet ist.
+func TestPlainHTTPPassword(t *testing.T) {
+	got := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got = r.Header.Get("Authorization") }))
+	defer srv.Close()
+	e := newEnv(t)
+	e.m.testLoopback = true
+	u, _ := url.Parse(srv.URL)
+	ctx, cancel := e.m.subCtx(context.Background(), true)
+	defer cancel()
+	if _, err := e.m.subDo(ctx, subRequest{method: "GET", url: u, home: u, user: "a", pass: "b", limit: 100}); err != nil || got == "" {
+		t.Fatalf("own network: %v, sent %q", err, got)
+	}
+	// Dieselbe Anfrage, als wäre die Adresse öffentlich.
+	defer func(f func(net.IP) bool) { publicIP = f }(publicIP)
+	publicIP = func(net.IP) bool { return true }
+	got = ""
+	if _, err := e.m.subDo(ctx, subRequest{method: "GET", url: u, home: u, user: "a", pass: "b", limit: 100}); err != errSubPlainHTTP || got != "" {
+		t.Fatalf("public address: %v, sent %q", err, got)
+	}
+	if _, err := e.m.subDo(ctx, subRequest{method: "GET", url: u, limit: 100}); err != nil {
+		t.Fatalf("without password: %v", err)
 	}
 }

@@ -43,6 +43,7 @@ var (
 	errSubNotCalendar = apiError{status: 400, code: "calsub_not_calendar"}
 	errSubTooLarge    = apiError{status: 400, code: "calsub_too_large"}
 	errSubNoCalendars = apiError{status: 400, code: "calsub_no_calendars"}
+	errSubPlainHTTP   = apiError{status: 400, code: "calsub_plain_http"}
 	errSubSecret      = apiError{status: 400, code: "calsub_secret"}
 )
 
@@ -53,7 +54,7 @@ func newSubClient() *http.Client {
 	return &http.Client{
 		Transport: &http.Transport{
 			Proxy:                  nil,
-			DialContext:            netguard.DialContext(15 * time.Second),
+			DialContext:            dialSub,
 			TLSHandshakeTimeout:    15 * time.Second,
 			ResponseHeaderTimeout:  60 * time.Second,
 			DisableKeepAlives:      true,
@@ -61,6 +62,25 @@ func newSubClient() *http.Client {
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
+}
+
+// plainAuthKey steht im Kontext einer Anfrage, die ein Kennwort über http mitschickt.
+type plainAuthKey struct{}
+
+var publicIP = netguard.Public // im Test ersetzt
+
+// dialSub verbindet über netguard. Ein Kennwort über http geht nur an Adressen im eigenen Netz:
+// geprüft an der Verbindung, bevor etwas gesendet ist.
+func dialSub(ctx context.Context, network, addr string) (net.Conn, error) {
+	conn, err := netguard.DialContext(15*time.Second)(ctx, network, addr)
+	if err != nil || ctx.Value(plainAuthKey{}) == nil {
+		return conn, err
+	}
+	if a, ok := conn.RemoteAddr().(*net.TCPAddr); !ok || publicIP(a.IP) {
+		conn.Close()
+		return nil, errSubPlainHTTP
+	}
+	return conn, nil
 }
 
 // subCtx: Adressen im Heimnetz nur für Administratoren, wie beim Beobachten von Seiten. Andere
@@ -151,6 +171,9 @@ func (m *Module) subDo(ctx context.Context, r subRequest) (subResponse, error) {
 		}
 		if r.user != "" && mayAuth(r.home, u) {
 			req.SetBasicAuth(r.user, r.pass)
+			if u.Scheme == "http" {
+				req = req.WithContext(context.WithValue(ctx, plainAuthKey{}, true))
+			}
 		}
 		resp, err := m.client.Do(req)
 		if err != nil {
@@ -182,6 +205,8 @@ func (m *Module) subDo(ctx context.Context, r subRequest) (subResponse, error) {
 func subNetError(err error) error {
 	var ne net.Error
 	switch {
+	case errors.Is(err, errSubPlainHTTP):
+		return errSubPlainHTTP
 	case errors.Is(err, netguard.ErrRefused):
 		return errSubPrivate
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &ne) && ne.Timeout():
@@ -396,7 +421,7 @@ func (m *Module) discover(ctx context.Context, a subAccount) ([]RemoteCalendar, 
 		}
 		// Anmeldung und Netz scheitern am anderen Ort genauso; nicht zweimal mit einem falschen
 		// Kennwort anklopfen.
-		if err == errSubAuth || err == errSubPrivate || err == errSubConnect || err == errSubTimeout {
+		if err == errSubAuth || err == errSubPrivate || err == errSubPlainHTTP || err == errSubConnect || err == errSubTimeout {
 			return nil, err
 		}
 		if first == nil {

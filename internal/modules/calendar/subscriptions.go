@@ -121,7 +121,7 @@ func (m *Module) unseal(purpose, sealed string) (string, error) {
 // --- Abruf ---
 
 // tidySubscribed bereitet ein fremdes Objekt zum Speichern vor.
-func tidySubscribed(cal *ical.Calendar, reminders bool) error {
+func tidySubscribed(cal *ical.Calendar, reminders bool) {
 	for _, c := range items(cal) {
 		// DTSTAMP setzt etwa Google bei jedem Abruf neu. Bliebe es, gälte jeder Termin jedes Mal
 		// als geändert, und die Handys holten alle neu.
@@ -142,14 +142,7 @@ func tidySubscribed(cal *ical.Calendar, reminders bool) error {
 			// sonst trotzdem.
 			c.Children = nil
 		}
-		if rp := c.Props.Get(ical.PropRecurrenceRule); rp != nil {
-			up := strings.ToUpper(rp.Value)
-			if strings.Contains(up, "FREQ=SECONDLY") || strings.Contains(up, "FREQ=MINUTELY") {
-				return errBadICal // kein echter Termin, das Ausdehnen kostete aber Minuten
-			}
-		}
 	}
-	return nil
 }
 
 type subObject struct {
@@ -161,10 +154,7 @@ type subObject struct {
 // prepareSub leitet die Objekte ab, bevor die Transaktion beginnt.
 func (m *Module) prepareSub(objects []*ical.Calendar, reminders bool) (out []subObject, skipped int) {
 	for _, cal := range objects {
-		if err := tidySubscribed(cal, reminders); err != nil {
-			skipped++
-			continue
-		}
+		tidySubscribed(cal, reminders)
 		data, err := encodeCalendar(cal)
 		if err != nil || len(data) > maxObjectSize {
 			skipped++

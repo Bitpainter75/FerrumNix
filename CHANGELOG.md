@@ -3,9 +3,18 @@
 ## Unreleased
 
 - Plugins: the list of allowed networks can be changed from anywhere again, for example to add another network while you are away. FerrumNix now always asks for a fresh code from your authenticator app before it changes the list. Everything else on the Plugins page still only changes from the allowed networks.
+- Security: a specially prepared office document could show pictures from elsewhere on the server in its thumbnail, for example from another account, if the attacker knew their exact path. The tool that draws thumbnails can now only open the document itself and what it needs to draw it.
+- Thumbnails of office and text files were missing in installations that use the standard data folder, and fonts of your own did not reach the office editors there. Both work now.
+- Security: a calendar entry that repeats every second or minute, or many times a day, could keep the server busy for minutes. Such entries are no longer accepted, up to 96 times a day is fine.
+- Calendar: subscribed CalDAV accounts send their password over an unencrypted address (http) only within the home network. Elsewhere, enter the address with https.
+- Share links: each visitor can run two ZIP downloads per link at the same time, so that a large folder cannot tie up the server.
+- Plugins: the rights of a plugin now say clearly that where it connects to is its own statement; FerrumNix does not enforce it.
+- Passwords: "Group" and the trash icon of an entry looked like plain text next to the other buttons. They are proper buttons now.
 
 FerrumTix (the plugin for servers):
 
+- A server that accepts the connection and then stops answering no longer holds up the monitoring of all others.
+- After ten wrong pairing codes the plugin accepts none for a minute.
 - Plugin interface documentation: corrected who decides where the notifications of a plugin go. Each account chooses that for itself.
 
 ## 0.9.19

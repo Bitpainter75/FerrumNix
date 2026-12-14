@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,6 +28,11 @@ const (
 	farFuture int64 = 1 << 62
 	// maxOccurrences begrenzt das Ausdehnen einer Wiederholung in einem Zeitraum.
 	maxOccurrences = 5000
+	// maxExpandScan begrenzt die Vorkommen, die dafür vom Beginn des Termins an durchlaufen werden
+	// (stündlich sind das über 100 Jahre).
+	maxExpandScan = 1000000
+	// maxTimesPerDay: so oft am Tag darf sich ein Termin wiederholen (alle 15 Minuten).
+	maxTimesPerDay = 96
 	// maxRangeScan begrenzt das Suchen nach dem letzten Vorkommen bei COUNT oder UNTIL.
 	maxRangeScan  = 20000
 	maxObjectSize = 1 << 20
@@ -229,6 +235,57 @@ type occurrence struct {
 	comp       *ical.Component
 }
 
+// checkRule weist Wiederholungen ab, die kein echter Termin sind, deren Ausdehnen den Server aber
+// Minuten und Gigabytes kostete: sekündlich, minütlich, hunderte Male am Tag. rrule-go sucht außerdem
+// bei stündlichen Regeln endlos, wenn der Abstand nie auf eine der Stunden aus BYHOUR trifft.
+func checkRule(o *rrule.ROption) error {
+	if o.Dtstart.Year() < 1000 { // den 1.1.0001 hält rrule-go für "keine Angabe" und nimmt die Uhrzeit von jetzt
+		return fmt.Errorf("%w: rrule: start", errBadICal)
+	}
+	if o.Freq == rrule.SECONDLY || o.Freq == rrule.MINUTELY || o.Interval < 0 || o.Interval > 10000 {
+		return fmt.Errorf("%w: rrule: frequency", errBadICal)
+	}
+	for _, n := range []int{len(o.Bysetpos), len(o.Bymonth), len(o.Bymonthday), len(o.Byyearday), len(o.Byweekno),
+		len(o.Byweekday), len(o.Byhour), len(o.Byminute), len(o.Bysecond), len(o.Byeaster)} {
+		if n > 366 {
+			return fmt.Errorf("%w: rrule: too many values", errBadICal)
+		}
+	}
+	hours := max(1, len(o.Byhour))
+	if o.Freq == rrule.HOURLY && len(o.Byhour) == 0 {
+		hours = 24
+	}
+	if hours*max(1, len(o.Byminute))*max(1, len(o.Bysecond)) > maxTimesPerDay {
+		return fmt.Errorf("%w: rrule: too many times a day", errBadICal)
+	}
+	if o.Freq == rrule.HOURLY && len(o.Byhour) > 0 {
+		step := 24 // größter gemeinsamer Teiler von Abstand und 24
+		for n := max(1, o.Interval); n != 0; {
+			step, n = n, step%n
+		}
+		if !slices.ContainsFunc(o.Byhour, func(h int) bool { return (h-o.Dtstart.Hour())%step == 0 }) {
+			return fmt.Errorf("%w: rrule: hour never reached", errBadICal)
+		}
+	}
+	return nil
+}
+
+// between liefert wie Set.Between die Beginne in [from, to], aber begrenzt.
+func between(set *rrule.Set, from, to time.Time) []time.Time {
+	var out []time.Time
+	next := set.Iterator()
+	for n := 0; n < maxExpandScan && len(out) < maxOccurrences; n++ {
+		t, ok := next()
+		if !ok || t.After(to) {
+			break
+		}
+		if !t.Before(from) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 // ruleSet baut die Wiederholung des Haupteintrags. nil, wenn er sich nicht wiederholt.
 func ruleSet(c *ical.Component, tm timing, loc *time.Location) (*rrule.Set, error) {
 	rp := c.Props.Get(ical.PropRecurrenceRule)
@@ -244,6 +301,9 @@ func ruleSet(c *ical.Component, tm timing, loc *time.Location) (*rrule.Set, erro
 			return nil, fmt.Errorf("%w: rrule: %v", errBadICal, err)
 		}
 		opt.Dtstart = tm.start
+		if err := checkRule(opt); err != nil {
+			return nil, err
+		}
 		r, err := rrule.NewRRule(*opt)
 		if err != nil {
 			return nil, fmt.Errorf("%w: rrule: %v", errBadICal, err)
@@ -319,7 +379,7 @@ func expand(cal *ical.Calendar, from, to time.Time, loc *time.Location) ([]occur
 	ovr := overrides(cal, loc)
 	used := map[int64]bool{}
 	// Vorkommen, die vor from beginnen, aber noch hineinragen, über die Dauer mitnehmen.
-	starts := set.Between(from.Add(-dur), to, true)
+	starts := between(set, from.Add(-dur), to)
 	for _, s := range starts {
 		if len(out) >= maxOccurrences {
 			break

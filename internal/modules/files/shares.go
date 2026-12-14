@@ -10,10 +10,12 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -797,6 +799,46 @@ func (m *Module) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 	m.servePreview(w, r, t)
 }
 
+// Grenzen für ZIP-Dateien über Freigabelinks: jede liest und packt den ganzen Ordner, und der
+// Empfänger braucht kein Konto.
+const (
+	maxSenderZips = 2  // je Link und Absender zugleich
+	maxShareZips  = 10 // je Link zugleich
+)
+
+var errShareZipLimit = apiError{http.StatusTooManyRequests, "too_many_zips"}
+
+// zipCounter zählt die laufenden ZIP-Dateien über Freigabelinks.
+type zipCounter struct {
+	mu      sync.Mutex
+	running map[string]int
+}
+
+// begin bucht eine ZIP-Datei; done gibt sie wieder frei.
+func (c *zipCounter) begin(share int64, sender string) (done func(), err error) {
+	all := fmt.Sprint(share)
+	one := all + " " + sender
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.running[all] >= maxShareZips || c.running[one] >= maxSenderZips {
+		return nil, errShareZipLimit
+	}
+	if c.running == nil {
+		c.running = map[string]int{}
+	}
+	c.running[all]++
+	c.running[one]++
+	return func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		for _, k := range []string{all, one} {
+			if c.running[k]--; c.running[k] <= 0 {
+				delete(c.running, k)
+			}
+		}
+	}, nil
+}
+
 func (m *Module) handlePublicZip(w http.ResponseWriter, r *http.Request) {
 	s, t, err := m.shareTarget(r, r.URL.Query().Get("path"))
 	if err != nil {
@@ -811,6 +853,13 @@ func (m *Module) handlePublicZip(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, errDownloadForbidden)
 		return
 	}
+	done, err := m.shareZips.begin(s.ID, modules.RequestInfoFrom(r.Context()).ClientIP)
+	if err != nil {
+		w.Header().Set("Retry-After", "60")
+		m.fail(w, err)
+		return
+	}
+	defer done()
 	if s.Kind == shareKindSet {
 		if t.path != "" {
 			m.fail(w, errNotFound)

@@ -38,6 +38,8 @@ type Module struct {
 	now    func() time.Time
 	kick   chan struct{}
 
+	shareZips zipCounter // laufende ZIP-Dateien über Freigabelinks
+
 	// Vorschaubilder: Zwischenspeicher, Grenze für gleichzeitiges Dekodieren, pdftoppm.
 	cacheDir string
 	thumbSem chan struct{}

@@ -8,7 +8,7 @@
 # eigene Schriften (allfontsgen mit Bibliotheken und Lader für glibc) liegt im Abbild unter
 # /usr/local/lib/ferrumnix/eo-fonttool (FERRUMNIX_EUROOFFICE_FONTTOOL). Im selben Ordner liegt
 # x2t aus dem Paket (nativ, mit Renderer) für Vorschaubilder von Office- und Textdateien
-# (internal/eurooffice/render.go), dazu die Netzsperre nonet.so (nonet.c) und DoctRenderer.config
+# (internal/eurooffice/render.go), dazu die Sperre x2tguard.so (x2tguard.c) und DoctRenderer.config
 # mit festen Pfaden auf den Zielordner im Abbild (vierter Parameter).
 #
 # Alle Fassungen, Prüfsummen, Wörterbücher und Schriften stehen an dieser einen Stelle (PIN
@@ -219,7 +219,7 @@ cat > "$TOOL/DoctRenderer.config" <<EOF
 <dictionaries>$FINAL/dictionaries</dictionaries>
 </Settings>
 EOF
-gcc -shared -fPIC -O2 -Wall -o "$TOOL/nonet.so" "$(dirname "$0")/nonet.c" -ldl
+gcc -shared -fPIC -O2 -Wall -o "$TOOL/x2tguard.so" "$(dirname "$0")/x2tguard.c" -ldl
 
 # Schriftliste mit relativen Pfaden ("fonts/<Datei>"), wie FerrumNix sie im Betrieb für eigene
 # Schriften erzeugt (internal/eurooffice/fonts.go); erzeugt mit dem Werkzeug von oben.
