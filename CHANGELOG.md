@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Plugins: the list of allowed networks can be changed from anywhere again, for example to add another network while you are away. FerrumNix now always asks for a fresh code from your authenticator app before it changes the list. Everything else on the Plugins page still only changes from the allowed networks.
+
 FerrumTix (the plugin for servers):
 
 - Plugin interface documentation: corrected who decides where the notifications of a plugin go. Each account chooses that for itself.

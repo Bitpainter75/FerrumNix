@@ -682,9 +682,11 @@ func (m *Manager) networksChanged(r *http.Request, before, after []string) {
 }
 
 // AdminHandler ist die Verwaltung der Plugins. Die Wege sind relativ zu /api/admin/plugins.
-// Ansehen geht von überall, ändern nur aus den erlaubten Netzen: sonst trüge ein Angreifer mit
-// einem Administrator-Konto einfach seine eigene Adresse ein und käme so an die Server.
-func (m *Manager) AdminHandler() http.Handler {
+// Ansehen geht von überall, ändern nur aus den erlaubten Netzen. Die Liste der Netze selbst lässt
+// sich auch von außerhalb ändern, aber immer nur mit einem frischen Code des zweiten Faktors: sonst
+// trüge jemand mit einer fremden offenen Sitzung einfach seine eigene Adresse ein und käme so an
+// die Server. confirm prüft den Code und beantwortet die Anfrage selbst, wenn er nicht stimmt.
+func (m *Manager) AdminHandler(confirm func(w http.ResponseWriter, r *http.Request, code string) bool) http.Handler {
 	mux := http.NewServeMux()
 	decode := func(w http.ResponseWriter, r *http.Request, v any) bool {
 		if json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(v) != nil {
@@ -855,12 +857,24 @@ func (m *Manager) AdminHandler() http.Handler {
 	mux.HandleFunc("PUT /networks", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Networks []string `json:"networks"`
+			Code     string   `json:"code"`
+			// Without bestätigt eine Liste ohne die eigene Adresse.
+			Without bool `json:"withoutMe"`
 		}
 		if !decode(w, r, &body) {
 			return
 		}
+		// Erst die Liste, dann der Code: ein Tippfehler im Netz soll keinen Code verbrauchen.
+		clean, err := checkNetworks(body.Networks, modules.RequestInfoFrom(r.Context()).ClientIP)
+		if err != nil && !(errors.Is(err, ErrLockout) && body.Without) {
+			errorStatus(w, err)
+			return
+		}
+		if !confirm(w, r, body.Code) {
+			return
+		}
 		before := m.Networks(r.Context())
-		list, err := m.SetNetworks(r.Context(), body.Networks, modules.RequestInfoFrom(r.Context()).ClientIP)
+		list, err := m.SetNetworks(r.Context(), clean)
 		if err != nil {
 			errorStatus(w, err)
 			return
@@ -869,7 +883,8 @@ func (m *Manager) AdminHandler() http.Handler {
 		writeJSON(w, http.StatusOK, map[string]any{"networks": list})
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet && r.Method != http.MethodHead &&
+		networks := r.Method == http.MethodPut && r.URL.Path == "/networks" // verlangt immer einen Code
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !networks &&
 			!m.allowedFrom(r.Context(), modules.RequestInfoFrom(r.Context()).ClientIP) {
 			writeError(w, http.StatusForbidden, "plugin_admin_network")
 			return

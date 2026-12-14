@@ -132,3 +132,34 @@ func (s *Server) secondFactor(r *http.Request, u auth.User, code string) (ok, us
 	}
 	return ok, false, err
 }
+
+// confirmCode verlangt für einen heiklen Schritt einen frischen Code des angemeldeten Kontos (oder
+// einen Wiederherstellungscode), gezählt über dieselbe Sperre wie die Anmeldung. Ist er nicht in
+// Ordnung, ist die Anfrage danach beantwortet.
+func (s *Server) confirmCode(w http.ResponseWriter, r *http.Request, code string) bool {
+	u, _ := auth.UserFrom(r.Context())
+	if !u.TOTPEnabled {
+		writeError(w, http.StatusConflict, "totp_not_enabled")
+		return false
+	}
+	if code == "" {
+		writeError(w, http.StatusUnauthorized, "totp_required")
+		return false
+	}
+	keys := auth.LoginKeys("", s.clientIP(r), u.Username)
+	if !s.o.Limiter.AttemptKeys(keys...) {
+		writeError(w, http.StatusTooManyRequests, "too_many_attempts")
+		return false
+	}
+	ok, _, err := s.secondFactor(r, u, code)
+	if err != nil {
+		s.internal(w, "check second factor", err)
+		return false
+	}
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "invalid_code")
+		return false
+	}
+	s.o.Limiter.Release(keys...)
+	return true
+}

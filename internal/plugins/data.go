@@ -328,7 +328,8 @@ func (m *Manager) Networks(ctx context.Context) []string {
 // ErrBadNetwork: ein Eintrag ist kein Netz in CIDR-Schreibweise.
 var ErrBadNetwork = errors.New("plugin_bad_network")
 
-// ErrLockout: die neue Liste enthielte die Adresse nicht, von der aus sie gespeichert wird.
+// ErrLockout: die neue Liste enthielte die Adresse nicht, von der aus sie gespeichert wird. Das
+// geht nur mit ausdrücklicher Bestätigung.
 var ErrLockout = errors.New("plugin_network_lockout")
 
 // ResetNetworks stellt die Vorgabe der erlaubten Netze wieder her (Notfallbefehl auf dem Server).
@@ -337,10 +338,9 @@ func ResetNetworks(ctx context.Context, db *sql.DB) error {
 	return err
 }
 
-// SetNetworks speichert die erlaubten Netze; eine leere Liste stellt die Vorgabe wieder her. from
-// ist die Adresse, von der aus gespeichert wird: sie muss danach noch erlaubt sein, sonst käme
-// niemand mehr an die Einstellung.
-func (m *Manager) SetNetworks(ctx context.Context, list []string, from string) ([]string, error) {
+// checkNetworks prüft und vereinheitlicht eine neue Liste; leer heißt Vorgabe. from ist die Adresse,
+// von der aus gespeichert wird: ist sie danach nicht mehr erlaubt, gibt es ErrLockout.
+func checkNetworks(list []string, from string) ([]string, error) {
 	clean := []string{}
 	for _, s := range list {
 		s = strings.TrimSpace(s)
@@ -358,8 +358,14 @@ func (m *Manager) SetNetworks(ctx context.Context, list []string, from string) (
 		effective = defaultNetworks
 	}
 	if !inNetworks(effective, from) {
-		return nil, ErrLockout
+		return clean, ErrLockout
 	}
+	return clean, nil
+}
+
+// SetNetworks speichert die erlaubten Netze (aus checkNetworks); eine leere Liste stellt die
+// Vorgabe wieder her.
+func (m *Manager) SetNetworks(ctx context.Context, clean []string) ([]string, error) {
 	if len(clean) == 0 {
 		err := ResetNetworks(ctx, m.o.DB)
 		return m.Networks(ctx), err

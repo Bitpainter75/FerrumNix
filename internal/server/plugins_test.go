@@ -22,7 +22,18 @@ func (fakePlugins) UserHandler() http.Handler      { return echoPath("user") }
 func (fakePlugins) ProxyHandler() http.Handler     { return echoPath("proxy") }
 func (fakePlugins) UIHandler() http.Handler        { return echoPath("ui") }
 func (fakePlugins) PluginAPIHandler() http.Handler { return echoPath("pluginapi") }
-func (fakePlugins) AdminHandler() http.Handler     { return echoPath("admin") }
+func (fakePlugins) AdminHandler(confirm func(http.ResponseWriter, *http.Request, string) bool) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/networks" {
+			var body struct{ Code string }
+			json.NewDecoder(r.Body).Decode(&body)
+			if !confirm(w, r, body.Code) {
+				return
+			}
+		}
+		echoPath("admin").ServeHTTP(w, r)
+	})
+}
 
 // Die Verwaltung der Plugins muss auch ohne Schrägstrich am Ende (Liste, Koppeln) bei der
 // Verwaltung ankommen und nicht per Umleitung bei der Oberfläche.
@@ -55,6 +66,26 @@ func TestPluginRoutes(t *testing.T) {
 	// Der Rückkanal liegt außerhalb von /api/ und braucht keine CSRF-Kopfzeile.
 	if st, body := e.raw("POST", "/plugin-api/notify", map[string]string{}, false); st != 200 || body["kind"] != "pluginapi" {
 		t.Errorf("plugin api: %d %v", st, body)
+	}
+}
+
+// Die erlaubten Netze ändert nur, wer einen frischen Code hat; derselbe gilt kein zweites Mal.
+func TestPluginNetworksNeedCode(t *testing.T) {
+	e := newEnv(t)
+	e.s.o.Plugins = fakePlugins{}
+	e.srv.Close()
+	e.srv = httptest.NewServer(e.s.Handler())
+	secret := e.setupAdminWithTOTP()
+	e.now = e.now.Add(time.Minute)
+	code := e.code(secret)
+	for _, c := range []struct {
+		code, want string
+		status     int
+	}{{"", "totp_required", 401}, {"abc", "invalid_code", 401}, {code, "", 200}, {code, "invalid_code", 401}} {
+		st, body := e.call("PUT", "/api/admin/plugins/networks", map[string]string{"code": c.code})
+		if got, _ := body["error"].(string); st != c.status || got != c.want {
+			t.Errorf("code %q: %d %v", c.code, st, body)
+		}
 	}
 }
 

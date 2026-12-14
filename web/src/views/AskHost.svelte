@@ -2,6 +2,7 @@
   // Zeigt die offene Rückfrage aus lib/ask.svelte.js an.
   import Dialog from './files/Dialog.svelte'
   import { asking, answer } from '../lib/ask.svelte.js'
+  import { codepaste } from '../lib/codepaste.js'
   import { t } from '../lib/i18n.js'
 
   let value = $state('')
@@ -35,7 +36,10 @@
           {/each}
         </div>
       {/if}
-      {#if req.kind === 'text'}
+      {#if req.kind === 'text' && req.code}
+        <!-- svelte-ignore a11y_autofocus -->
+        <input name="code" type="text" bind:value use:codepaste inputmode="numeric" autocomplete="one-time-code" maxlength="16" aria-label={req.message} required autofocus />
+      {:else if req.kind === 'text'}
         <!-- svelte-ignore a11y_autofocus -->
         <input type={req.password ? 'password' : 'text'} bind:value autofocus />
       {/if}

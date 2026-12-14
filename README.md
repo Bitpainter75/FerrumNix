@@ -125,7 +125,7 @@ If you still know the password but neither the authenticator app nor a recovery 
 docker compose exec -u 1000:1000 ferrumnix ferrumnix reset-2fa <username>
 ```
 
-Plugins and their allowed networks can only be changed from those networks. If none of them reaches you any more, put the list back to private networks:
+The allowed networks of plugins can be changed under Settings, Plugins from anywhere with a code of your second factor. To put the list back to private networks on the server instead:
 
 ```
 docker compose exec -u 1000:1000 ferrumnix ferrumnix reset-plugin-networks

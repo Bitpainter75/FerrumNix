@@ -29,7 +29,8 @@
   let adding = $state(null) // { url, code, preview, busy, error }
   let shownKey = $state(null) // { name, publicKey }
   let lang = $derived(currentLanguage())
-  // Von außerhalb der erlaubten Netze nur ansehen (der Server weist Änderungen dort ab).
+  // Von außerhalb der erlaubten Netze nur ansehen (der Server weist Änderungen dort ab), außer der
+  // Liste der Netze selbst: die geht mit einem Code von überall.
   let locked = $derived(nets?.canChange === false)
 
   const when = (iso) => (iso ? relativeTime(Date.parse(iso) / 1000, lang) : '')
@@ -133,14 +134,29 @@
   }
 
   async function saveNetworks(reset = false) {
-    try {
-      const lines = reset ? [] : netText.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean)
-      await adminSetNetworks(lines)
-    } catch (err) {
-      error = errorText(err) // die Eingabe bleibt zum Verbessern stehen
-      return
+    const lines = reset ? [] : netText.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean)
+    const opts = { code: '', withoutMe: false }
+    error = ''
+    // Der Server prüft erst die Liste, dann den Code; gefragt wird nur, was er verlangt.
+    for (;;) {
+      try {
+        await adminSetNetworks(lines, opts)
+        return await load()
+      } catch (err) {
+        if (err.code === 'plugin_network_lockout' && !opts.withoutMe) {
+          if (!(await askConfirm(t('plugins.networksWithoutMe', { ip: nets.yourAddress || '?' }), { okLabel: t('plugins.networksWithoutMeOk') }))) return
+          opts.withoutMe = true
+        } else if (err.code === 'totp_required' || err.code === 'invalid_code') {
+          const details = err.code === 'invalid_code' ? errorText(err) : t('plugins.networksCode')
+          const code = await askText(t('login.code'), '', { code: true, details, okLabel: t('plugins.save') })
+          if (!code) return
+          opts.code = code.trim()
+        } else {
+          error = errorText(err) // die Eingabe bleibt zum Verbessern stehen
+          return
+        }
+      }
     }
-    await load()
   }
 
   // Koppeln in zwei Schritten: Adresse prüfen (Vorschau), dann Code eingeben.
@@ -271,10 +287,10 @@
   <div class="card detail">
     <h3>{t('plugins.networks')}</h3>
     <p class="dim bk-small">{t('plugins.networksIntro', { ip: nets.yourAddress || '?' })}</p>
-    <textarea class="bk-mono" rows="5" readonly={locked} bind:value={netText}></textarea>
+    <textarea class="bk-mono" rows="5" bind:value={netText}></textarea>
     <div class="row">
-      <button class="accent" disabled={locked} onclick={() => saveNetworks(false)}>{t('plugins.save')}</button>
-      <button disabled={locked} onclick={() => saveNetworks(true)}>{t('plugins.networksReset')}</button>
+      <button class="accent" onclick={() => saveNetworks(false)}>{t('plugins.save')}</button>
+      <button onclick={() => saveNetworks(true)}>{t('plugins.networksReset')}</button>
     </div>
   </div>
 {/if}

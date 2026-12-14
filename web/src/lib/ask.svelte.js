@@ -35,8 +35,10 @@ export function askChoice(title, message, choices, { okLabel = '', cancelLabel =
   return open({ kind: 'choice', title, message, choices, okLabel, cancelLabel })
 }
 
-export function askText(message, initial = '', { password = false } = {}) {
-  return open({ kind: 'text', message, initial, password })
+// askText: ein Wort oder Satz; code: Feld für einen Code der Authenticator-App. details steht über
+// dem Feld.
+export function askText(message, initial = '', { password = false, code = false, details = '', okLabel = '' } = {}) {
+  return open({ kind: 'text', message, initial, password, code, details, okLabel })
 }
 
 // answer schließt die Frage mit dem Ergebnis.

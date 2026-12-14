@@ -88,7 +88,8 @@ type PluginRoutes interface {
 	ProxyHandler() http.Handler
 	UIHandler() http.Handler
 	PluginAPIHandler() http.Handler
-	AdminHandler() http.Handler
+	// AdminHandler bekommt die Prüfung des zweiten Faktors (confirmCode).
+	AdminHandler(confirm func(w http.ResponseWriter, r *http.Request, code string) bool) http.Handler
 }
 
 type Server struct {
@@ -498,7 +499,7 @@ func (s *Server) pluginRoutes(mux *http.ServeMux) {
 	mux.Handle("/api/x/", s.requireUser(false, s.whileSignedIn(p.ProxyHandler())))
 	mux.Handle("GET /plugins/", s.requireUser(false, p.UIHandler()))
 	mux.Handle("/plugin-api/", p.PluginAPIHandler())
-	admin := p.AdminHandler()
+	admin := p.AdminHandler(s.confirmCode)
 	mux.Handle("/api/admin/plugins/", s.requireUser(false, requireAdmin(http.StripPrefix("/api/admin/plugins", admin))))
 	// Ohne Schrägstrich am Ende (Liste, Koppeln): StripPrefix ließe einen leeren Pfad übrig, den
 	// der ServeMux auf "/" umleitet; dann landete die Anfrage bei der Oberfläche.

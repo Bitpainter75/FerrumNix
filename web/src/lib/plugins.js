@@ -76,7 +76,8 @@ export const adminJobs = (id) => get(`${A}/${id}/jobs`)
 export const adminRunJob = (id, job) => post(`${A}/${id}/jobs/${job}/run`)
 export const adminAudit = (plugin = '', limit = 200) => get(`${A}/audit?plugin=${encodeURIComponent(plugin)}&limit=${limit}`)
 export const adminNetworks = () => get(A + '/networks')
-export const adminSetNetworks = (networks) => api('PUT', A + '/networks', { networks })
+// Der Server verlangt immer einen frischen Code und für eine Liste ohne die eigene Adresse withoutMe.
+export const adminSetNetworks = (networks, { code = '', withoutMe = false } = {}) => api('PUT', A + '/networks', { networks, code, withoutMe })
 
 // rightsOf beschreibt die Rechte eines Manifests als Liste von Schlüsseln der Oberfläche mit
 // Angaben, für die Zustimmung beim Koppeln und bei neuen Fassungen.

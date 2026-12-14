@@ -232,26 +232,8 @@ func (s *Server) handlePasskeyAddBegin(w http.ResponseWriter, r *http.Request) {
 	if !s.confirmPassword(w, r, u, req.Password) {
 		return
 	}
-	if u.TOTPEnabled {
-		if req.Code == "" {
-			writeError(w, http.StatusUnauthorized, "totp_required")
-			return
-		}
-		keys := auth.LoginKeys("", s.clientIP(r), u.Username)
-		if !s.o.Limiter.AttemptKeys(keys...) {
-			writeError(w, http.StatusTooManyRequests, "too_many_attempts")
-			return
-		}
-		ok, _, err := s.secondFactor(r, u, req.Code)
-		if err != nil {
-			s.internal(w, "check second factor", err)
-			return
-		}
-		if !ok {
-			writeError(w, http.StatusUnauthorized, "invalid_code")
-			return
-		}
-		s.o.Limiter.Release(keys...)
+	if u.TOTPEnabled && !s.confirmCode(w, r, req.Code) {
+		return
 	}
 	exclude := make([]string, 0, len(list))
 	for _, p := range list {
