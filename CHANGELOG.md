@@ -10,6 +10,7 @@
 - Installed app: it is now called by the name of your installation (Settings, General) instead of always "FerrumNix".
 - Files: uploads keep their progress display when you switch to another section. They always carried on in the background, but the display was gone and did not come back. Closing or reloading the window, or signing out, now asks first while files are still being uploaded.
 - Photos: a library may now hold up to 1,000,000 photos and videos instead of 300,000.
+- Photos: thumbnails are prepared two at a time on servers with four or more processor cores, which shortens the first run over a large library. Requests from the app still go first.
 - Photos: large libraries answer faster. The list is put together only once when several requests need it, stays valid longer, and an older state is shown while the new one is being prepared.
 - Files: the first scan of a large folder with many photos, videos or music is much faster, because these files are no longer opened one by one for text.
 - Diagnostics: a first scan that takes hours on a large NAS is no longer reported as a hang.

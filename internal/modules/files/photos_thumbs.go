@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -129,52 +130,91 @@ func (m *Module) runPhotoThumbs(ctx context.Context) (string, error) {
 	for _, a := range areas {
 		byID[a.ID] = a
 	}
-	roots2 := map[int64]*os.Root{}
+	deadline := time.Now().Add(photoThumbRunLimit)
+	var mu sync.Mutex // schützt open, next, made und checked
+	open := map[int64]*os.Root{}
 	defer func() {
-		for _, r := range roots2 {
+		for _, r := range open {
 			r.Close()
 		}
 	}()
-	deadline := time.Now().Add(photoThumbRunLimit)
-	made, checked := 0, 0
-	for _, f := range todo {
-		if ctx.Err() != nil || time.Now().After(deadline) {
-			break
-		}
-		if !m.waitThumbQuiet(ctx, deadline) {
-			break
-		}
-		a, ok := byID[f.AreaID]
-		if !ok {
-			continue
-		}
-		root := roots2[a.ID]
-		if root == nil {
-			if root, err = m.areas.Open(a); err != nil {
+	next, made, checked := 0, 0, 0
+	// take gibt die nächste Datei mit ihrem geöffneten Bereich.
+	take := func() (MediaFile, Area, *os.Root, bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		for next < len(todo) {
+			f := todo[next]
+			next++
+			a, ok := byID[f.AreaID]
+			if !ok {
 				continue
 			}
-			roots2[a.ID] = root
+			root := open[a.ID]
+			if root == nil {
+				var err error
+				if root, err = m.areas.Open(a); err != nil {
+					continue
+				}
+				open[a.ID] = root
+			}
+			return f, a, root, true
 		}
-		n, err := m.warmPhotoThumb(ctx, root, a, f.Path)
-		if err != nil && ctx.Err() != nil {
-			break
-		}
-		checked++
-		made += n
-		if err == nil {
-			m.photoThumbs.mu.Lock()
-			m.photoThumbs.done[photoThumbMemo(f)] = time.Now()
-			m.photoThumbs.mu.Unlock()
-		}
-		if checked%50 == 0 {
-			m.setPhotoThumbProgress(len(seen), len(todo)-checked)
+		return MediaFile{}, Area{}, nil, false
+	}
+	worker := func() {
+		for ctx.Err() == nil && time.Now().Before(deadline) && m.waitThumbQuiet(ctx, deadline) {
+			f, a, root, ok := take()
+			if !ok {
+				return
+			}
+			n, err := m.warmPhotoThumb(ctx, root, a, f.Path)
+			if err != nil && ctx.Err() != nil {
+				return
+			}
+			if err == nil {
+				m.photoThumbs.mu.Lock()
+				m.photoThumbs.done[photoThumbMemo(f)] = time.Now()
+				m.photoThumbs.mu.Unlock()
+			}
+			mu.Lock()
+			checked++
+			made += n
+			if checked%50 == 0 {
+				m.setPhotoThumbProgress(len(seen), len(todo)-checked)
+			}
+			mu.Unlock()
 		}
 	}
+	var wg sync.WaitGroup
+	for range photoThumbWorkers(runtime.GOMAXPROCS(0)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() {
+				// Außerhalb des Schedulers fängt sonst niemand eine Panik ab.
+				if p := recover(); p != nil {
+					m.log.Error("photo thumbnails", "panic", p)
+				}
+			}()
+			worker()
+		}()
+	}
+	wg.Wait()
 	m.setPhotoThumbProgress(len(seen), len(todo)-checked)
 	if made == 0 {
 		return "", nil
 	}
 	return fmt.Sprintf("%d thumbnails made", made), nil
+}
+
+// photoThumbWorkers: ab vier Kernen entstehen zwei Kacheln gleichzeitig, sonst eine, damit auf
+// einem kleinen NAS Rechenzeit für alles andere bleibt.
+func photoThumbWorkers(cpus int) int {
+	if cpus >= 4 {
+		return 2
+	}
+	return 1
 }
 
 func photoThumbMemo(f MediaFile) string {

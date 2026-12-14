@@ -572,7 +572,7 @@ func TestPhotoMetaJob(t *testing.T) {
 func TestPhotoThumbJob(t *testing.T) {
 	e := newEnv(t)
 	a := e.personal(e.anna)
-	for i := 0; i < 2; i++ {
+	for i := 0; i < 12; i++ {
 		e.upload(e.anna, a.ID, "Fotos", fmt.Sprintf("p%d.jpg", i), string(photoJPEG(t, "Canon", "Canon EOS R5", "2022:08:27 14:00:00")))
 	}
 	e.upload(e.anna, a.ID, "Andere", "x.jpg", string(photoJPEG(t, "Canon", "Canon EOS R5", "2022:08:27 14:00:00")))
@@ -584,7 +584,7 @@ func TestPhotoThumbJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if msg != "4 thumbnails made" {
+	if msg != "24 thumbnails made" {
 		t.Fatalf("first run: %q", msg)
 	}
 	e.m.photoThumbs.busyAt.Store(0)
@@ -599,7 +599,7 @@ func TestPhotoThumbJob(t *testing.T) {
 	}
 	var st map[string]any
 	e.do(e.anna, "GET", "/photos/meta-status", nil).json(t, &st)
-	if st["thumbsTotal"] != float64(2) || st["thumbsPending"] != float64(0) {
+	if st["thumbsTotal"] != float64(12) || st["thumbsPending"] != float64(0) {
 		t.Fatalf("status: %+v", st)
 	}
 }
