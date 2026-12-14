@@ -131,6 +131,7 @@ export const iconMap = {
   quote: 'quotes',
   redo: 'arrow-u-up-right',
   refresh: 'arrow-clockwise',
+  rss: 'rss',
   repeat: 'repeat',
   'repeat-one': 'repeat-once',
   reply: 'arrow-bend-up-left',

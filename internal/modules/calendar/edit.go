@@ -150,7 +150,7 @@ func formatLike(ref *ical.Prop, name string, t time.Time) *ical.Prop {
 	case ref != nil && ref.Params.Get(ical.PropTimezoneID) != "" && !strings.HasSuffix(ref.Value, "Z"):
 		tzid := ref.Params.Get(ical.PropTimezoneID)
 		loc := t.Location()
-		if l, err := time.LoadLocation(tzid); err == nil {
+		if l := zoneByTZID(tzid); l != nil {
 			loc = l
 		}
 		p.Params.Set(ical.PropTimezoneID, tzid)

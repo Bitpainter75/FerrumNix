@@ -1,15 +1,17 @@
 <script>
   // Einen Kalender anlegen oder bearbeiten: Name, Farbe, Art, Freigaben an andere Konten (lesen
   // oder schreiben), Import und Export als .ics, löschen. Freigaben und Löschen nur für den
-  // Besitzer; ein geteilter Kalender zeigt nur Besitzer und Export.
+  // Besitzer; ein geteilter Kalender zeigt nur Besitzer und Export. Abonnierte Kalender haben statt
+  // Art und Import den Stand des Abrufs, Abstand, Erinnerungen und ihre Adresse bzw. Anmeldung.
   import { onMount, untrack } from 'svelte'
   import Dialog from '../files/Dialog.svelte'
   import Icon from '../Icon.svelte'
   import { get } from '../../lib/api.js'
   import { t, errorText } from '../../lib/i18n.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
+  import { formatDateTime } from '../../lib/format.js'
   import { accentColors } from '../../lib/theme.js'
-  import { createCalendar, updateCalendar, deleteCalendar, setShares, exportUrl, importCalendar } from '../../lib/calendar.js'
+  import { createCalendar, updateCalendar, deleteCalendar, setShares, exportUrl, importCalendar, updateSubscription, checkSubscription, subIntervals, intervalText } from '../../lib/calendar.js'
 
   let { calendar = null, me, onclose, onsaved } = $props()
 
@@ -17,7 +19,7 @@
   const init = untrack(() => calendar)
 
   const isNew = !init
-  const owner = isNew || init.level === 3
+  const owner = isNew || init.ownerId === untrack(() => me.id)
   let name = $state(init?.name || '')
   let color = $state(init?.color || accentColors[4])
   let kind = $state(init?.kind || 'both')
@@ -29,6 +31,15 @@
   let info = $state('')
   let busy = $state(false)
   let fileInput = $state(null)
+  // Abo: Stand und änderbare Angaben; Adresse und Kennwort kennt nur der Server.
+  let sub = $state(init?.subscription ? { ...init.subscription } : null)
+  let minutes = $state(init?.subscription?.minutes || 60)
+  let reminders = $state(!!init?.subscription?.reminders)
+  let subUrl = $state('')
+  let subUser = $state(init?.subscription?.username || '')
+  let subPass = $state('')
+  let checked = false // zwischendurch abgerufen: beim Schließen neu laden
+  let shownColors = $derived(accentColors.some((c) => c.toLowerCase() === (init?.color || color).toLowerCase()) ? accentColors : [init?.color || color, ...accentColors])
 
   onMount(async () => {
     if (!owner || isNew) return
@@ -48,6 +59,15 @@
       } else if (owner) {
         await updateCalendar(calendar.id, { name, color, kind, description })
         await setShares(calendar.id, shares.map((s) => ({ userId: s.userId, level: Number(s.level) })))
+        if (sub) {
+          const res = await updateSubscription(calendar.id, { minutes: Number(minutes), reminders, url: subUrl, username: subUser, password: subPass })
+          if (res.refetch) {
+            sub = await checkSubscription(calendar.id)
+            checked = true
+            subUrl = subPass = ''
+            if (sub.error) return
+          }
+        }
       }
       onsaved?.()
     } catch (err) {
@@ -57,6 +77,21 @@
     }
   }
 
+  async function checkNow() {
+    busy = true
+    error = ''
+    try {
+      sub = await checkSubscription(calendar.id)
+      checked = true
+    } catch (err) {
+      error = errorText(err)
+    } finally {
+      busy = false
+    }
+  }
+
+  const close = () => (checked ? onsaved?.() : onclose?.())
+
   function add() {
     const u = users.find((x) => x.id === Number(addUser))
     if (!u) return
@@ -65,7 +100,7 @@
   }
 
   async function remove() {
-    if (!(await askConfirm(t('calendar.deleteCalendarConfirm', { name: calendar.name }), { danger: true }))) return
+    if (!(await askConfirm(t(sub ? 'calendar.unsubscribeConfirm' : 'calendar.deleteCalendarConfirm', { name: calendar.name }), { danger: true }))) return
     busy = true
     try {
       await deleteCalendar(calendar.id)
@@ -94,7 +129,7 @@
   }
 </script>
 
-<Dialog title={isNew ? t('calendar.newCalendar') : calendar.name} {onclose} wide>
+<Dialog title={isNew ? t('calendar.newCalendar') : calendar.name} onclose={close} wide>
   <form id="cal-form" onsubmit={save}>
     {#if owner}
       <label for="cal-name">{t('calendar.name')}</label>
@@ -102,31 +137,60 @@
 
       <span class="label">{t('calendar.color')}</span>
       <div class="colors">
-        {#each accentColors as c (c)}
+        {#each shownColors as c (c)}
           <button type="button" class="swatch" class:on={color.toLowerCase() === c.toLowerCase()} style="background:{c}" onclick={() => (color = c)} aria-label={c}></button>
         {/each}
       </div>
 
+      {#if sub}
+        <span class="label">{t('calendar.subscription')}</span>
+        <div class="sub">
+          <span class="grow">{sub.source === 'caldav' ? 'CalDAV' : '.ics'} · {sub.host}</span>
+          <button type="button" onclick={checkNow} disabled={busy}><Icon name="refresh" size={16} /> {busy ? t('calendar.subBusy') : t('calendar.subCheckNow')}</button>
+        </div>
+        <p class="dim small">{sub.lastOk ? t('calendar.subLastOk', { date: formatDateTime(sub.lastOk * 1000) }) : t('calendar.subNever')}{#if sub.skipped}{' '}{t('calendar.subSkipped', { n: sub.skipped })}{/if}</p>
+        {#if sub.error}<p class="error small">{errorText({ code: sub.error })}</p>{/if}
+
+        <label for="cal-minutes">{t('calendar.subInterval')}</label>
+        <select id="cal-minutes" bind:value={minutes}>
+          {#each subIntervals as m (m)}<option value={m}>{intervalText(m, t)}</option>{/each}
+        </select>
+        <label class="check"><input type="checkbox" bind:checked={reminders} /> <span>{t('calendar.subReminders')}</span></label>
+        <p class="dim small">{t('calendar.subRemindersHint')}</p>
+
+        {#if sub.source === 'ics'}
+          <label for="cal-url">{t('calendar.subNewUrl')}</label>
+          <input id="cal-url" bind:value={subUrl} maxlength="4096" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder={t('calendar.subKeep')} />
+        {:else}
+          <label for="cal-user">{t('calendar.setupUser')}</label>
+          <input id="cal-user" bind:value={subUser} maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" />
+          <label for="cal-pass">{t('calendar.subNewPassword')}</label>
+          <input id="cal-pass" type="password" bind:value={subPass} required={subUser !== sub.username} maxlength="500" autocomplete="new-password" placeholder={t('calendar.subKeep')} />
+        {/if}
+      {:else}
       <label for="cal-kind">{t('calendar.kind')}</label>
       <select id="cal-kind" bind:value={kind}>
         <option value="both">{t('calendar.kindBoth')}</option>
         <option value="event">{t('calendar.kindEvent')}</option>
         <option value="todo">{t('calendar.kindTodo')}</option>
       </select>
+      {/if}
 
       <label for="cal-desc">{t('calendar.description')}</label>
       <input id="cal-desc" bind:value={description} />
 
       {#if !isNew}
         <span class="label">{t('calendar.shares')}</span>
-        <p class="dim small">{t('calendar.sharesHint')}</p>
+        <p class="dim small">{t(sub ? 'calendar.subSharesHint' : 'calendar.sharesHint')}</p>
         {#each shares as s, i (s.userId)}
           <div class="share">
             <span class="grow">{s.name}</span>
-            <select bind:value={s.level} aria-label={t('calendar.shareLevel')}>
-              <option value={1}>{t('calendar.levelRead')}</option>
-              <option value={2}>{t('calendar.levelWrite')}</option>
-            </select>
+            {#if !sub}
+              <select bind:value={s.level} aria-label={t('calendar.shareLevel')}>
+                <option value={1}>{t('calendar.levelRead')}</option>
+                <option value={2}>{t('calendar.levelWrite')}</option>
+              </select>
+            {/if}
             <button type="button" class="icon" onclick={() => (shares = shares.filter((_, j) => j !== i))} aria-label={t('calendar.remove')}><Icon name="close" size={16} /></button>
           </div>
         {/each}
@@ -160,9 +224,9 @@
 
   {#snippet actions()}
     {#if !isNew && owner}
-      <button class="left danger-text" type="button" onclick={remove} disabled={busy}><Icon name="trash" size={16} /> {t('calendar.deleteCalendar')}</button>
+      <button class="left danger-text" type="button" onclick={remove} disabled={busy}><Icon name="trash" size={16} /> {t(sub ? 'calendar.unsubscribe' : 'calendar.deleteCalendar')}</button>
     {/if}
-    <button type="button" onclick={onclose}>{owner ? t('calendar.cancel') : t('calendar.close')}</button>
+    <button type="button" onclick={close}>{owner ? t('calendar.cancel') : t('calendar.close')}</button>
     {#if owner}<button class="accent" type="submit" form="cal-form" disabled={busy}>{t('calendar.save')}</button>{/if}
   {/snippet}
 </Dialog>
@@ -205,6 +269,28 @@
 
   .swatch.on {
     border-color: var(--text);
+  }
+
+  .sub {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    overflow-wrap: anywhere;
+  }
+
+  .sub button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 14px 0 4px;
+    color: var(--text);
   }
 
   .share {

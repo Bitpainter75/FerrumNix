@@ -15,6 +15,7 @@
   import TasksView from '../calendar/TasksView.svelte'
   import EventDialog from '../calendar/EventDialog.svelte'
   import CalendarDialog from '../calendar/CalendarDialog.svelte'
+  import SubscribeDialog from '../calendar/SubscribeDialog.svelte'
   import SetupPage from '../calendar/SetupPage.svelte'
   import ContextMenu from '../files/ContextMenu.svelte'
   import { longpress } from '../files/press.js'
@@ -70,7 +71,7 @@
   let editing = $state(null) // Item für den Dialog
   let startDelete = $state(false) // Dialog gleich mit dem Löschen öffnen (Kontextmenü)
   let ctx = $state(null) // Kontextmenü eines Termins
-  let calDialog = $state(null) // 'new' oder ein Kalender
+  let calDialog = $state(null) // 'new', 'subscribe' oder ein Kalender
   let lang = $derived(currentLanguage())
 
   let colors = $derived(Object.fromEntries(calendars.map((c) => [c.id, c.color || 'var(--accent)'])))
@@ -316,7 +317,12 @@
           <label class="vis" title={c.hidden ? t('calendar.show') : t('calendar.hide')}>
             <input type="checkbox" checked={!c.hidden} onchange={() => toggleCalendar(c)} style="accent-color:{c.color}" />
             <span class="name">{c.name}</span>
-            {#if c.level < 3}<span class="owner dim">{c.ownerName}</span>{/if}
+            {#if c.ownerId !== me.id}<span class="owner dim">{c.ownerName}</span>{/if}
+            {#if c.subscription?.error}
+              <span class="mark bad" title={errorText({ code: c.subscription.error })}><Icon name="alert" size={14} /></span>
+            {:else if c.subscribed}
+              <span class="mark" title={t('calendar.subscribed')}><Icon name="rss" size={14} /></span>
+            {/if}
           </label>
           <button class="icon" onclick={() => (calDialog = c)} title={t('calendar.editCalendar')}><Icon name="settings" size={16} /></button>
         </div>
@@ -332,6 +338,7 @@
         </div>
       {/if}
       <button class="item small" onclick={() => (calDialog = 'new')}><Icon name="plus" size={16} /><span>{t('calendar.newCalendar')}</span></button>
+      <button class="item small" onclick={() => (calDialog = 'subscribe')}><Icon name="rss" size={16} /><span>{t('calendar.subscribe')}</span></button>
       <a class="item small" class:here={sub === 'setup'} href="/calendar/setup" onclick={(e) => { e.preventDefault(); drawer = false; navigate('/calendar/setup') }}><Icon name="devices" size={16} /><span>{t('calendar.setup')}</span></a>
     </nav>
   {/snippet}
@@ -375,7 +382,9 @@
 {#if ctx}
   <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
 {/if}
-{#if calDialog}
+{#if calDialog === 'subscribe'}
+  <SubscribeDialog onclose={() => (calDialog = null)} onsaved={() => ((calDialog = null), loadCalendars(), refresh())} />
+{:else if calDialog}
   <CalendarDialog calendar={calDialog === 'new' ? null : calDialog} {me} onclose={() => (calDialog = null)} onsaved={() => ((calDialog = null), loadCalendars(), refresh())} />
 {/if}
 
@@ -460,6 +469,16 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .mark {
+    display: inline-flex;
+    flex: none;
+    color: var(--text-dim);
+  }
+
+  .mark.bad {
+    color: var(--danger);
   }
 
   .owner {

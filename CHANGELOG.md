@@ -14,6 +14,10 @@
 - Photos: large libraries answer faster. The list is put together only once when several requests need it, stays valid longer, and an older state is shown while the new one is being prepared.
 - Files: the first scan of a large folder with many photos, videos or music is much faster, because these files are no longer opened one by one for text.
 - Diagnostics: a first scan that takes hours on a large NAS is no longer reported as a hang.
+- Calendar: subscribe to calendars from elsewhere, so their events show next to your own: by a calendar address (.ics or webcal, as Google, Outlook and iCloud offer it) or from a CalDAV account with sign-in. FerrumNix fetches them regularly, every hour unless you choose otherwise. Subscribed calendars are read-only, can be shared, appear on the overview and reach your phone with the others. Reminders from them are off at first. Address and password are stored encrypted. Addresses in the home network are open to administrators only.
+- Calendar: events from Outlook with another time zone (invitations, imported files) were shown at the wrong time when Outlook used its own names for time zones.
+- Calendar: importing an .ics file skips single unreadable entries instead of refusing the whole file.
+- Calendar: a new account could start with two calendars of the same name.
 
 ## 0.9.18
 

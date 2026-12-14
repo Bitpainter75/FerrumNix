@@ -30,6 +30,8 @@ type calendarRow struct {
 	Description string
 	CTag        int64
 	CreatedAt   int64
+	// Subscribed: abonnierter Kalender, für alle nur lesbar, auch für den Besitzer.
+	Subscribed bool
 }
 
 // Share ist eine Freigabe eines Kalenders an ein Konto.
@@ -39,7 +41,8 @@ type Share struct {
 	Level  int    `json:"level"`
 }
 
-// CalendarView ist ein Kalender aus Sicht eines Kontos.
+// CalendarView ist ein Kalender aus Sicht eines Kontos. Level ist bei abonnierten Kalendern immer
+// Lesen, auch für den Besitzer; ihm gehört, was seine Nummer in OwnerID trägt.
 type CalendarView struct {
 	ID          int64   `json:"id"`
 	Name        string  `json:"name"`
@@ -51,13 +54,20 @@ type CalendarView struct {
 	Level       int     `json:"level"`
 	Hidden      bool    `json:"hidden"`
 	Shares      []Share `json:"shares,omitempty"`
+	Subscribed  bool    `json:"subscribed"`
+	// Subscription: Angaben des Abos, nur für den Besitzer.
+	Subscription *SubView `json:"subscription,omitempty"`
 }
 
-const calColumns = "c.id, c.owner_id, u.username, c.name, c.color, c.kind, c.description, c.ctag, c.created_at"
+const calColumns = "c.id, c.owner_id, u.username, c.name, c.color, c.kind, c.description, c.ctag, c.created_at, " +
+	"EXISTS(SELECT 1 FROM calendar_subs cs WHERE cs.calendar_id = c.id)"
+
+// notSubscribed: Bedingung für eigene, beschreibbare Kalender (Tabelle calendars als c).
+const notSubscribed = "NOT EXISTS(SELECT 1 FROM calendar_subs cs WHERE cs.calendar_id = c.id)"
 
 func scanCalendar(row interface{ Scan(...any) error }) (calendarRow, error) {
 	var c calendarRow
-	err := row.Scan(&c.ID, &c.OwnerID, &c.OwnerName, &c.Name, &c.Color, &c.Kind, &c.Description, &c.CTag, &c.CreatedAt)
+	err := row.Scan(&c.ID, &c.OwnerID, &c.OwnerName, &c.Name, &c.Color, &c.Kind, &c.Description, &c.CTag, &c.CreatedAt, &c.Subscribed)
 	return c, err
 }
 
@@ -72,6 +82,9 @@ func (m *Module) access(ctx context.Context, userID, calID int64) (calendarRow, 
 		return c, levelNone, err
 	}
 	if c.OwnerID == userID {
+		if c.Subscribed {
+			return c, levelRead, nil
+		}
 		return c, levelOwner, nil
 	}
 	var lvl int
@@ -79,20 +92,26 @@ func (m *Module) access(ctx context.Context, userID, calID int64) (calendarRow, 
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, levelNone, errNotFound
 	}
+	if c.Subscribed && lvl > levelRead {
+		lvl = levelRead
+	}
 	return c, lvl, err
 }
 
 // ensureDefault legt beim ersten Aufruf einen Kalender für das Konto an.
 func (m *Module) ensureDefault(ctx context.Context, userID int64) error {
 	var n int
-	if err := m.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM calendars WHERE owner_id = ?", userID).Scan(&n); err != nil {
+	if err := m.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM calendars c WHERE c.owner_id = ? AND "+notSubscribed, userID).Scan(&n); err != nil {
 		return err
 	}
 	if n > 0 {
 		return nil
 	}
-	_, err := m.db.ExecContext(ctx, "INSERT INTO calendars(owner_id, name, color, kind, created_at) VALUES(?, ?, '#F08A1A', 'both', ?)",
-		userID, naming.Get(naming.OfUser(ctx, m.db, userID), naming.Calendar, ""), m.now().Unix())
+	// Die Bedingung noch einmal im selben Befehl: die Seite fragt Kalender und Termine gleichzeitig
+	// ab, und ein neues Konto bekam so zwei.
+	_, err := m.db.ExecContext(ctx, `INSERT INTO calendars(owner_id, name, color, kind, created_at)
+		SELECT ?, ?, '#F08A1A', 'both', ? WHERE NOT EXISTS(SELECT 1 FROM calendars c WHERE c.owner_id = ? AND `+notSubscribed+`)`,
+		userID, naming.Get(naming.OfUser(ctx, m.db, userID), naming.Calendar, ""), m.now().Unix(), userID)
 	return err
 }
 
@@ -117,12 +136,15 @@ func (m *Module) calendarsFor(ctx context.Context, userID int64) ([]CalendarView
 		var c calendarRow
 		var v CalendarView
 		var hidden int
-		if err := rows.Scan(&c.ID, &c.OwnerID, &c.OwnerName, &c.Name, &c.Color, &c.Kind, &c.Description, &c.CTag, &c.CreatedAt, &v.Level, &hidden); err != nil {
+		if err := rows.Scan(&c.ID, &c.OwnerID, &c.OwnerName, &c.Name, &c.Color, &c.Kind, &c.Description, &c.CTag, &c.CreatedAt, &c.Subscribed, &v.Level, &hidden); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		v.ID, v.Name, v.Color, v.Kind, v.Description, v.OwnerID, v.OwnerName = c.ID, c.Name, c.Color, c.Kind, c.Description, c.OwnerID, c.OwnerName
-		v.Hidden = hidden == 1
+		v.Hidden, v.Subscribed = hidden == 1, c.Subscribed
+		if c.Subscribed && v.Level > levelRead {
+			v.Level = levelRead
+		}
 		out = append(out, v)
 	}
 	rows.Close()
@@ -132,7 +154,7 @@ func (m *Module) calendarsFor(ctx context.Context, userID int64) ([]CalendarView
 	// Freigaben nur für die eigenen Kalender, nach dem Schließen der Ergebnismenge (eine
 	// Verbindung).
 	for i := range out {
-		if out[i].Level != levelOwner {
+		if out[i].OwnerID != userID {
 			continue
 		}
 		shares, err := m.shares(ctx, out[i].ID)
@@ -140,6 +162,11 @@ func (m *Module) calendarsFor(ctx context.Context, userID int64) ([]CalendarView
 			return nil, err
 		}
 		out[i].Shares = shares
+		if out[i].Subscribed {
+			if out[i].Subscription, err = m.subView(ctx, out[i].ID); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return out, nil
 }
@@ -257,14 +284,6 @@ func (m *Module) saveObject(ctx context.Context, calID, id int64, name string, c
 	}
 	etag := etagOf(data)
 	now := m.now().Unix()
-	var docArea any
-	if d.docArea > 0 {
-		docArea = d.docArea
-	}
-	docPath := d.docPath
-	if d.docID > 0 {
-		docPath = ""
-	}
 	tx, err := m.db.BeginTx(ctx, nil)
 	if err != nil {
 		return objectRow{}, err
@@ -279,15 +298,9 @@ func (m *Module) saveObject(ctx context.Context, calID, id int64, name string, c
 		if exists > 0 {
 			return objectRow{}, apiError{status: 409, code: "uid_exists"}
 		}
-		res, err := tx.ExecContext(ctx, `INSERT INTO cal_objects(calendar_id, uid, name, data, etag, kind, summary, location, status,
-			all_day, start_at, end_at, range_end, recurring, has_alarm, due_at, completed, doc_area_id, doc_path, created_at, updated_at)
-			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			calID, d.uid, name, string(data), etag, d.kind, d.summary, d.location, d.status, b2i(d.allDay), d.start, d.end, d.rangeEnd,
-			b2i(d.recurring), b2i(d.hasAlarm), d.due, b2i(d.completed), docArea, docPath, now, now)
-		if err != nil {
+		if id, err = insertObject(ctx, tx, calID, name, data, etag, d, now); err != nil {
 			return objectRow{}, err
 		}
-		id, _ = res.LastInsertId()
 	} else {
 		var cur, curUID, curKind string
 		if err := tx.QueryRowContext(ctx, "SELECT etag, uid, kind FROM cal_objects WHERE id = ? AND calendar_id = ?", id, calID).Scan(&cur, &curUID, &curKind); err != nil {
@@ -302,11 +315,7 @@ func (m *Module) saveObject(ctx context.Context, calID, id int64, name string, c
 		if curUID != d.uid {
 			return objectRow{}, errUIDMismatch
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE cal_objects SET data = ?, etag = ?, kind = ?, summary = ?, location = ?, status = ?,
-			all_day = ?, start_at = ?, end_at = ?, range_end = ?, recurring = ?, has_alarm = ?, due_at = ?, completed = ?,
-			doc_area_id = ?, doc_path = ?, updated_at = ? WHERE id = ?`,
-			string(data), etag, d.kind, d.summary, d.location, d.status, b2i(d.allDay), d.start, d.end, d.rangeEnd,
-			b2i(d.recurring), b2i(d.hasAlarm), d.due, b2i(d.completed), docArea, docPath, now, id); err != nil {
+		if err := updateObject(ctx, tx, id, data, etag, d, now); err != nil {
 			return objectRow{}, err
 		}
 		// Gesendete Erinnerungen gelten für den alten Stand; nach einer Änderung neu bewerten,
@@ -319,6 +328,40 @@ func (m *Module) saveObject(ctx context.Context, calID, id int64, name string, c
 		return objectRow{}, err
 	}
 	return m.objectByID(ctx, id)
+}
+
+// docColumns: ein Verweis mit Nummer braucht keinen Pfad.
+func docColumns(d derived) (area any, path string) {
+	if d.docArea > 0 {
+		area = d.docArea
+	}
+	if d.docID == 0 {
+		path = d.docPath
+	}
+	return area, path
+}
+
+func insertObject(ctx context.Context, tx *sql.Tx, calID int64, name string, data []byte, etag string, d derived, now int64) (int64, error) {
+	docArea, docPath := docColumns(d)
+	res, err := tx.ExecContext(ctx, `INSERT INTO cal_objects(calendar_id, uid, name, data, etag, kind, summary, location, status,
+		all_day, start_at, end_at, range_end, recurring, has_alarm, due_at, completed, doc_area_id, doc_path, created_at, updated_at)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		calID, d.uid, name, string(data), etag, d.kind, d.summary, d.location, d.status, b2i(d.allDay), d.start, d.end, d.rangeEnd,
+		b2i(d.recurring), b2i(d.hasAlarm), d.due, b2i(d.completed), docArea, docPath, now, now)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+func updateObject(ctx context.Context, tx *sql.Tx, id int64, data []byte, etag string, d derived, now int64) error {
+	docArea, docPath := docColumns(d)
+	_, err := tx.ExecContext(ctx, `UPDATE cal_objects SET data = ?, etag = ?, kind = ?, summary = ?, location = ?, status = ?,
+		all_day = ?, start_at = ?, end_at = ?, range_end = ?, recurring = ?, has_alarm = ?, due_at = ?, completed = ?,
+		doc_area_id = ?, doc_path = ?, updated_at = ? WHERE id = ?`,
+		string(data), etag, d.kind, d.summary, d.location, d.status, b2i(d.allDay), d.start, d.end, d.rangeEnd,
+		b2i(d.recurring), b2i(d.hasAlarm), d.due, b2i(d.completed), docArea, docPath, now, id)
+	return err
 }
 
 // moveObject verschiebt ein Objekt in einen anderen Kalender.

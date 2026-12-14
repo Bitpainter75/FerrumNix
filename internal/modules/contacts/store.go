@@ -75,8 +75,10 @@ func (m *Module) ensureDefault(ctx context.Context, userID int64) error {
 	if n > 0 {
 		return nil
 	}
-	_, err := m.db.ExecContext(ctx, "INSERT INTO addressbooks(owner_id, name, is_default, created_at) VALUES(?, ?, 1, ?)",
-		userID, naming.Get(naming.OfUser(ctx, m.db, userID), naming.Contacts, ""), m.now().Unix())
+	// Die Bedingung noch einmal im selben Befehl, für gleichzeitige Anfragen eines neuen Kontos.
+	_, err := m.db.ExecContext(ctx, `INSERT INTO addressbooks(owner_id, name, is_default, created_at)
+		SELECT ?, ?, 1, ? WHERE NOT EXISTS(SELECT 1 FROM addressbooks WHERE owner_id = ? AND is_default = 1)`,
+		userID, naming.Get(naming.OfUser(ctx, m.db, userID), naming.Contacts, ""), m.now().Unix(), userID)
 	return err
 }
 

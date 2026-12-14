@@ -343,6 +343,7 @@ func run() error {
 	// Dokumente über die Prüfungen der Ablage, Geburtstage aus den Kontakten.
 	calendarModule := calendar.New(db, log)
 	calendarModule.SetNotifier(notifications)
+	calendarModule.SetSecrets(secretBox)
 	calendarModule.SetDocuments(filesModule)
 	calendarModule.SetBirthdays(func(ctx context.Context, userID int64, from, to time.Time) ([]calendar.Birthday, error) {
 		list, err := contactsModule.Birthdays(ctx, userID, from, to)

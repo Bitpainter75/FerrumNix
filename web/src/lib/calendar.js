@@ -16,6 +16,23 @@ export const updateCalendar = (id, body) => api('PUT', `${base}/calendars/${id}`
 export const deleteCalendar = (id) => api('DELETE', `${base}/calendars/${id}`)
 export const setShares = (id, shares) => api('PUT', `${base}/calendars/${id}/shares`, { shares })
 export const setHidden = (id, hidden) => api('PUT', `${base}/calendars/${id}/hidden`, { hidden })
+
+// Abonnierte Kalender (.ics-Adresse oder CalDAV-Konto, nur lesbar).
+export const testSubscription = (body) => api('POST', `${base}/subscriptions/test`, body)
+export const createSubscription = (body) => api('POST', `${base}/subscriptions`, body)
+export const updateSubscription = (id, body) => api('PUT', `${base}/subscriptions/${id}`, body)
+export const checkSubscription = (id) => api('POST', `${base}/subscriptions/${id}/check`)
+// subIntervals: Abstände der Abrufe in Minuten, wie subIntervals im Server.
+export const subIntervals = [15, 30, 60, 180, 720, 1440]
+export function intervalText(minutes, t) {
+  if (minutes < 60) return t('calendar.subEveryMinutes', { n: minutes })
+  if (minutes === 60) return t('calendar.subEveryHour')
+  if (minutes === 1440) return t('calendar.subEveryDay')
+  return t('calendar.subEveryHours', { n: minutes / 60 })
+}
+// plainHttp: das Kennwort ginge unverschlüsselt durchs Netz.
+export const plainHttp = (url) => /^\s*http:\/\//i.test(url || '')
+
 export const exportUrl = (id) => `/api${base}/calendars/${id}/export`
 
 export function getEvents(from, to, calendars = null) {

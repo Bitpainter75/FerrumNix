@@ -20,6 +20,9 @@ import {
   applyForm,
   emptyItem,
   writableCalendars,
+  subIntervals,
+  intervalText,
+  plainHttp,
 } from './calendar.js'
 
 const tr = (key, vars = {}) => key + (Object.keys(vars).length ? JSON.stringify(vars) : '')
@@ -208,4 +211,19 @@ describe('mail links', () => {
 it('calendarList liefert nur die Liste aus der Antwort', async () => {
   expect(await calendarList(async () => ({ calendars: [{ id: 1 }], birthdays: {}, timezone: 'Europe/Berlin' }))).toEqual([{ id: 1 }])
   expect(await calendarList(async () => ({}))).toEqual([])
+})
+
+describe('Abos', () => {
+  it('nennt die Abstände und erkennt unverschlüsselte Adressen', () => {
+    const t = (key, p) => key + (p ? p.n : '')
+    expect(subIntervals.map((m) => intervalText(m, t))).toEqual([
+      'calendar.subEveryMinutes15',
+      'calendar.subEveryMinutes30',
+      'calendar.subEveryHour',
+      'calendar.subEveryHours3',
+      'calendar.subEveryHours12',
+      'calendar.subEveryDay',
+    ])
+    expect([' http://nas/', 'https://nas/', 'nas/cal', ''].map(plainHttp)).toEqual([true, false, false, false])
+  })
 })

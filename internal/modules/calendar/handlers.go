@@ -122,12 +122,12 @@ func (m *Module) handleCalendarUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := currentUser(r)
-	c, lvl, err := m.access(r.Context(), u.ID, id)
+	c, _, err := m.access(r.Context(), u.ID, id)
 	if err != nil {
 		m.fail(w, err)
 		return
 	}
-	if lvl != levelOwner {
+	if c.OwnerID != u.ID {
 		m.fail(w, errForbidden)
 		return
 	}
@@ -137,7 +137,7 @@ func (m *Module) handleCalendarUpdate(w http.ResponseWriter, r *http.Request) {
 	if req.Color != nil && *req.Color != "" {
 		c.Color = *req.Color
 	}
-	if req.Kind != nil {
+	if req.Kind != nil && !c.Subscribed {
 		c.Kind = *req.Kind
 	}
 	if req.Description != nil {
@@ -158,18 +158,19 @@ func (m *Module) handleCalendarDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := currentUser(r)
-	_, lvl, err := m.access(r.Context(), u.ID, id)
+	c, _, err := m.access(r.Context(), u.ID, id)
 	if err != nil {
 		m.fail(w, err)
 		return
 	}
-	if lvl != levelOwner {
+	if c.OwnerID != u.ID {
 		m.fail(w, errForbidden)
 		return
 	}
+	// Ein eigener Kalender bleibt immer; abonnierte zählen nicht, in sie lässt sich nichts schreiben.
 	var n int
-	m.db.QueryRowContext(r.Context(), "SELECT COUNT(*) FROM calendars WHERE owner_id = ?", u.ID).Scan(&n)
-	if n <= 1 {
+	m.db.QueryRowContext(r.Context(), "SELECT COUNT(*) FROM calendars c WHERE c.owner_id = ? AND c.id != ? AND "+notSubscribed, u.ID, id).Scan(&n)
+	if n == 0 && !c.Subscribed {
 		m.fail(w, apiError{status: 409, code: "last_calendar"})
 		return
 	}
@@ -195,12 +196,12 @@ func (m *Module) handleCalendarShares(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := currentUser(r)
-	_, lvl, err := m.access(r.Context(), u.ID, id)
+	c, _, err := m.access(r.Context(), u.ID, id)
 	if err != nil {
 		m.fail(w, err)
 		return
 	}
-	if lvl != levelOwner {
+	if c.OwnerID != u.ID {
 		m.fail(w, errForbidden)
 		return
 	}
@@ -209,7 +210,10 @@ func (m *Module) handleCalendarShares(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Konten prüfen, bevor geschrieben wird.
-	for _, s := range req.Shares {
+	for i, s := range req.Shares {
+		if c.Subscribed {
+			req.Shares[i].Level = levelRead
+		}
 		if s.UserID == u.ID || (s.Level != levelRead && s.Level != levelWrite) {
 			m.fail(w, errInvalid("invalid_share"))
 			return
@@ -1126,37 +1130,13 @@ func (m *Module) handleImport(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, apiError{status: 413, code: "file_too_large"})
 		return
 	}
-	src, err := ical.NewDecoder(strings.NewReader(string(body))).Decode()
+	src, err := readICS(body)
 	if err != nil {
 		m.fail(w, errInvalid("invalid_icalendar"))
 		return
 	}
-	// Nach UID gruppieren: Haupteintrag und geänderte Vorkommen gehören in ein Objekt.
-	var tzs []*ical.Component
-	groups := map[string][]*ical.Component{}
-	var order []string
-	for _, ch := range src.Children {
-		switch ch.Name {
-		case ical.CompTimezone:
-			tzs = append(tzs, ch)
-		case ical.CompEvent, ical.CompToDo:
-			uid := textProp(ch, ical.PropUID)
-			if uid == "" {
-				uid = newUID()
-				ch.Props.SetText(ical.PropUID, uid)
-			}
-			if _, ok := groups[uid]; !ok {
-				order = append(order, uid)
-			}
-			groups[uid] = append(groups[uid], ch)
-		}
-	}
-	imported, skipped, failed := 0, 0, 0
-	for _, uid := range order {
-		cal := ical.NewCalendar()
-		cal.Props.SetText(ical.PropProductID, "-//FerrumNix//Calendar//DE")
-		cal.Props.SetText(ical.PropVersion, "2.0")
-		cal.Children = append(append([]*ical.Component{}, tzs...), groups[uid]...)
+	imported, skipped, failed := 0, 0, src.failed
+	for _, cal := range src.objects {
 		stripServerProps(cal, nil)
 		d, err := derive(cal, m.zone.loc)
 		if err != nil || !kindAllowed(c.Kind, d.kind) {

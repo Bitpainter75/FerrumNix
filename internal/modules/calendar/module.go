@@ -1,6 +1,6 @@
 // Package calendar ist der Kalender von FerrumNix: mehrere Kalender je Konto, mit anderen
 // Konten teilbar, Termine und Aufgaben mit Wiederholungen und Erinnerungen, Abgleich über CalDAV
-// (Backend für internal/dav), ein nur lesbarer Geburtstagskalender aus den Kontakten und
+// (Backend für internal/dav), abonnierte Kalender von anderswo, ein nur lesbarer Geburtstagskalender aus den Kontakten und
 // Termine, die auf ein Dokument der Ablage verweisen.
 package calendar
 
@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
@@ -60,6 +61,13 @@ type Module struct {
 	docs      Documents
 	birthdays BirthdaySource
 	inviter   Inviter
+	box       Sealer
+	client    *http.Client
+	// subsRunning: Abos, die gerade abgerufen werden (Nummer des Kalenders).
+	subsMu      sync.Mutex
+	subsRunning map[int64]bool
+	// testLoopback erlaubt Abrufe von 127.0.0.1 (nur Tests).
+	testLoopback bool
 	// lastAlarm ist das Ende des zuletzt geprüften Zeitfensters für Erinnerungen.
 	lastAlarm time.Time
 }
@@ -69,10 +77,11 @@ func New(db *sql.DB, log *slog.Logger) *Module {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Module{db: db, log: log, now: time.Now, zone: installationZone()}
+	return &Module{db: db, log: log, now: time.Now, zone: installationZone(), client: newSubClient(), subsRunning: map[int64]bool{}}
 }
 
 func (m *Module) SetNotifier(n Notifier)                  { m.notifier = n }
+func (m *Module) SetSecrets(b Sealer)                     { m.box = b }
 func (m *Module) SetDocuments(d Documents)                { m.docs = d }
 func (m *Module) SetBirthdays(src BirthdaySource)         { m.birthdays = src }
 func (m *Module) setZone(loc *time.Location, name string) { m.zone = zoneFor(loc, name) }
@@ -91,6 +100,11 @@ func (m *Module) Routes() http.Handler {
 	mux.HandleFunc("PUT /calendars/{id}/hidden", m.handleCalendarHidden)
 	mux.HandleFunc("GET /calendars/{id}/export", m.handleExport)
 	mux.HandleFunc("POST /calendars/{id}/import", m.handleImport)
+
+	mux.HandleFunc("POST /subscriptions", m.handleSubCreate)
+	mux.HandleFunc("POST /subscriptions/test", m.handleSubTest)
+	mux.HandleFunc("PUT /subscriptions/{id}", m.handleSubUpdate)
+	mux.HandleFunc("POST /subscriptions/{id}/check", m.handleSubCheck)
 
 	mux.HandleFunc("GET /events", m.handleEvents)
 	mux.HandleFunc("GET /upcoming", m.handleUpcoming)
@@ -119,13 +133,18 @@ func (m *Module) PublicRoutes() http.Handler {
 	return mux
 }
 
-// Jobs: Erinnerungen jede Minute (still, solange nichts zu tun ist).
+// Jobs: Erinnerungen und fällige Abos jede Minute (still, solange nichts zu tun ist).
 func (m *Module) Jobs() []jobs.Job {
 	return []jobs.Job{{
 		Name:     "calendar-reminders",
 		Interval: time.Minute,
 		Quiet:    true,
 		Run:      m.runReminders,
+	}, {
+		Name:     "calendar-subscriptions",
+		Interval: time.Minute,
+		Quiet:    true,
+		Run:      m.runSubscriptions,
 	}}
 }
 

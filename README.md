@@ -28,7 +28,7 @@ To be transparent: yes, I use AI to support my development workflow. AI also hel
 
 <p align="center"><img src="https://ferrumpix.app/cloud/en/images/wiki.png" alt="A wiki with page tree and table of contents" width="900"></p>
 
-**Mail, contacts and calendar, together.** Read and write mail straight from your own mail server, safely and without tracking pixels. Save an attachment into your files with one click, turn a mail into an appointment, answer invitations. Contacts and calendars sync with your phone and Thunderbird, and you can share a family calendar.
+**Mail, contacts and calendar, together.** Read and write mail straight from your own mail server, safely and without tracking pixels. Save an attachment into your files with one click, turn a mail into an appointment, answer invitations. Contacts and calendars sync with your phone and Thunderbird, you can share a family calendar, and calendars from elsewhere (Google, Outlook, iCloud or any .ics address) show up next to your own.
 
 <p align="center"><img src="https://ferrumpix.app/cloud/en/images/calendar.png" alt="The calendar week view" width="900"></p>
 

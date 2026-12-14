@@ -1853,4 +1853,31 @@ CREATE TABLE login_passkeys (
 );
 CREATE INDEX login_passkeys_user ON login_passkeys(user_id);
 `,
+	// 53: abonnierte Kalender (Patrick, 2026-12-14, Issue 22): ein Kalender, dessen Termine
+	// FerrumNix regelmäßig von einer .ics-Adresse oder einem CalDAV-Server holt, nur lesbar.
+	// Adresse und Kennwort verschlüsselt (die Privatadresse eines Kalenders ist selbst ein
+	// Geheimnis), host nur zur Anzeige. rev steigt bei jeder Änderung der Angaben: ein Abruf,
+	// der noch mit den alten läuft, schreibt dann nichts mehr.
+	`
+CREATE TABLE calendar_subs (
+	calendar_id   INTEGER PRIMARY KEY REFERENCES calendars(id) ON DELETE CASCADE,
+	source        TEXT    NOT NULL CHECK (source IN ('ics', 'caldav')),
+	url           TEXT    NOT NULL,
+	host          TEXT    NOT NULL DEFAULT '',
+	username      TEXT    NOT NULL DEFAULT '',
+	password      TEXT    NOT NULL DEFAULT '',
+	reminders     INTEGER NOT NULL DEFAULT 0,
+	minutes       INTEGER NOT NULL DEFAULT 60,
+	rev           INTEGER NOT NULL DEFAULT 0,
+	etag          TEXT    NOT NULL DEFAULT '',
+	last_modified TEXT    NOT NULL DEFAULT '',
+	next_check    INTEGER NOT NULL DEFAULT 0,
+	last_check    INTEGER NOT NULL DEFAULT 0,
+	last_ok       INTEGER NOT NULL DEFAULT 0,
+	last_error    TEXT    NOT NULL DEFAULT '',
+	fails         INTEGER NOT NULL DEFAULT 0,
+	skipped       INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX calendar_subs_next ON calendar_subs(next_check);
+`,
 }

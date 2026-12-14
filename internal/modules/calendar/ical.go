@@ -119,8 +119,8 @@ func isDateValue(p *ical.Prop) bool {
 	return len(v) == 8 && !strings.Contains(v, "T")
 }
 
-// propTime liest eine Zeitangabe. Zeitzonen über TZID; kennt Go den Namen nicht (etwa
-// Windows-Namen aus Outlook), gilt die Zeitzone der Installation statt eines Fehlers. Ein
+// propTime liest eine Zeitangabe. Zeitzonen über TZID, auch mit den Namen von Windows aus Outlook;
+// ist der Name unbekannt, gilt die Zeitzone der Installation statt eines Fehlers. Ein
 // Datum ohne Uhrzeit ist Mitternacht in loc.
 func propTime(p *ical.Prop, loc *time.Location) (t time.Time, allDay bool, err error) {
 	if p == nil {
@@ -140,7 +140,7 @@ func propTime(p *ical.Prop, loc *time.Location) (t time.Time, allDay bool, err e
 	}
 	zone := loc
 	if tzid := p.Params.Get(ical.PropTimezoneID); tzid != "" {
-		if l, lerr := time.LoadLocation(strings.Trim(tzid, `"/`)); lerr == nil {
+		if l := zoneByTZID(tzid); l != nil {
 			zone = l
 		}
 	}
