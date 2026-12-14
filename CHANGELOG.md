@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+FerrumTix (the plugin for servers):
+
+- Plugin interface documentation: corrected who decides where the notifications of a plugin go. Each account chooses that for itself.
+
 ## 0.9.19
 
 - Notifications in the bell can be removed: one by one with the cross (or the context menu), or all at once with the trash icon at the top of the list. Before, they could only be marked as read.
