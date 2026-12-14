@@ -51,7 +51,12 @@ function applyFavicon() {
 export function applyInstance(data) {
   if (!data) return
   for (const k of Object.keys(instance)) if (data[k] !== undefined) instance[k] = data[k]
-  if (typeof document !== 'undefined') document.title = instance.name || 'FerrumNix'
+  if (typeof document !== 'undefined') {
+    const name = instance.name || 'FerrumNix'
+    document.title = name
+    // Name der App auf dem iPhone, wenn sie zum Home-Bildschirm hinzugefügt wird.
+    document.querySelector?.('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', name)
+  }
   applyFavicon()
 }
 

@@ -23,6 +23,7 @@ import (
 	_ "golang.org/x/image/webp"
 
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
+	"github.com/Bitpainter75/FerrumNix/internal/settings"
 )
 
 // Symbol der installierten App (PWA) aus dem eigenen Logo der Installation. Das Manifest verweist
@@ -50,8 +51,7 @@ const (
 	appleRadius    = 0.6
 )
 
-const (
-)
+const ()
 
 // Grund hinter Logos mit durchsichtigen Stellen: der der App, für dunkle Logos weiß.
 var (
@@ -62,10 +62,10 @@ var (
 // iconSource ist das Logo, beschnitten auf seinen sichtbaren Teil, samt allem, was das Setzen auf
 // eine quadratische Fläche wissen muss.
 type iconSource struct {
-	img    *image.NRGBA
-	bg     color.NRGBA
-	blend  bool    // der Rand des Logos hat die Farbe bg, es darf bis an die Kante reichen
-	full   bool    // deckendes, etwa quadratisches Bild ohne einheitlichen Rand: füllt die Fläche
+	img   *image.NRGBA
+	bg    color.NRGBA
+	blend bool // der Rand des Logos hat die Farbe bg, es darf bis an die Kante reichen
+	full  bool // deckendes, etwa quadratisches Bild ohne einheitlichen Rand: füllt die Fläche
 	// Kleinster Kreis um alles, was sich sichtbar vom Grund abhebt.
 	cx, cy, radius float64
 }
@@ -374,7 +374,15 @@ func (s *Server) handleAppleIcon(w http.ResponseWriter, r *http.Request) {
 	writeIcon(w, r, data, version)
 }
 
-// handleManifest liefert das Manifest der App, mit eigenem Logo samt dessen Symbolen. Die Version
+// instanceName ist der Name der Installation aus den Einstellungen, leer, wenn es keine gibt.
+func (s *Server) instanceName(ctx context.Context) string {
+	if s.o.Settings == nil {
+		return ""
+	}
+	return strings.TrimSpace(s.o.Settings.Value(ctx, settings.InstanceName))
+}
+
+// handleManifest liefert das Manifest der App mit dem Namen der Installation, mit eigenem Logo samt dessen Symbolen. Die Version
 // in der Adresse sagt dem Browser, dass sich das Symbol einer installierten App geändert hat.
 func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 	if s.o.Static == nil {
@@ -389,9 +397,17 @@ func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 	s.icons.mu.Lock()
 	version, src := s.loadIcon(r.Context())
 	s.icons.mu.Unlock()
-	if src != nil {
-		var m map[string]any
-		if err := json.Unmarshal(raw, &m); err == nil {
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err == nil {
+		// Unter diesem Namen steht die App auf dem Startbildschirm.
+		if name := s.instanceName(r.Context()); name != "" {
+			m["name"], m["short_name"] = name, name
+		}
+		// Feste Kennung der App, damit sie beim Umbenennen dieselbe bleibt (wie ohne Angabe: start_url).
+		if _, ok := m["id"]; !ok {
+			m["id"] = m["start_url"]
+		}
+		if src != nil {
 			icons := []map[string]string{}
 			for _, purpose := range []string{"any", "maskable"} {
 				for _, size := range []string{"192", "512"} {
@@ -404,9 +420,9 @@ func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			m["icons"] = icons
-			if b, err := json.Marshal(m); err == nil {
-				raw = b
-			}
+		}
+		if b, err := json.Marshal(m); err == nil {
+			raw = b
 		}
 	}
 	w.Header().Set("Content-Type", "application/manifest+json")

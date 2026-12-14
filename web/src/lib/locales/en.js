@@ -884,7 +884,7 @@ export default {
   'settings.field.watch.defaultMinutes': "Interval for new watches (minutes)",
   'settings.field.watch.maxDownloadMB': "Largest release file (MB)",
   'settings.field.watch.fetchPrivate': "Administrators may watch pages in the home network",
-  'settings.help.instance.name': "Shown in the top bar, the browser tab and on the sign-in page.",
+  'settings.help.instance.name': "Shown in the top bar, the browser tab, on the sign-in page and as the name of the installed app.",
   'settings.help.docs.ocrPdfMode': "Unchanged: the PDF stays the original; the recognized text is used only for search, rules and date in FerrumNix. Text layer: the PDF is replaced by a searchable version whose text can also be selected in other programs. Pictures become a PDF either way.",
   'settings.help.docs.ocrImages': "Right away: pictures are recognized at once and become a PDF. On request: pictures stay a picture in the inbox so you can crop or rotate them; the text is recognized with \"Recognize text\" or when filing. Until then the suggestion comes only from the file name and folders.",
   'settings.help.instance.publicUrl': "The address people use from outside, for example https://nix.example.de. Share links and published sites use it. Empty: the address in the browser.",

@@ -190,6 +190,19 @@ func TestAppIconRoutes(t *testing.T) {
 	pngVersion := inst["logo"].(string)
 	check(pngVersion)
 
+	// Die App heißt wie die Installation, und sie bleibt beim Umbenennen dieselbe.
+	if c, b := e.call("PUT", "/api/admin/settings", map[string]any{"values": map[string]string{"cfg.instance.name": "Familie Meer"}}); c != 200 {
+		t.Fatalf("rename: %d %v", c, b)
+	}
+	var named map[string]any
+	_, b, _ := get("/manifest.webmanifest")
+	if err := json.Unmarshal([]byte(b), &named); err != nil || named["name"] != "Familie Meer" || named["short_name"] != "Familie Meer" || named["id"] != "/" || named["start_url"] != "/" {
+		t.Fatalf("manifest name: %v %s", err, b)
+	}
+	if c, _ := e.call("PUT", "/api/admin/settings", map[string]any{"values": map[string]string{"cfg.instance.name": "FerrumNix"}}); c != 200 {
+		t.Fatal("rename back")
+	}
+
 	// SVG: erst mit der PNG-Fassung aus dem Browser, und nur für genau dieses Logo.
 	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><circle cx="2" cy="2" r="2"/></svg>`)
 	if c, b := e.putLogo(svg); c != 200 || !strings.Contains(b, `"appIcon":false`) {

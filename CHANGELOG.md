@@ -7,6 +7,7 @@
 - Files: a right-click on the empty space of a folder offers everything behind "New", plus select all, permissions and refresh, also in both halves of the two-pane view.
 - Phone: after press and hold, lifting the finger could trigger the menu entry that had just appeared under it. This is fixed wherever press and hold opens a menu.
 - Installed app: the icon had a wide margin on the phone. The logo now fills as much of it as a round or rounded home screen shows, on Android and on the iPhone. Android takes over the new icon by itself after a while; on the iPhone remove the app and add it again.
+- Installed app: it is now called by the name of your installation (Settings, General) instead of always "FerrumNix".
 
 ## 0.9.18
 

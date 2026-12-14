@@ -883,7 +883,7 @@ export default {
   'settings.field.watch.defaultMinutes': "Abstand neuer Beobachtungen (Minuten)",
   'settings.field.watch.maxDownloadMB': "Größte Release-Datei (MB)",
   'settings.field.watch.fetchPrivate': "Administratoren dürfen Seiten im Heimnetz beobachten",
-  'settings.help.instance.name': "Erscheint in der Kopfleiste, im Browser-Tab und auf der Anmeldeseite.",
+  'settings.help.instance.name': "Erscheint in der Kopfleiste, im Browser-Tab, auf der Anmeldeseite und als Name der installierten App.",
   'settings.help.docs.ocrPdfMode': "Unverändert: die PDF bleibt das Original, der erkannte Text dient nur Suche, Regeln und Datum in FerrumNix. Textebene: die PDF wird durch eine durchsuchbare Fassung ersetzt, in der sich Text auch in anderen Programmen markieren lässt. Bilder werden in beiden Fällen zu einer PDF.",
   'settings.help.docs.ocrImages': "Sofort: Bilder werden gleich erkannt und zur PDF. Auf Anforderung: Bilder bleiben im Eingang ein Bild, damit du sie zuschneiden oder drehen kannst; der Text wird mit \"Text erkennen\" oder beim Ablegen erkannt. Bis dahin kommt der Vorschlag nur aus Dateiname und Ordnern.",
   'settings.help.instance.publicUrl': "Die Adresse von außen, etwa https://nix.example.de. Freigabelinks und veröffentlichte Seiten nutzen sie. Leer: die Adresse im Browser.",
