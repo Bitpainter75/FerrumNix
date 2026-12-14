@@ -14,8 +14,9 @@
   import { docData, ensureDocData } from '../../lib/docstore.svelte.js'
   import { docDrag, isDocDrag, dropDocs } from '../../lib/docdrag.svelte.js'
 
-  // dropTarget: Ablageziel für gezogene Einträge, an jeden Knoten des Ordnerbaums weitergereicht.
-  let { areas, current, kind, version, onnavigate, ontrash, onshares, sharesActive = false, trashActive = false, isAdmin, dropTarget = null,
+  // dropTarget: Ablageziel für gezogene Einträge, an jeden Knoten des Ordnerbaums weitergereicht,
+  // ebenso oncontext (Kontextmenü) und reveal (bis dorthin aufklappen).
+  let { areas, current, kind, version, onnavigate, ontrash, onshares, sharesActive = false, trashActive = false, isAdmin, dropTarget = null, oncontext = null, reveal = null,
     docs = null, ondocs, onmanage } = $props()
   // docs: { inbox, view, tag, correspondent, type, manage } wenn die Ansicht Dokumente offen ist,
   // sonst null; ondocs(inbox, view, filter) öffnet sie, mit view eine gespeicherte Ansicht, mit
@@ -93,16 +94,16 @@
   <!-- Gruppen statt einer Überschrift je Modul: Ablage, Dokumente, Organisieren, Medien und Wissen. -->
   <div class="section">{t('nav.files')}</div>
   {#if own}
-    <FolderTree area={own.id} path="" name={t('files.myFiles')} icon="home" current={tree} {onnavigate} {version} {dropTarget} />
+    <FolderTree area={own.id} path="" name={t('files.myFiles')} icon="home" current={tree} {onnavigate} {version} {dropTarget} {oncontext} {reveal} />
   {/if}
   {#each common as a (a.id)}
     {#each a.entryPoints as ep (ep)}
-      <FolderTree area={a.id} path={ep} name={ep ? baseName(ep) : a.name} icon={a.kind === 'mount' ? 'hdd' : 'folder'} current={tree} {onnavigate} {version} {dropTarget} />
+      <FolderTree area={a.id} path={ep} name={ep ? baseName(ep) : a.name} icon={a.kind === 'mount' ? 'hdd' : 'folder'} current={tree} {onnavigate} {version} {dropTarget} {oncontext} {reveal} />
     {/each}
   {/each}
   {#each sharedWithMe as a (a.id)}
     {#each a.entryPoints as ep (ep)}
-      <FolderTree area={a.id} path={ep} name={ep ? baseName(ep) : a.ownerName} icon="share" current={tree} {onnavigate} {version} {dropTarget} />
+      <FolderTree area={a.id} path={ep} name={ep ? baseName(ep) : a.ownerName} icon="share" current={tree} {onnavigate} {version} {dropTarget} {oncontext} {reveal} />
     {/each}
   {/each}
   <button class="item" class:here={sharesActive} onclick={onshares}><Icon name="share" size={18} /><span>{t('share.mine')}</span></button>

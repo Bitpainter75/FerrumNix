@@ -15,7 +15,7 @@
   import { useSectionViewPref } from '../../lib/sectionviews.js'
   import { listRemote, remoteCrumbs, remoteJoin, remoteParent, sortRemote, remoteErrorText } from '../../lib/remote.js'
   import { startDrag, currentDrag, endDrag, finePointer } from './dnd.js'
-  import { longpress } from './press.js'
+  import { longpress, onEmpty } from './press.js'
 
   let {
     ref,
@@ -26,6 +26,7 @@
     onlocate,
     onsource,
     oncontext,
+    onbackground, // Rechtsklick auf die freie Fläche der Liste; ohne Ereignis beim langen Drücken
     ondropitems,
   } = $props()
 
@@ -318,7 +319,7 @@
 
   {#if error}<p class="error small">{error}</p>{/if}
 
-  <div class="pbody" bind:this={listEl}>
+  <div class="pbody" bind:this={listEl} role="presentation" oncontextmenu={(e) => onEmpty(e) && onbackground?.(e)} use:longpress={(e) => (onEmpty(e) ? onbackground?.(null) : false)}>
     {#if items.length === 0}
       {#if !loading && !error}<p class="dim empty">{t('files.empty')}</p>{/if}
     {:else}

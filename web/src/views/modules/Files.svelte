@@ -37,7 +37,7 @@
   import BookmarkIcon from '../bookmarks/BookmarkIcon.svelte'
   import { listBookmarks, hostOf, linkHref } from '../../lib/bookmarks.js'
   import { fileKind, filterKinds } from '../../lib/files.js'
-  import { coarsePointer } from '../files/press.js'
+  import { coarsePointer, longpress, onEmpty } from '../files/press.js'
   import SelectionBar from '../SelectionBar.svelte'
   import { setHeaderActions } from '../../lib/headerbar.svelte.js'
   import HeaderSlot from '../HeaderSlot.svelte'
@@ -82,6 +82,7 @@
     joinPath,
     parentPath,
     baseName,
+    isWithin,
     crumbs,
     entryPointFor,
     routeFor,
@@ -831,7 +832,7 @@
   function refresh() {
     treeVersion++
     if (loc.kind) loadKind(loc.kind)
-    else load()
+    else if (inFolder) load()
   }
 
   function go(areaId, path) {
@@ -1052,6 +1053,33 @@
 
   function backgroundClick(e) {
     if (e.target === e.currentTarget) selected = new Set()
+  }
+
+  // Rechtsklick oder langes Drücken auf die freie Fläche eines Ordners (einfache Ansicht oder eine
+  // Hälfte): anlegen und hochladen wie über "Neu", dazu was den offenen Ordner betrifft. In Suche,
+  // Dokumenten, Freigaben und Papierkorb bleibt das Menü des Browsers.
+  function backgroundContext(e, side = null) {
+    if (side === null && (!inFolder || hits || !area)) return false
+    e?.preventDefault()
+    if (side !== null) setDual({ active: side })
+    else selected = new Set()
+    ctx = { x: !e || coarsePointer() ? null : e.clientX, y: !e || coarsePointer() ? null : e.clientY, background: true, item: { name: '' } }
+  }
+
+  function backgroundMenu() {
+    if (remoteActive) {
+      return [
+        { icon: 'folder-plus', label: t('files.newFolder'), action: dualMkdir },
+        { divider: true },
+        { icon: 'refresh', label: t('files.refresh'), action: refreshPanes },
+      ]
+    }
+    const p = currentPlace()
+    const out = p.canWrite ? [...newItems, { divider: true }] : []
+    if (!dualShown && items.length) out.push({ icon: 'check-square', label: t('select.all'), action: selectAll })
+    if (p.canManage) out.push({ icon: 'lock', label: t('files.rights'), action: () => (dialog = { kind: 'acl', path: p.dir, area: areas.find((a) => a.id === p.area) }) })
+    out.push({ icon: 'refresh', label: t('files.refresh'), action: p.after })
+    return out
   }
 
   // --- Auswahl ---
@@ -1356,8 +1384,16 @@
     return { done, failed, count: uploads.length, share: total ? loaded / total : 0, active }
   })
 
+  // Ziel der nächsten Dateiauswahl; ohne Angabe der Ort von "Neu". Bei jedem Öffnen neu gesetzt,
+  // weil ein Abbrechen der Auswahl nicht gemeldet wird.
+  let pickPlace = null
+  function startPick(input, place = null) {
+    pickPlace = place
+    input?.click()
+  }
+
   function pick(e) {
-    if (e.currentTarget.files?.length) upload(e.currentTarget.files, currentPlace())
+    if (e.currentTarget.files?.length) upload(e.currentTarget.files, pickPlace ?? currentPlace())
     e.currentTarget.value = ''
   }
 
@@ -1399,13 +1435,14 @@
     const d = dialog
     const p = d.place ?? simplePlace()
     dialog = null
+    let renamed
     try {
       if (d.kind === 'mkdir') await post('/m/files/mkdir', { area: p.area, path: p.dir, name: nameValue })
       else if (d.kind === 'newfile') {
         const name = /\.[a-z0-9]+$/i.test(nameValue) ? nameValue : nameValue + '.md'
         const res = await uploadFile({ area: p.area, dir: p.dir, name, file: new Blob([''], { type: 'text/markdown' }) })
         // Neue Seite gleich zum Schreiben öffnen.
-        editor = { area: p.area, path: res.path }
+        editor = { area: p.area, path: res.path, canWrite: true }
       } else if (d.kind === 'newsheet' || d.kind === 'newslide') {
         // Leere Tabelle bzw. Präsentation (Vorlage in der Sprache der Oberfläche) auf dem Server
         // anlegen und gleich im Editor öffnen.
@@ -1423,8 +1460,8 @@
         const res = await newOffice(p.area, p.dir, withExt(nameValue, officeExt.doc), currentLanguage() === 'de' ? 'de' : 'en')
         openOffice(p.area, res.path)
         return
-      } else await post('/m/files/rename', { area: p.area, path: joinPath(p.dir, d.current), name: nameValue })
-      p.after()
+      } else renamed = (await post('/m/files/rename', { area: p.area, path: joinPath(p.dir, d.current), name: nameValue })).path
+      p.after(renamed)
     } catch (err) {
       error = errorText(err)
     }
@@ -1543,6 +1580,8 @@
       allPdf: list.length > 1 && list.every((x) => !x.isDir && isPdf(x.name)),
       isArchive: archiveSupported(it.name),
       offline: offline.supported,
+      create: !!o.inside,
+      root: !!o.root,
       wiki: wk ? 'open' : place.canManage ? 'mark' : '',
       kind: o.kind,
       dual: !!o.dual,
@@ -1567,6 +1606,10 @@
       download: { icon: 'download', label: t('files.download'), href: fileUrl(it.area, it.path, true) },
       downloadZip: { icon: 'archive', label: t('files.downloadZip'), href: zipUrl(it.area, it.path) },
       showInFolder: { icon: 'folder', label: t('files.showInFolder'), action: () => go(it.area, parentPath(it.path)) },
+      newFolder: { icon: 'folder-plus', label: t('files.newFolder'), action: () => askName('mkdir', '', o.inside) },
+      newNote: { icon: 'file-plus', label: t('files.newNote'), action: () => askName('newfile', '', o.inside) },
+      uploadFiles: { icon: 'upload', label: t('files.uploadFiles'), action: () => startPick(fileInput, o.inside) },
+      uploadFolder: { icon: 'folder-up', label: t('files.uploadFolder'), action: () => startPick(folderInput, o.inside) },
       rename: { icon: 'edit', label: t('files.rename'), action: () => askName('rename', it.name, place) },
       copyOther: { icon: 'copy', label: t('files.dual.copyOther'), action: () => dualTransfer(true) },
       moveOther: { icon: 'move', label: t('files.dual.moveOther'), action: () => dualTransfer(false) },
@@ -1588,6 +1631,96 @@
       delete: { icon: 'trash', label: t('files.delete'), danger: true, action: () => remove(list, place) },
     }
     return keys.map((k) => (k === '-' ? { divider: true } : entries[k]))
+  }
+
+  // --- Kontextmenü im Ordnerbaum links ---
+
+  // Dasselbe Menü wie für einen Ordner in der Liste, dazu Anlegen und Hochladen in diesen Ordner.
+  // Die Rechte kennt der Baum nicht: vor dem Öffnen nennt sie der Server für den Ordner selbst und
+  // für seinen Elternordner (dort braucht es Umbenennen, Verschieben und Löschen).
+  let treeReveal = $state(null)
+  let treeCtxSeq = 0
+
+  async function treeContext(e, node) {
+    e?.preventDefault()
+    const at = !e || coarsePointer() ? { x: null, y: null } : { x: e.clientX, y: e.clientY }
+    const seq = ++treeCtxSeq
+    const info = (path) => get(`/m/files/info?${new URLSearchParams({ area: String(node.area), path })}`)
+    // Über dem Einstieg (Wurzel oder geteilter Ordner) hat das Konto keine Rechte.
+    const entryPoint = !node.path || !!areas.find((x) => x.id === node.area)?.entryPoints.includes(node.path)
+    const [own, parent] = await Promise.all([
+      info(node.path).catch((err) => err),
+      entryPoint ? null : info(parentPath(node.path)).catch(() => null),
+    ])
+    if (seq !== treeCtxSeq) return
+    if (own instanceof Error && own.status === 404) {
+      // Inzwischen weg (etwa auf dem NAS gelöscht): den Baum auffrischen statt ein Menü zu zeigen.
+      error = errorText(own)
+      treeVersion++
+      return
+    }
+    const item = { key: 'tree', name: node.name, isDir: true, size: 0, mtime: own.mtime ?? 0, area: node.area, path: node.path }
+    ctx = { ...at, item, tree: true, level: own.level ?? Level.read, parentLevel: parent?.level ?? Level.none }
+  }
+
+  function treeMenu(c) {
+    const it = c.item
+    const after = (renamed) => treeChanged(it, renamed)
+    const place = { area: it.area, dir: parentPath(it.path), canWrite: c.parentLevel >= Level.write, canManage: c.level >= Level.manage, after, side: 'tree' }
+    const insideDone = () => {
+      treeReveal = { area: it.area, path: it.path }
+      after()
+    }
+    const inside = c.level >= Level.write ? { ...place, dir: it.path, after: insideDone } : null
+    return menuItems(it, [it], false, place, {
+      open: () => (dualShown ? locatePane(dual.active, it.area, it.path) : go(it.area, it.path)),
+      details: () => openTreeDetails(it),
+      inside,
+      root: !it.path,
+    })
+  }
+
+  // Nach einer Aktion auf einem Ordner des Baums: gibt es ihn dort nicht mehr und stand man in ihm,
+  // geht es am neuen Ort (umbenannt) bzw. im Elternordner weiter statt mit "nicht gefunden".
+  async function treeChanged(it, renamed) {
+    const within = (l) => l.area === it.area && isWithin(l.path, it.path)
+    const open = dualShown ? dual.panes.some(within) : inFolder && within({ area: loc.area, path: dir })
+    let gone = renamed !== undefined && renamed !== it.path
+    if (open && !gone) {
+      const q = new URLSearchParams({ area: String(it.area), path: it.path })
+      gone = await get(`/m/files/info?${q}`).then(() => false, (err) => err.status === 404)
+    }
+    const moved = (p) => (renamed !== undefined ? renamed + p.slice(it.path.length) : parentPath(it.path))
+    if (dualShown) {
+      if (open && gone) setDual({ panes: dual.panes.map((l) => (within(l) ? { area: l.area, path: moved(l.path) } : l)) })
+      refreshPanes()
+    } else if (open && gone && inFolder && within({ area: loc.area, path: dir })) {
+      treeVersion++
+      navigate(routeFor(it.area, moved(dir)), { replace: true })
+    } else refresh()
+  }
+
+  // Details zu einem Ordner des Baums, der in der Liste nicht steht: gilt, bis man dort etwas wählt
+  // oder den Ordner wechselt.
+  let treeDetail = $state(null)
+  let detailPlace = $derived(dualShown ? JSON.stringify([dual.active, dual.panes, paneCursors[dual.active]?.key ?? '']) : JSON.stringify([loc.area, dir, [...selected]]))
+  let treeDetailItem = $derived(treeDetail && treeDetail.at === detailPlace ? treeDetail.item : null)
+
+  function openTreeDetails(it) {
+    drawer = false
+    if (dualShown) {
+      setDual({ details: true })
+      treeDetail = { item: it, at: detailPlace }
+      return
+    }
+    showDetails = true
+    savePref('details', true)
+    selected = new Set()
+    // Suche, Dokumente, Papierkorb usw. haben diese Leiste nicht: dann in den Ordner wechseln.
+    if (!inFolder || hits) {
+      go(it.area, it.path)
+      treeDetail = { item: it, at: JSON.stringify([it.area, it.path, []]) }
+    } else treeDetail = { item: it, at: detailPlace }
   }
 
   function openDetails(it) {
@@ -1654,8 +1787,8 @@
   }
 
   let newItems = $derived([
-    { icon: 'upload', label: t('files.uploadFiles'), action: () => fileInput?.click() },
-    { icon: 'folder-up', label: t('files.uploadFolder'), action: () => folderInput?.click() },
+    { icon: 'upload', label: t('files.uploadFiles'), action: () => startPick(fileInput) },
+    { icon: 'folder-up', label: t('files.uploadFolder'), action: () => startPick(folderInput) },
     { divider: true },
     { icon: 'folder-plus', label: t('files.newFolder'), action: () => askName('mkdir') },
     { icon: 'file-plus', label: t('files.newNote'), action: () => askName('newfile') },
@@ -1705,6 +1838,8 @@
       onshares={() => { viewer = null; hits = null; drawer = false; navigate('/m/files/shares') }}
       ontrash={() => openTrash()}
       dropTarget={treeDrop}
+      oncontext={treeContext}
+      reveal={treeReveal}
     />
   {/snippet}
 
@@ -1747,6 +1882,7 @@
                 onlocate={locateRemote}
                 onsource={setRemote}
                 oncontext={(e, it) => dualContext(e, it, 1)}
+                onbackground={(e) => backgroundContext(e, 1)}
                 ondropitems={remoteDropOnRemote}
               />
             {:else}
@@ -1762,6 +1898,7 @@
               onlocate={(a, p) => locatePane(side, a, p)}
               onopenfile={dualOpenFile}
               oncontext={(e, it) => dualContext(e, it, side)}
+              onbackground={(e) => backgroundContext(e, side)}
               ondropitems={dualDrop}
               onuploadfiles={(dt, to) => paneUpload(side, dt, to)}
               oncursor={(it) => (paneCursors[side] = it)}
@@ -1869,7 +2006,7 @@
       {/if}
 
       <!-- svelte-ignore a11y_click_events_have_key_events -->
-      <div class="pane card" class:loading role="presentation" onclick={backgroundClick}>
+      <div class="pane card" class:loading role="presentation" onclick={backgroundClick} oncontextmenu={(e) => onEmpty(e) && backgroundContext(e)} use:longpress={(e) => (onEmpty(e) ? backgroundContext(null) : false)}>
         {#if loc.docs && !hits}
           <DocsView {me} {areas} inbox={loc.inbox} view={loc.view} presetTag={loc.tag ?? null} presetCorrespondent={loc.correspondent ?? null} presetType={loc.type ?? null} onopen={openDoc} ongoto={go} onview={(id) => navigate(docsRoute(null, id))} onselection={(s) => (docSel = s)} detailsOn={showDocDetails} ontoggledetails={toggleDocDetails} ontools={setDocsTools} oneditdoc={editDocFile} editKind={(d) => docEditKind(d, pdfOk)} />
         {:else if loc.shares && !hits}
@@ -1948,10 +2085,10 @@
 
     {#if dualShown}
       {#if dual.details}
-        <Details isAdmin={me.isAdmin} item={dualDetail} areaName={areaLabel(areas.find((a) => a.id === dualDetail?.area))} onclose={() => setDual({ details: false })} />
+        <Details isAdmin={me.isAdmin} item={treeDetailItem ?? dualDetail} areaName={areaLabel(areas.find((a) => a.id === (treeDetailItem ?? dualDetail)?.area))} onclose={() => setDual({ details: false })} />
       {/if}
     {:else if showDetails && !hits && !loc.docs && !pageOnly}
-      <Details isAdmin={me.isAdmin} item={detailItem} areaName={areaLabel(areas.find((a) => a.id === detailItem?.area))} onclose={toggleDetails} />
+      <Details isAdmin={me.isAdmin} item={treeDetailItem ?? detailItem} areaName={areaLabel(areas.find((a) => a.id === (treeDetailItem ?? detailItem)?.area))} onclose={toggleDetails} />
     {:else if docDetailsShown}
       <DocDetails
         docs={docSel.docs}
@@ -2008,7 +2145,7 @@
     <Editor
       area={editor.area}
       path={editor.path}
-      canWrite={canWrite}
+      canWrite={editor.canWrite ?? canWrite}
       onclose={() => { editor = null; refresh(); if (dualShown) refreshPanes() }}
       onsaved={() => {}}
       onopenpath={(a, p) => openPath(a, p, true)}
@@ -2017,7 +2154,7 @@
 {/if}
 
 {#if ctx}
-  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.x === null ? ctx.item.name : ''} items={ctx.remote ? remoteMenu(ctx.item) : ctx.dual !== undefined ? dualMenu(ctx.item, ctx.dual) : menuFor(ctx.item)} onclose={() => (ctx = null)} />
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.x === null ? ctx.item.name : ''} items={ctx.background ? backgroundMenu() : ctx.tree ? treeMenu(ctx) : ctx.remote ? remoteMenu(ctx.item) : ctx.dual !== undefined ? dualMenu(ctx.item, ctx.dual) : menuFor(ctx.item)} onclose={() => (ctx = null)} />
 {/if}
 
 {#if ['mkdir', 'rename', 'newfile', 'newsheet', 'newdoc', 'newslide', 'newdiagram'].includes(dialog?.kind)}

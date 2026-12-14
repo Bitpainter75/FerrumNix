@@ -57,6 +57,22 @@ describe('menuKeys', () => {
     expect(menuKeys({ ...base, kind: 'image' })).toEqual(['open', 'download', 'showInFolder', 'details'])
   })
 
+  it('creates and uploads inside folders of the tree', () => {
+    const create = ['newFolder', 'newNote', 'uploadFiles', 'uploadFolder']
+    expect(menuKeys({ ...base, isDir: true, create: true })).toEqual(expect.arrayContaining([...create, 'rename', 'move', 'delete', 'rights']))
+    expect(menuKeys({ ...base, isDir: true })).not.toContain('newFolder')
+    // Ein geteilter Ordner: darin schreiben ja, ihn selbst ändern nein.
+    const shared = menuKeys({ ...base, isDir: true, create: true, canWrite: false, canManage: false })
+    expect(shared).toContain('newFolder')
+    for (const k of ['rename', 'move', 'delete', 'rights', 'share', 'saveZip']) expect(shared).not.toContain(k)
+  })
+
+  it('keeps the root of an area in place', () => {
+    const k = menuKeys({ ...base, isDir: true, root: true, create: true, wiki: 'mark' })
+    expect(k).toEqual(['open', 'downloadZip', '-', 'newFolder', 'newNote', 'uploadFiles', 'uploadFolder', '-', 'rights', 'markWiki'])
+    expect(menuKeys({ ...base, isDir: true, root: true, canManage: false })).toEqual(['open', 'downloadZip'])
+  })
+
   it('offers a new tab only for single folders in the workbench', () => {
     expect(menuKeys({ ...base, isDir: true })).not.toContain('newTab')
     const keys = menuKeys({ ...base, isDir: true, tabs: true })

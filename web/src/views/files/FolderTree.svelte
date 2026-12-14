@@ -7,9 +7,12 @@
   import FolderTree from './FolderTree.svelte'
   import { get } from '../../lib/api.js'
   import { joinPath, isWithin } from '../../lib/files.js'
+  import { longpress } from './press.js'
 
   // dropTarget: { accepts(e, area, path), drop(e, area, path) } oder null.
-  let { area, path, name, icon = 'folder', depth = 0, current, onnavigate, version = 0, dropTarget = null } = $props()
+  // oncontext(e, { area, path, name }) öffnet das Kontextmenü, beim langen Drücken mit e = null.
+  // reveal: { area, path } klappt den Baum bis zu diesem Ordner auf (etwa nach "Neuer Ordner").
+  let { area, path, name, icon = 'folder', depth = 0, current, onnavigate, version = 0, dropTarget = null, oncontext = null, reveal = null } = $props()
 
   let over = $state(false)
   let expandTimer
@@ -36,6 +39,15 @@
       open = true
       if (untrack(() => children) === null) load()
     }
+  })
+
+  $effect(() => {
+    if (!reveal || reveal.area !== area || !isWithin(reveal.path, path)) return
+    untrack(() => {
+      if (open) return
+      open = true
+      if (children === null) load()
+    })
   })
 
   // Nach Änderungen (neuer Ordner, Umbenennen) geladene Unterordner neu holen.
@@ -91,6 +103,8 @@
     ondragover={dragover}
     ondragleave={dragleave}
     ondrop={drop}
+    oncontextmenu={(e) => oncontext?.(e, { area, path, name })}
+    use:longpress={() => oncontext?.(null, { area, path, name })}
   >
     <button class="twisty" class:open aria-label="toggle" onclick={toggle} disabled={children !== null && children.length === 0}>
       {#if children === null || children.length > 0}<Icon name="chevron-right" size={14} />{/if}
@@ -102,7 +116,7 @@
   </div>
   {#if open && children}
     {#each children as child (child)}
-      <FolderTree {area} path={joinPath(path, child)} name={child} depth={depth + 1} {current} {onnavigate} {version} {dropTarget} />
+      <FolderTree {area} path={joinPath(path, child)} name={child} depth={depth + 1} {current} {onnavigate} {version} {dropTarget} {oncontext} {reveal} />
     {/each}
   {/if}
 </div>

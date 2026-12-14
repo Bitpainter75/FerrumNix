@@ -17,7 +17,7 @@
   import { resolveViewPref, cachedPrefs, loadPrefs, rememberPref } from '../../lib/viewprefs.js'
   import { moveCursor, targetsOf, toggleMark, uploadTarget } from '../../lib/dualpane.js'
   import { startDrag, currentDrag, endDrag, finePointer } from './dnd.js'
-  import { longpress } from './press.js'
+  import { longpress, onEmpty } from './press.js'
 
   let {
     area,
@@ -30,6 +30,7 @@
     onlocate,
     onopenfile,
     oncontext,
+    onbackground, // Rechtsklick auf die freie Fläche der Liste; ohne Ereignis beim langen Drücken
     ondropitems,
     onuploadfiles,
     oncursor,
@@ -414,7 +415,7 @@
 
   {#if error}<p class="error small">{error}</p>{/if}
 
-  <div class="pbody" bind:this={listEl}>
+  <div class="pbody" bind:this={listEl} role="presentation" oncontextmenu={(e) => onEmpty(e) && onbackground?.(e)} use:longpress={(e) => (onEmpty(e) ? onbackground?.(null) : false)}>
     {#if items.length === 0}
       {#if !loading}<p class="dim empty">{t('files.empty')}</p>{/if}
     {:else if view === 'grid'}

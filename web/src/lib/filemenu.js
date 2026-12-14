@@ -7,6 +7,8 @@
 //      isAudio (Audiodatei: abspielen und zur Warteschlange; Ordner bekommen das immer),
 //      tagEditable (Audiodatei, deren Tags der Server schreiben kann),
 //      tabs (Reiter der Werkbank sichtbar: Ordner "In neuem Reiter öffnen"),
+//      create (Ordner im Ordnerbaum, in den geschrieben werden darf: darin anlegen und hochladen),
+//      root (Einstieg eines Bereichs im Ordnerbaum: nicht umzubenennen, zu verschieben, zu löschen),
 //      deploy (Administrator mit Modul deploy: Ordner "Auf Server übertragen"),
 //      office (Datei, die der Office-Editor öffnet; auch nur zum Lesen),
 //      sections (eingeschaltete Bereiche des Kontos, lib/sections.js; ohne Angabe alle) }
@@ -31,8 +33,25 @@ export function menuKeys(c) {
   return keys.filter((k) => !keySection[k] || sectionOn(c.sections, keySection[k]))
 }
 
+// In einem Ordner des Ordnerbaums anlegen und in ihn hochladen.
+const createKeys = ['newFolder', 'newNote', 'uploadFiles', 'uploadFolder']
+
+// Der Einstieg eines Bereichs (Meine Dateien, gemeinsamer Bereich, Serverordner).
+function rootKeys(c) {
+  const out = ['open']
+  if (c.tabs) out.push('newTab')
+  out.push('downloadZip')
+  if (c.create) out.push('-', ...createKeys)
+  const rest = []
+  if (c.canManage) rest.push('rights')
+  if (c.wiki) rest.push(c.wiki === 'open' ? 'openWiki' : 'markWiki')
+  if (rest.length) out.push('-', ...rest)
+  return out
+}
+
 function baseKeys(c) {
   if (c.kind) return ['open', 'download', 'showInFolder', 'details']
+  if (c.root) return rootKeys(c)
   const out = []
   if (!c.multi) {
     out.push('open')
@@ -41,13 +60,14 @@ function baseKeys(c) {
     else if (c.isAudio) out.push('play', 'queue')
     // Musik: Tags bearbeiten (nur mit Schreibrecht und schreibbarem Format) und Umwandeln.
     if (c.isDir || c.isAudio) {
-      if (c.canWrite && (c.isDir || c.tagEditable)) out.push('musicTags')
+      if ((c.canWrite || c.create) && (c.isDir || c.tagEditable)) out.push('musicTags')
       out.push('musicConvert')
     }
     if (c.canWrite && c.editable) out.push('edit')
     if (c.office && !c.isDir) out.push('office')
     out.push(c.isDir ? 'downloadZip' : 'download')
     out.push('-')
+    if (c.create) out.push(...createKeys, '-')
     if (c.canWrite) out.push('rename')
   }
   if (c.dual) {

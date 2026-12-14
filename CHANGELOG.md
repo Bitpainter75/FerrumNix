@@ -3,6 +3,9 @@
 ## Unreleased
 
 - Notifications in the bell can be removed: one by one with the cross (or the context menu), or all at once with the trash icon at the top of the list. Before, they could only be marked as read.
+- Files: folders in the tree on the left have a context menu (right-click, on the phone press and hold) with everything the list offers for a folder, plus creating and uploading right into it. Renaming or deleting the folder you are in takes you to its new place or the folder above.
+- Files: a right-click on the empty space of a folder offers everything behind "New", plus select all, permissions and refresh, also in both halves of the two-pane view.
+- Phone: after press and hold, lifting the finger could trigger the menu entry that had just appeared under it. This is fixed wherever press and hold opens a menu.
 
 ## 0.9.18
 
