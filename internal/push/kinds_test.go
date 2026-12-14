@@ -33,6 +33,12 @@ var kindSamples = map[string][2]string{
 	"diag_hang":            {"", "database"},
 	"recovery_code_used":   {"", "7"},
 	"vault_reset":          {"", ""},
+	"backup_success":       {"NAS", ""},
+	"login_new":            {"", "203.0.113.9|Firefox"},
+	"login_locked":         {"anna", "203.0.113.9"},
+	"admin_added":          {"ben", "anna"},
+	"disk_low":             {"Fotos", "9663676416|107374182400"},
+	"job_failed":           {"db-snapshot", "disk full"},
 	"plugin":               {"proxmox", `{"title":{"en":"VM 104 stopped","de":"VM 104 gestoppt"}}`},
 }
 

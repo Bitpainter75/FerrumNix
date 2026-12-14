@@ -1,12 +1,11 @@
-// Benachrichtigungen an andere Dienste (internal/alerts): Aufrufe der Verwaltung und Hilfen für die
-// Auswahl der Ereignisse. Gespeichert sind je Spalte nur die abgewählten, neue sind also an.
+// Benachrichtigungen des Kontos (internal/alerts): Ziele bei anderen Diensten und die Auswahl, welches
+// Ereignis als Mitteilung der App und an welches Ziel geht.
 import { api, get, post } from './api.js'
 import { textIn } from './plugins.js'
 
-export const alertsPath = '/m/notifications'
 export const appColumn = 'app'
 
-const A = '/admin/alerts'
+const A = '/me/alerts'
 export const getAlerts = () => get(A)
 export const addTarget = (name, url) => post(A + '/targets', { name, url })
 export const updateTarget = (id, t) => api('PUT', `${A}/targets/${id}`, t)

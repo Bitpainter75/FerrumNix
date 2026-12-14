@@ -129,6 +129,7 @@ func (s *Server) handlePasskeyLoginBegin(w http.ResponseWriter, r *http.Request)
 func (s *Server) handlePasskeyLogin(w http.ResponseWriter, r *http.Request) {
 	keys := auth.LoginKeys("", s.clientIP(r), "")
 	if !s.o.Limiter.AttemptKeys(keys...) {
+		s.noteLocked(r, "")
 		writeError(w, http.StatusTooManyRequests, "too_many_attempts")
 		return
 	}
@@ -188,6 +189,7 @@ func (s *Server) handlePasskeyLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	s.setSessionCookie(w, token, int(ttl.Seconds()))
 	s.o.Log.Info("login", "user", u.ID, "method", "passkey")
+	s.noteLogin(r, u)
 	writeJSON(w, http.StatusOK, s.me(r.Context(), u))
 }
 

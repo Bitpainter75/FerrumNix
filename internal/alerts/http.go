@@ -1,6 +1,7 @@
 package alerts
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -10,39 +11,48 @@ import (
 
 // TargetView ist ein Ziel für die Oberfläche, nie mit seiner Adresse.
 type TargetView struct {
-	ID        string     `json:"id"`
-	Name      string     `json:"name"`
-	Service   string     `json:"service"`
-	Enabled   bool       `json:"enabled"`
-	Off       []string   `json:"off"`
-	LastAt    *time.Time `json:"lastAt,omitempty"`
-	LastOK    bool       `json:"lastOk"`
-	LastError string     `json:"lastError,omitempty"`
+	ID      string     `json:"id"`
+	Name    string     `json:"name"`
+	Service string     `json:"service"`
+	Enabled bool       `json:"enabled"`
+	Off     []string   `json:"off"`
+	LastAt  *time.Time `json:"lastAt,omitempty"`
+	LastOK  bool       `json:"lastOk"`
+	// LastCode ist der Fehler für die Oberfläche, LastError die Meldung des Dienstes.
+	LastCode  string `json:"lastCode,omitempty"`
+	LastError string `json:"lastError,omitempty"`
 }
 
-// View ist der Stand der Seite Benachrichtigungen.
+// View ist der Stand der Seite Benachrichtigungen eines Kontos.
 type View struct {
 	Available bool         `json:"available"`
 	Max       int          `json:"max"`
 	Targets   []TargetView `json:"targets"`
 	AppOff    []string     `json:"appOff"`
 	Events    []Event      `json:"events"`
+	// Private: das Konto darf Dienste im Heimnetz nutzen.
+	Private bool `json:"private"`
 }
 
 // View stellt den Stand zusammen.
-func (s *Service) View() View {
-	v := View{Available: s.o.Sender.Available() && s.o.Secrets != nil, Max: MaxTargets, Targets: []TargetView{}, AppOff: []string{}, Events: s.Events()}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	v.AppOff = append(v.AppOff, s.cfg.AppOff...)
-	for _, t := range s.cfg.Targets {
-		tv := TargetView{ID: t.ID, Name: t.Name, Service: t.Service, Enabled: t.Enabled, Off: append([]string{}, t.Off...)}
+func (s *Service) View(ctx context.Context, a Account) (View, error) {
+	c, err := s.load(ctx, a)
+	if err != nil {
+		return View{}, err
+	}
+	events := s.Events(a)
+	v := View{Available: s.available(), Max: MaxTargets, Targets: []TargetView{}, AppOff: c.App.off(events), Events: events,
+		Private: s.network(ctx, a) != networkPublic}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, t := range c.Targets {
+		tv := TargetView{ID: t.ID, Name: t.Name, Service: t.Service, Enabled: t.Enabled, Off: t.Events.off(events)}
 		if st, ok := s.last[t.ID]; ok {
-			tv.LastAt, tv.LastOK, tv.LastError = &st.At, st.OK, st.Error
+			tv.LastAt, tv.LastOK, tv.LastCode, tv.LastError = &st.at, st.ok, st.code, st.detail
 		}
 		v.Targets = append(v.Targets, tv)
 	}
-	return v
+	return v, nil
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -56,7 +66,7 @@ func (s *Service) fail(w http.ResponseWriter, err error) {
 	for _, e := range []struct {
 		err    error
 		status int
-	}{{ErrNotFound, 404}, {ErrBadURL, 400}, {ErrBadName, 400}, {ErrBadEvents, 400}, {ErrTooMany, 409}, {ErrUnavailable, 501}} {
+	}{{ErrNotFound, 404}, {ErrBadURL, 400}, {ErrBadName, 400}, {ErrBadEvents, 400}, {ErrTooMany, 409}, {ErrBusy, 429}, {ErrUnavailable, 501}} {
 		if errors.Is(err, e.err) {
 			writeJSON(w, e.status, map[string]string{"error": e.err.Error()})
 			return
@@ -66,9 +76,12 @@ func (s *Service) fail(w http.ResponseWriter, err error) {
 	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal"})
 }
 
-// Handler ist die Verwaltung unter /api/admin/alerts (nur Administratoren, im Server davor
-// geprüft). Jede Änderung antwortet mit dem neuen Stand.
-func (s *Service) Handler() http.Handler {
+// Path ist die Wurzel der Wege; jedes Konto sieht und ändert nur seine eigenen Ziele.
+const Path = "/api/me/alerts"
+
+// Handler bedient Path für das angemeldete Konto, das account aus der Anfrage holt. Jede Änderung
+// antwortet mit dem neuen Stand.
+func (s *Service) Handler(account func(r *http.Request) (Account, bool)) http.Handler {
 	mux := http.NewServeMux()
 	type body struct {
 		Name    string   `json:"name"`
@@ -76,41 +89,59 @@ func (s *Service) Handler() http.Handler {
 		Enabled bool     `json:"enabled"`
 		Off     []string `json:"off"`
 	}
-	handle := func(pattern string, fn func(r *http.Request, b body) error) {
+	with := func(pattern string, fn func(w http.ResponseWriter, r *http.Request, a Account)) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			a, ok := account(r)
+			if !ok {
+				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+				return
+			}
+			fn(w, r, a)
+		})
+	}
+	show := func(w http.ResponseWriter, r *http.Request, a Account) {
+		v, err := s.View(r.Context(), a)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, v)
+	}
+	change := func(pattern string, fn func(r *http.Request, a Account, b body) error) {
+		with(pattern, func(w http.ResponseWriter, r *http.Request, a Account) {
 			var b body
 			if r.Method != http.MethodDelete && json.NewDecoder(io.LimitReader(r.Body, 128<<10)).Decode(&b) != nil {
 				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad_request"})
 				return
 			}
-			if err := fn(r, b); err != nil {
+			if err := fn(r, a, b); err != nil {
 				s.fail(w, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, s.View())
+			show(w, r, a)
 		})
 	}
-	mux.HandleFunc("GET /api/admin/alerts", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, http.StatusOK, s.View()) })
-	handle("POST /api/admin/alerts/targets", func(r *http.Request, b body) error {
-		_, err := s.Add(r.Context(), b.Name, b.URL)
+	with("GET "+Path, show)
+	change("POST "+Path+"/targets", func(r *http.Request, a Account, b body) error {
+		_, err := s.Add(r.Context(), a, b.Name, b.URL)
 		return err
 	})
-	handle("PUT /api/admin/alerts/targets/{id}", func(r *http.Request, b body) error {
-		return s.Update(r.Context(), r.PathValue("id"), b.Name, b.URL, b.Enabled)
+	change("PUT "+Path+"/targets/{id}", func(r *http.Request, a Account, b body) error {
+		return s.Update(r.Context(), a, r.PathValue("id"), b.Name, b.URL, b.Enabled)
 	})
-	handle("DELETE /api/admin/alerts/targets/{id}", func(r *http.Request, _ body) error {
-		return s.Remove(r.Context(), r.PathValue("id"))
+	change("DELETE "+Path+"/targets/{id}", func(r *http.Request, a Account, _ body) error {
+		return s.Remove(r.Context(), a, r.PathValue("id"))
 	})
-	handle("PUT /api/admin/alerts/events/{column}", func(r *http.Request, b body) error {
-		return s.SetOff(r.Context(), r.PathValue("column"), b.Off)
+	change("PUT "+Path+"/events/{column}", func(r *http.Request, a Account, b body) error {
+		return s.SetOff(r.Context(), a, r.PathValue("column"), b.Off)
 	})
-	mux.HandleFunc("POST /api/admin/alerts/targets/{id}/test", func(w http.ResponseWriter, r *http.Request) {
-		ok, detail, err := s.Test(r.Context(), r.PathValue("id"))
+	with("POST "+Path+"/targets/{id}/test", func(w http.ResponseWriter, r *http.Request, a Account) {
+		ok, code, detail, err := s.Test(r.Context(), a, r.PathValue("id"))
 		if err != nil {
 			s.fail(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"ok": ok, "error": detail})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": ok, "code": code, "error": detail})
 	})
 	return mux
 }

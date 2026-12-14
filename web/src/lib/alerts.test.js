@@ -29,7 +29,7 @@ describe('alerts', () => {
     expect([stateOf([], ['a', 'b']), stateOf(['a'], ['a', 'b']), stateOf(['a', 'b'], ['a', 'b'])]).toEqual(['all', 'some', 'none'])
   })
   it('names every event of the core', () => {
-    const src = readFileSync(new URL('../../../internal/alerts/alerts.go', import.meta.url), 'utf8')
+    const src = readFileSync(new URL('../../../internal/alerts/events.go', import.meta.url), 'utf8')
     const events = [...src.matchAll(/\{Key: "([a-z_]+)", Group: "([a-z]+)"/g)]
     expect(events.length).toBeGreaterThan(5)
     for (const [, key, group] of events) {

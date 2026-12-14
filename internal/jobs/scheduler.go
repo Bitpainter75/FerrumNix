@@ -69,8 +69,9 @@ var (
 )
 
 type jobState struct {
-	job    Job
-	status Status
+	failures int // Fehlschläge in Folge
+	job      Job
+	status   Status
 }
 
 // Scheduler führt registrierte Jobs aus. Ein Job läuft nie zweimal gleichzeitig: fällt ein
@@ -91,6 +92,8 @@ type Scheduler struct {
 	StartStep  time.Duration
 	StartMax   time.Duration
 	now        func() time.Time
+	// onFailure: siehe SetFailureHook.
+	onFailure func(job, message string)
 }
 
 // Grenze, ab der ein Quiet-Job erfolgreiche Läufe trotzdem festhält: sonst kennt der Scheduler
@@ -242,6 +245,19 @@ func (s *Scheduler) RunNow(name string) error {
 // Wait wartet, bis alle Takte und Läufe beendet sind. Erst nach dem Ende von ctx sinnvoll.
 func (s *Scheduler) Wait() { s.wg.Wait() }
 
+// SetFailureHook setzt den Haken für einen ausgefallenen Job. Er kommt je Ausfall einmal, erst nach
+// einem gelungenen Lauf wieder: bei Jobs ab einer Stunde Abstand sofort, bei häufigeren erst nach
+// drei Fehlschlägen in Folge, denn ein einzelner erledigt sich dort meist von selbst.
+func (s *Scheduler) SetFailureHook(f func(job, message string)) { s.onFailure = f }
+
+// failuresBeforeNote ist, nach wie vielen Fehlschlägen in Folge ein Job als ausgefallen gilt.
+func failuresBeforeNote(interval time.Duration) int {
+	if interval >= time.Hour {
+		return 1
+	}
+	return 3
+}
+
 // Status gibt den Stand aller Jobs in der Reihenfolge der Anmeldung zurück.
 func (s *Scheduler) Status() []Status {
 	s.mu.Lock()
@@ -280,7 +296,17 @@ func (s *Scheduler) run(ctx context.Context, st *jobState) {
 	st.status.Running = false
 	st.status.LastOK = ok
 	st.status.LastMessage = msg
+	note := false
+	if ok {
+		st.failures = 0
+	} else if ctx.Err() == nil {
+		st.failures++
+		note = st.failures == failuresBeforeNote(st.job.currentInterval())
+	}
 	s.mu.Unlock()
+	if note && s.onFailure != nil {
+		s.onFailure(st.job.Name, msg)
+	}
 
 	if s.rec != nil && !(st.job.Quiet && ok && msg == "" && st.job.currentInterval() < recordQuietFrom) {
 		// Eigener Kontext: auch ein Lauf, der am Programmende abgebrochen wurde, soll im

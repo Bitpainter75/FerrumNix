@@ -195,6 +195,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	// falsche Codes bei richtigem Kennwort zählen.
 	keys := auth.LoginKeys("", ip, req.Username)
 	if !s.o.Limiter.AttemptKeys(keys...) {
+		s.noteLocked(r, req.Username)
 		writeError(w, http.StatusTooManyRequests, "too_many_attempts")
 		return
 	}
@@ -245,6 +246,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	s.setSessionCookie(w, token, int(ttl.Seconds()))
 	// Nur die Kontonummer: Name und Absenderadresse gehören nicht ins Log.
 	s.o.Log.Info("login", "user", u.ID)
+	s.noteLogin(r, u)
 	resp := s.me(r.Context(), u)
 	resp.RecoveryUsed = usedRecovery
 	writeJSON(w, http.StatusOK, resp)

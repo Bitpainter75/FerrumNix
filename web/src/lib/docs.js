@@ -4,7 +4,7 @@ import { pluginNoteText } from './plugins.js'
 import { api } from './api.js'
 import { isEditableImage } from './imageedit.js'
 import { currentLanguage, errorText } from './i18n.js'
-import { formatDateTime } from './format.js'
+import { formatBytes, formatDateTime } from './format.js'
 import { srcsetOf } from './srcset.js'
 
 const q = (o) => {
@@ -387,6 +387,28 @@ export function notificationText(n, tr) {
     }
     case 'recovery_code_used':
       return { title: tr('notify.recoveryUsedTitle'), body: tr('notify.recoveryUsedBody', { n: Number(n.body) || 0 }) }
+    case 'backup_success':
+      return { title: tr('notify.backupSuccessTitle', { name: n.title }), body: tr('notify.backupSuccessBody') }
+    case 'login_new': {
+      // body: Adresse|Browser.
+      const from = String(n.body || '').split('|').filter(Boolean).join(', ')
+      return { title: tr('notify.loginNewTitle'), body: tr('notify.loginNewBody', { from }) }
+    }
+    case 'login_locked':
+      // title: Konto (leer: unbekannt), body: Adresse.
+      return { title: n.title ? tr('notify.loginLockedName', { name: n.title }) : tr('notify.loginLockedTitle'), body: tr('notify.loginLockedBody', { from: n.body }) }
+    case 'admin_added':
+      return { title: tr('notify.adminAddedTitle', { name: n.title }), body: tr('notify.adminAddedBody', { name: n.body }) }
+    case 'disk_low': {
+      // title: Namen der Bereiche (leer: Datenordner), body: frei|gesamt in Byte.
+      const [free, total] = String(n.body || '').split('|')
+      return {
+        title: tr('notify.diskLowTitle', { name: n.title || tr('notify.diskLowData') }),
+        body: tr('notify.diskLowBody', { free: formatBytes(Number(free) || 0), total: formatBytes(Number(total) || 0) }),
+      }
+    }
+    case 'job_failed':
+      return { title: tr('notify.jobFailedTitle', { name: n.title }), body: n.body }
     case 'vault_reset':
       return { title: tr('notify.vaultResetTitle'), body: tr('notify.vaultResetBody') }
     default:

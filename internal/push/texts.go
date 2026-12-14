@@ -161,6 +161,37 @@ func MessageFor(lang, kind, title, body, link string) Message {
 		// Hinweis eines Plugins (internal/plugins): title ist die ID des Plugins, body ein JSON
 		// mit Überschrift und Satz je Sprache. Gewählt wird die Sprache des Kontos, sonst Englisch.
 		m.Title, m.Body = pluginText(lang, body)
+	case "backup_success":
+		m.Title = pick("Backup finished: ", "Sicherung fertig: ") + title
+		m.Body = pick("No errors or warnings.", "Ohne Fehler und Warnungen.")
+	case "login_new":
+		// body: Adresse|Browser.
+		ip, browser, _ := strings.Cut(body, "|")
+		if browser != "" {
+			ip += ", " + browser
+		}
+		m.Title = pick("New sign-in to your account", "Neue Anmeldung an deinem Konto")
+		m.Body = pick("From a network not seen before: ", "Aus einem bisher unbekannten Netz: ") + ip + pick(". Wasn't you? Change your password.", ". Warst du das nicht, ändere dein Kennwort.")
+	case "login_locked":
+		// title: Konto (leer: unbekannt), body: Adresse.
+		m.Title = pick("Sign-in blocked", "Anmeldung gesperrt")
+		if title != "" {
+			m.Title += ": " + title
+		}
+		m.Body = pick("Too many failed attempts from ", "Zu viele Fehlversuche von ") + body + "."
+	case "admin_added":
+		m.Title = pick("New administrator: ", "Neuer Administrator: ") + title
+		m.Body = pick("Added by ", "Hinzugefügt von ") + body + "."
+	case "disk_low":
+		// title: Namen der Bereiche (leer: Datenordner), body: frei|gesamt in Byte.
+		free, total, _ := strings.Cut(body, "|")
+		if title == "" {
+			title = pick("data folder", "Datenordner")
+		}
+		m.Title = pick("Storage almost full: ", "Speicher fast voll: ") + title
+		m.Body = gigabytes(free, de) + pick(" of ", " von ") + gigabytes(total, de) + pick(" free.", " frei.")
+	case "job_failed":
+		m.Title = pick("Background job failed: ", "Hintergrund-Job gescheitert: ") + title
 	case "alert_test":
 		// Probe an einen anderen Dienst (internal/alerts).
 		m.Title = "FerrumNix"
@@ -240,4 +271,19 @@ func pluginText(lang, body string) (string, string) {
 		title = "FerrumNix"
 	}
 	return title, pickText(note.Body)
+}
+
+// gigabytes schreibt eine Zahl von Byte als Gigabyte, unter zehn mit einer Nachkommastelle.
+func gigabytes(raw string, de bool) string {
+	n, _ := strconv.ParseFloat(raw, 64)
+	n /= 1 << 30
+	digits := 0
+	if n < 10 {
+		digits = 1
+	}
+	s := strconv.FormatFloat(n, 'f', digits, 64)
+	if de {
+		s = strings.Replace(s, ".", ",", 1)
+	}
+	return s + " GB"
 }

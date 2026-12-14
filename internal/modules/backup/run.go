@@ -129,6 +129,9 @@ func (m *Module) startPlanRun(planID int64, scheduled bool) (int64, error) {
 		status := m.execPlan(rctx, lr, p)
 		m.noteCatchUp(p)
 		// rctx ist nach finishRun beendet; maßgeblich ist, ob FerrumNix noch läuft.
+		if scheduled && status == statusOK {
+			m.notify(ctx, status, p.Name, "", runLink(lr.snapshot()))
+		}
 		if scheduled && status != statusFailed && m.runContext().Err() == nil {
 			m.afterBackup(p)
 		}
@@ -262,8 +265,11 @@ func (m *Module) notify(ctx context.Context, status, title, message, link string
 		return
 	}
 	kind := "backup_failed"
-	if status == statusWarning {
+	switch status {
+	case statusWarning:
 		kind = "backup_warning"
+	case statusOK:
+		kind = "backup_success"
 	}
 	if err := m.notifier.CreateForAdmins(ctx, kind, title, message, link); err != nil {
 		m.log.Warn("backup: notify", "error", err)

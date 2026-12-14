@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -329,5 +330,44 @@ func TestSQLRecorderLastSuccess(t *testing.T) {
 	got, found, err := r.LastSuccess(ctx, "job")
 	if err != nil || !found || got.Unix() != 100 {
 		t.Fatalf("last success: %v %v %v", got, found, err)
+	}
+}
+
+// Ein ausgefallener Job meldet sich einmal je Ausfall, ein häufiger erst nach drei Fehlschlägen.
+func TestFailureHook(t *testing.T) {
+	s := New(nil, slog.New(slog.DiscardHandler))
+	var got []string
+	s.SetFailureHook(func(job, msg string) { got = append(got, job+":"+msg) })
+	fail := true
+	run := func(context.Context) (string, error) {
+		if fail {
+			return "", errors.New("kaputt")
+		}
+		return "", nil
+	}
+	ctx := context.Background()
+	daily, often := &jobState{job: Job{Name: "daily", Interval: 24 * time.Hour, Run: run}}, &jobState{job: Job{Name: "often", Interval: time.Minute, Run: run}}
+	for range 2 {
+		s.run(ctx, daily)
+		s.run(ctx, often)
+	}
+	if len(got) != 1 || got[0] != "daily:kaputt" {
+		t.Fatalf("after two: %v", got)
+	}
+	for range 3 {
+		s.run(ctx, often)
+	}
+	if len(got) != 2 || got[1] != "often:kaputt" {
+		t.Fatalf("after five: %v", got)
+	}
+	fail = false
+	s.run(ctx, daily)
+	fail = true
+	s.run(ctx, daily)
+	done, cancel := context.WithCancel(ctx)
+	cancel()
+	s.run(done, &jobState{job: Job{Name: "stopped", Interval: time.Hour, Run: run}}) // beim Beenden abgebrochen
+	if len(got) != 3 || got[2] != "daily:kaputt" {
+		t.Fatalf("after recovery: %v", got)
 	}
 }

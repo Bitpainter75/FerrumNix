@@ -74,7 +74,10 @@ func TestHookIsCalledForNewNotifications(t *testing.T) {
 	u, _ := users.CreateFirstAdmin(context.Background(), "anna", "kennwort-1234")
 	s := New(db)
 	var got []string
-	s.SetHook(func(userID int64, kind, title, body, link string) {
+	s.SetHook(func(userID int64, event, kind, title, body, link string) {
+		if event != kind {
+			t.Errorf("event %q for kind %q", event, kind)
+		}
 		got = append(got, kind+"|"+title+"|"+body+"|"+link)
 		if userID != u.ID {
 			t.Errorf("hook for user %d", userID)

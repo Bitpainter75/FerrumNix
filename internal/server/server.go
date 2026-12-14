@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Bitpainter75/FerrumNix/internal/alerts"
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
 	"github.com/Bitpainter75/FerrumNix/internal/diag"
 	"github.com/Bitpainter75/FerrumNix/internal/drawio"
@@ -75,7 +76,8 @@ type Options struct {
 	// Plugins ist die Plugin-Schnittstelle (internal/plugins). Ohne sie gibt es die Wege
 	// /api/plugins, /api/x/, /plugins/, /plugin-api/ und /api/admin/plugins/ nicht.
 	Plugins PluginRoutes
-	// Alerts ist die Verwaltung der Benachrichtigungen an andere Dienste (internal/alerts).
+	// Alerts sind die Benachrichtigungen eines Kontos an andere Dienste (internal/alerts), unter
+	// alerts.Path.
 	Alerts http.Handler
 }
 
@@ -91,7 +93,8 @@ type PluginRoutes interface {
 type Server struct {
 	o         Options
 	passkeyCh *passkeyChallenges
-	icons     appIcons // Symbol der App aus dem eigenen Logo
+	lockNotes lockNotes // gemeldete Sperren der Anmeldung
+	icons     appIcons  // Symbol der App aus dem eigenen Logo
 }
 
 // Das PWA-Manifest kennt nicht jede Typtabelle des Systems; ohne Eintrag käme es als
@@ -480,9 +483,9 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 // das Plugin mit seinem eigenen Token an, ohne Sitzung und ohne CSRF-Kopfzeile.
 func (s *Server) pluginRoutes(mux *http.ServeMux) {
 	if s.o.Alerts != nil {
-		h := s.requireUser(false, requireAdmin(s.o.Alerts))
-		mux.Handle("/api/admin/alerts", h)
-		mux.Handle("/api/admin/alerts/", h)
+		h := s.requireUser(false, s.o.Alerts)
+		mux.Handle(alerts.Path, h)
+		mux.Handle(alerts.Path+"/", h)
 	}
 	p := s.o.Plugins
 	if p == nil {

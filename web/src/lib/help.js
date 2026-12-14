@@ -95,7 +95,6 @@ export function helpUrlForRoute(lang, route, enabled = null) {
   if (sec && !sectionOn(enabled, sec)) return helpUrl(lang, '01-welcome.html')
   if (route?.view === 'account') return helpUrl(lang, accountChapters[route.page] || accountChapters.appearance)
   if (route?.view === 'module' && route.id === 'areas') return helpUrl(lang, chapters.admin)
-  if (route?.view === 'module' && route.id === 'notifications') return helpUrl(lang, chapters.admin + (lang === 'de' ? '#benachrichtigungen' : '#notifications'))
   // Plugins: Seiten mit eigenem Kapitel dorthin, die übrigen und die Verwaltung (/m/plugins) zum
   // Kapitel Plugins.
   if (route?.view === 'plugin' && pluginChapters[route.id]) return helpUrl(lang, pluginChapters[route.id])

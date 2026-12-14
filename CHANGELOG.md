@@ -7,12 +7,17 @@
 - Text recognition: new version of the tool behind it (OCRmyPDF 17 instead of 16), with many fixes for damaged, cropped and unusual PDFs. Documents that are already recognized stay as they are.
 - Image: based on Alpine 3.25 with newer versions of the tools for backups, transfers, PDFs, mails as PDF, music and videos; the libraries of FerrumNix itself are up to date as well.
 - Plugins: the Plugins page can now only be changed from the allowed networks; from outside you can view it, but not change the list of networks, pair plugins or set credentials. Before, an administrator account was enough to add any network from outside. A list that would lock you out is refused, every change goes into the log, and all administrators get a notification when the networks change. If nothing else helps, `ferrumnix reset-plugin-networks` on the server puts the list back to private networks.
-- New page Notifications under Settings: send the notifications for administrators (backups, transfers, FerrumNix itself, plugins such as FerrumTix) to other services as well, for example ntfy, Telegram, Matrix, Discord, Gotify or by mail. Up to ten targets, each with a test message and its own choice of events. The same list decides what arrives as a notification of the app, so your phone does not ring twice. The bell still shows everything; personal notifications stay in the app.
+- Notifications to other services: every account can send its notifications to ntfy, Telegram, Matrix, Discord, Gotify, by mail and many more, under Account, Notifications. Up to ten targets, each with a test message. The addresses are stored encrypted, and nobody else sees them.
+- Choose what goes where: the same page lists every kind of notification that fits your sections and rights, with a column for the app and one for each target. Administrators also choose among backups, server and plugins. The bell still shows everything.
+- New notifications: a sign-in to your account from a network not seen before; for administrators storage running low, a failed background job, a blocked sign-in after too many attempts, a new administrator and, off at first, every successful scheduled backup.
+- Services in the home network are open to administrators only at first; a switch under Settings, Security allows them for all accounts.
 
 FerrumTix (the plugin for servers):
 
 - Image based on Alpine 3.25, updated library for SSH connections. Nothing changes in how it works.
-- Its notifications have short names on the new page Notifications, so you can choose one by one which of them go where.
+- Alert for drives that run too hot: at or above a limit for a while (55 °C for hard disks and SATA SSDs, 70 °C for NVMe, after 30 minutes), with your own limit for every single drive. The temperature is read every 15 minutes without waking sleeping disks.
+- New notification when updates are available, new security updates appear, or Synology offers a new version of DSM. Servers that install their updates by themselves stay quiet.
+- Every kind of notification can be chosen on its own for the app and for each service, 22 in all.
 
 ## 0.9.17
 

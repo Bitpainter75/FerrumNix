@@ -147,7 +147,6 @@ func run() error {
 	// haben. Der private VAPID-Schlüssel liegt mit derselben Box verschlüsselt in der Datenbank.
 	pushService := push.New(db, log)
 	pushService.SetSecrets(secretBox)
-	notifications.SetHook(pushService.OnNotification)
 	for _, j := range filesModule.Jobs() {
 		if err := sched.Add(j); err != nil {
 			return err
@@ -295,6 +294,12 @@ func run() error {
 		}
 		return out, err
 	})
+	systemModule.SetNotifier(notifications.CreateForAdmins)
+	for _, j := range systemModule.Jobs() {
+		if err := sched.Add(j); err != nil {
+			return err
+		}
+	}
 	if err := reg.Add(systemModule); err != nil {
 		return err
 	}
@@ -303,6 +308,7 @@ func run() error {
 	installSettings := settings.New(db)
 	accountsModule := accounts.New(users, auth.NewGroups(db), log)
 	accountsModule.SetUserFiles(filesModule)
+	accountsModule.SetNotifier(notifications.CreateForAdmins)
 	accountsModule.SetPasswordPolicy(func(ctx context.Context) int {
 		return installSettings.IntValue(ctx, settings.MinPasswordLength)
 	})
@@ -401,29 +407,42 @@ func run() error {
 	if err := pluginManager.Load(context.Background()); err != nil {
 		return fmt.Errorf("plugins: %w", err)
 	}
-	// Hinweise an die Administratoren zusätzlich an andere Dienste (ntfy, Telegram usw.), je Ziel
-	// und für die Mitteilungen der App mit eigener Auswahl der Ereignisse.
-	alertService, err := alerts.New(context.Background(), alerts.Options{
-		DB: db, Secrets: secretBox, Log: log, Sender: alerts.NewApprise(cfg.DataDir, os.Getenv),
-		Text: func(ctx context.Context, kind, title, body, link string) alerts.Message {
-			m := push.MessageFor(adminLanguage(ctx, installSettings, users), kind, title, body, link)
+	// Jeder Hinweis geht als Mitteilung der App und an die Dienste, die sich das Konto eingerichtet
+	// hat (ntfy, Telegram usw.), je Ziel mit eigener Auswahl der Ereignisse.
+	loadAccount := func(ctx context.Context, id int64) (alerts.Account, error) {
+		u, err := users.ByID(ctx, id)
+		return alertAccount(u), err
+	}
+	alertService := alerts.New(alerts.Options{
+		DB: db, Secrets: secretBox, Log: log, Sender: alerts.NewApprise(os.Getenv),
+		Account: loadAccount,
+		Push:    pushService.OnNotification,
+		Text: func(ctx context.Context, lang, kind, title, body, link string) alerts.Message {
+			if lang == "" {
+				lang = installSettings.Value(ctx, settings.DefaultLanguage)
+			}
+			m := push.MessageFor(lang, kind, title, body, link)
 			return alerts.Message{Title: m.Title, Body: m.Body, Link: m.Link}
 		},
-		PublicURL: func(ctx context.Context) string { return installSettings.Value(ctx, settings.PublicURL) },
-		Name:      func(ctx context.Context) string { return installSettings.Value(ctx, settings.InstanceName) },
+		PublicURL:     func(ctx context.Context) string { return installSettings.Value(ctx, settings.PublicURL) },
+		Name:          func(ctx context.Context) string { return installSettings.Value(ctx, settings.InstanceName) },
+		PrivateForAll: func(ctx context.Context) bool { return installSettings.BoolValue(ctx, settings.AlertsPrivate) },
 		PluginEvents: func() []alerts.Event {
 			var out []alerts.Event
 			for _, e := range pluginManager.NoteEvents() {
-				out = append(out, alerts.Event{Key: e.Key, Group: "plugin:" + e.Plugin, Name: e.Name, Label: e.Label, Level: e.Level})
+				out = append(out, alerts.Event{Key: e.Key, Group: "plugin:" + e.Plugin, Name: e.Name, Label: e.Label, Level: e.Level, Admin: e.Admin})
 			}
 			return out
 		},
 	})
-	if err != nil {
-		return fmt.Errorf("alerts: %w", err)
-	}
 	defer alertService.Close()
-	notifications.SetAdminHooks(alertService.PushAllowed, alertService.Notify)
+	notifications.SetHook(alertService.OnNotification)
+	// Gescheiterte Hintergrund-Jobs, je Ausfall einmal.
+	sched.SetFailureHook(func(job, message string) {
+		if err := notifications.CreateForAdmins(context.Background(), "job_failed", job, shorten(message, 300), "/m/system"); err != nil {
+			log.Warn("notify failed job", "job", job, "error", err)
+		}
+	})
 	if err := sched.Add(jobs.Job{
 		Name:     "plugins",
 		Interval: time.Minute,
@@ -462,7 +481,10 @@ func run() error {
 		Linkwarden: bookmarksModule.LinkwardenRoutes(),
 		Vault:      vaultModule,
 		Plugins:    pluginManager,
-		Alerts:     alertService.Handler(),
+		Alerts: alertService.Handler(func(r *http.Request) (alerts.Account, bool) {
+			u, ok := auth.UserFrom(r.Context())
+			return alertAccount(u), ok
+		}),
 	})
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -539,20 +561,15 @@ func run() error {
 	return err
 }
 
-// adminLanguage ist die Sprache für Meldungen an gemeinsame Ziele: die der Installation, sonst die
-// des ersten Administrators, der eine gewählt hat, sonst Englisch.
-func adminLanguage(ctx context.Context, s *settings.Store, users *auth.Users) string {
-	if l := s.Value(ctx, settings.DefaultLanguage); l != "" {
-		return l
+// alertAccount ist ein Konto, wie internal/alerts es braucht.
+func alertAccount(u auth.User) alerts.Account {
+	return alerts.Account{ID: u.ID, Created: u.CreatedAt.Unix(), IsAdmin: u.IsAdmin, SectionOn: u.SectionOn, Language: u.Language}
+}
+
+// shorten kürzt auf höchstens n Zeichen.
+func shorten(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n]) + "..."
 	}
-	list, err := users.List(ctx)
-	if err != nil {
-		return "en"
-	}
-	for _, u := range list {
-		if u.IsAdmin && u.Language != "" {
-			return u.Language
-		}
-	}
-	return "en"
+	return s
 }

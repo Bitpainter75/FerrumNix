@@ -206,6 +206,8 @@ type NoteEvent struct {
 	Name   Text
 	Label  Text
 	Level  string
+	// Admin: das Plugin ist nur für Administratoren.
+	Admin bool
 }
 
 // eventKey ist der Name eines Ereignisses eines Plugins.
@@ -239,7 +241,7 @@ func (m *Manager) NoteEvents() []NoteEvent {
 			if level == "" {
 				level = "info"
 			}
-			out = append(out, NoteEvent{Key: eventKey(p.ID, k), Plugin: p.ID, Name: p.Manifest.Name, Label: label, Level: level})
+			out = append(out, NoteEvent{Key: eventKey(p.ID, k), Plugin: p.ID, Name: p.Manifest.Name, Label: label, Level: level, Admin: p.Manifest.AdminOnly})
 		}
 	}
 	return out

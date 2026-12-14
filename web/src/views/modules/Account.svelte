@@ -8,6 +8,7 @@
   import PageBar from '../PageBar.svelte'
   import AppearancePanel from '../account/AppearancePanel.svelte'
   import PushPanel from '../account/PushPanel.svelte'
+  import AlertsPanel from '../account/AlertsPanel.svelte'
   import OfflinePanel from '../account/OfflinePanel.svelte'
   import AppPasswordsPanel from '../account/AppPasswordsPanel.svelte'
   import RecoveryPanel from '../account/RecoveryPanel.svelte'
@@ -57,7 +58,7 @@
 
   <PageBar icon={info.icon} title={t(info.label)} />
 
-  <div class="card body" class:narrow={current !== 'about' && current !== 'devices' && current !== 'offline'}>
+  <div class="card body" class:narrow={current !== 'notifications' && current !== 'about' && current !== 'devices' && current !== 'offline'}>
     {#key current}
       {#if current === 'appearance'}
         <AppearancePanel {me} />
@@ -71,6 +72,7 @@
         <PasskeysPanel {me} />
       {:else if current === 'notifications'}
         <PushPanel {me} />
+        <AlertsPanel />
       {:else if current === 'offline'}
         <OfflinePanel />
       {:else if current === 'devices'}

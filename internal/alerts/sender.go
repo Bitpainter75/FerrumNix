@@ -20,16 +20,24 @@ const (
 	defaultScript = "/usr/local/lib/ferrumnix/apprise_send.py"
 )
 
+// Wohin ein Auftrag verbinden darf: nur ins Internet, auch ins Heimnetz, auch zum Rechner selbst.
+const (
+	networkPublic  = "public"
+	networkPrivate = "private"
+	networkAny     = "any"
+)
+
 // Job ist ein Auftrag an das Versandprogramm.
 type Job struct {
-	Mode  string `json:"mode"`
-	URL   string `json:"url"`
-	Title string `json:"title,omitempty"`
-	Body  string `json:"body,omitempty"`
-	Type  string `json:"type,omitempty"`
+	Mode    string `json:"mode"`
+	URL     string `json:"url"`
+	Network string `json:"network,omitempty"`
+	Title   string `json:"title,omitempty"`
+	Body    string `json:"body,omitempty"`
+	Type    string `json:"type,omitempty"`
 }
 
-// Result ist seine Antwort. Error ist die Meldung des Dienstes, nur für Administratoren.
+// Result ist seine Antwort. Error ist die Meldung des Dienstes.
 type Result struct {
 	OK      bool   `json:"ok"`
 	Service string `json:"service"`
@@ -47,12 +55,12 @@ type Sender interface {
 // Apprise ruft docker/apprise_send.py auf, ohne Shell und mit eigener knapper Umgebung. Die
 // Adresse geht über stdin, nie als Argument.
 type Apprise struct {
-	python, script, dataDir string
+	python, script string
 }
 
-// NewApprise sucht die Programme; dataDir ist für das Versandprogramm gesperrt.
-func NewApprise(dataDir string, getenv func(string) string) *Apprise {
-	a := &Apprise{python: defaultPython, script: defaultScript, dataDir: dataDir}
+// NewApprise sucht die Programme.
+func NewApprise(getenv func(string) string) *Apprise {
+	a := &Apprise{python: defaultPython, script: defaultScript}
 	if v := getenv(EnvPython); v != "" {
 		a.python = v
 	}
@@ -86,7 +94,7 @@ func (a *Apprise) run(ctx context.Context, job Job) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	cmd := exec.CommandContext(ctx, a.python, "-I", a.script, "--deny", a.dataDir)
+	cmd := exec.CommandContext(ctx, a.python, "-I", a.script)
 	cmd.Dir = "/"
 	cmd.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", "HOME=/nonexistent", "PYTHONDONTWRITEBYTECODE=1", "TZ=" + os.Getenv("TZ")}
 	cmd.Stdin = bytes.NewReader(in)

@@ -21,11 +21,12 @@ type Jobs interface {
 }
 
 type Module struct {
-	jobs    Jobs
-	version string
-	db      *sql.DB
-	volumes func(context.Context) ([]Volume, error)
-	now     func() time.Time
+	notifyAdmins func(ctx context.Context, kind, title, body, link string) error
+	jobs         Jobs
+	version      string
+	db           *sql.DB
+	volumes      func(context.Context) ([]Volume, error)
+	now          func() time.Time
 }
 
 func New(j Jobs, version string) *Module { return &Module{jobs: j, version: version, now: time.Now} }

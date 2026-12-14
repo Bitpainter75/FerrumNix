@@ -650,7 +650,7 @@ func (m *Manager) notifyFromPlugin(ctx context.Context, p plugin, kind string, t
 		if !want[u.ID] || (admins && u.IsAdmin) || (p.Manifest.AdminOnly && !u.IsAdmin) {
 			continue
 		}
-		if err := m.o.Notify.Create(ctx, u.ID, KindPlugin, p.ID, string(b), link); err != nil {
+		if err := m.o.Notify.CreateEvent(ctx, u.ID, eventKey(p.ID, kind), KindPlugin, p.ID, string(b), link); err != nil {
 			return n, err
 		}
 		n++

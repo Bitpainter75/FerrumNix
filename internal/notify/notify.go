@@ -32,6 +32,9 @@ var Kinds = []string{
 	"diag_hang",
 	"recovery_code_used",
 	"vault_reset",
+	"backup_success",
+	"login_new", "login_locked", "admin_added",
+	"disk_low", "job_failed",
 	// Hinweise von Plugins: Betreff die ID des Plugins, Angabe ein JSON mit Texten je Sprache
 	// (internal/plugins, PluginNote).
 	"plugin",
@@ -55,23 +58,15 @@ type Notification struct {
 type Store struct {
 	db  *sql.DB
 	now func() time.Time
-	// onCreate wird nach jedem neu angelegten Hinweis aufgerufen, etwa für Web-Push. Er darf
-	// nicht blockieren; der Aufrufer von Create wartet nicht auf ihn.
-	onCreate func(userID int64, kind, title, body, link string)
-	// pushAllowed und onAdmins gelten für Hinweise an alle Administratoren (CreateForAdmins).
-	pushAllowed func(event string) bool
-	onAdmins    func(event, kind, title, body, link string)
+	// onCreate wird nach jedem neu angelegten Hinweis aufgerufen: für Web-Push und andere Dienste
+	// (internal/alerts). Er darf nicht blockieren; der Aufrufer von Create wartet nicht auf ihn.
+	onCreate func(userID int64, event, kind, title, body, link string)
 }
 
-// SetAdminHooks setzt die Haken für Hinweise an alle Administratoren: pushAllowed sagt, ob ein
-// Ereignis als Mitteilung der App kommen soll, sent wird je Ereignis genau einmal aufgerufen, für
-// den Versand an andere Dienste (internal/alerts). Beide dürfen nicht blockieren.
-func (s *Store) SetAdminHooks(pushAllowed func(event string) bool, sent func(event, kind, title, body, link string)) {
-	s.pushAllowed, s.onAdmins = pushAllowed, sent
-}
-
-// SetHook setzt den Haken für neue Hinweise (internal/push). Vor dem Start der Jobs aufrufen.
-func (s *Store) SetHook(fn func(userID int64, kind, title, body, link string)) {
+// SetHook setzt den Haken für neue Hinweise. event ist der Name, unter dem das Konto das Ereignis
+// an- und abwählt: meist die Art, bei Hinweisen von Plugins genauer. Vor dem Start der Jobs
+// aufrufen.
+func (s *Store) SetHook(fn func(userID int64, event, kind, title, body, link string)) {
 	s.onCreate = fn
 }
 
@@ -79,7 +74,7 @@ func New(db *sql.DB) *Store { return &Store{db: db, now: time.Now} }
 
 // Create legt einen Hinweis für ein Konto an und räumt alte weg.
 func (s *Store) Create(ctx context.Context, userID int64, kind, title, body, link string) error {
-	return s.create(ctx, userID, kind, title, body, link, true)
+	return s.CreateEvent(ctx, userID, kind, kind, title, body, link)
 }
 
 // CreateForAdmins legt einen Hinweis für alle Administratoren an; das Ereignis heißt wie die Art.
@@ -108,11 +103,10 @@ func (s *Store) CreateAdminEvent(ctx context.Context, event, kind, title, body, 
 	if err := rows.Err(); err != nil {
 		return 0, err
 	}
-	push := s.pushAllowed == nil || s.pushAllowed(event)
 	n := 0
 	var firstErr error
 	for _, id := range ids {
-		if err := s.create(ctx, id, kind, title, body, link, push); err != nil {
+		if err := s.CreateEvent(ctx, id, event, kind, title, body, link); err != nil {
 			if firstErr == nil {
 				firstErr = err
 			}
@@ -120,23 +114,19 @@ func (s *Store) CreateAdminEvent(ctx context.Context, event, kind, title, body, 
 		}
 		n++
 	}
-	// Scheitert alles, versucht es der Aufrufer womöglich noch einmal (Diagnose); dann ginge
-	// dieselbe Meldung mehrmals an die anderen Dienste.
-	if s.onAdmins != nil && (n > 0 || firstErr == nil) {
-		s.onAdmins(event, kind, title, body, link)
-	}
 	return n, firstErr
 }
 
-func (s *Store) create(ctx context.Context, userID int64, kind, title, body, link string, push bool) error {
+// CreateEvent ist Create mit eigenem Namen des Ereignisses.
+func (s *Store) CreateEvent(ctx context.Context, userID int64, event, kind, title, body, link string) error {
 	if _, err := s.db.ExecContext(ctx, `INSERT INTO notifications(user_id, kind, title, body, link, created_at)
 		VALUES(?, ?, ?, ?, ?, ?)`, userID, kind, title, body, link, s.now().Unix()); err != nil {
 		return err
 	}
 	_, err := s.db.ExecContext(ctx, `DELETE FROM notifications WHERE user_id = ? AND id NOT IN
 		(SELECT id FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT ?)`, userID, userID, keepPerUser)
-	if push && s.onCreate != nil {
-		s.onCreate(userID, kind, title, body, link)
+	if s.onCreate != nil {
+		s.onCreate(userID, event, kind, title, body, link)
 	}
 	return err
 }

@@ -31,7 +31,8 @@ type Module struct {
 	// noch); die Oberfläche warnt damit vor dem Setzen eines Kennworts.
 	vaultUsers func(context.Context) (map[int64]bool, error)
 	// vaultReset löscht den Tresor eines Kontos samt allem, was dazu gehört.
-	vaultReset func(context.Context, int64) (bool, error)
+	vaultReset   func(context.Context, int64) (bool, error)
+	notifyAdmins func(ctx context.Context, kind, title, body, link string) error
 	// defaultDisabled liefert die Bereiche, die ein neues Konto abgeschaltet bekommt
 	// (Einstellung der Installation); ohne sie ist alles an.
 	defaultDisabled func(context.Context) []string
@@ -42,6 +43,22 @@ func (m *Module) SetDefaultSections(f func(context.Context) []string) { m.defaul
 
 // SetVaultUsers verbindet das Modul mit dem Passwort-Tresor.
 func (m *Module) SetVaultUsers(f func(context.Context) (map[int64]bool, error)) { m.vaultUsers = f }
+
+// SetNotifier setzt die Hinweise an die Administratoren (admin_added).
+func (m *Module) SetNotifier(f func(ctx context.Context, kind, title, body, link string) error) {
+	m.notifyAdmins = f
+}
+
+// noteAdmin meldet allen Administratoren ein neues Administrator-Konto.
+func (m *Module) noteAdmin(r *http.Request, name string) {
+	if m.notifyAdmins == nil {
+		return
+	}
+	actor, _ := auth.UserFrom(r.Context())
+	if err := m.notifyAdmins(context.WithoutCancel(r.Context()), "admin_added", name, actor.Username, "/m/accounts"); err != nil {
+		m.log.Warn("accounts: notify", "error", err)
+	}
+}
 
 // SetVaultReset verbindet das Zurücksetzen des Passwort-Tresors eines Kontos (Neuanfang,
 // nur durch Administratoren). Liefert false, wenn es keinen Tresor gab.
@@ -197,6 +214,9 @@ func (m *Module) createUser(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if u.IsAdmin {
+		m.noteAdmin(r, u.Username)
+	}
 	writeJSON(w, http.StatusCreated, toUser(u, nil))
 }
 
@@ -278,9 +298,13 @@ func (m *Module) setAdmin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "cannot_change_self")
 		return
 	}
+	before, _ := m.users.ByID(r.Context(), id)
 	if err := m.users.SetAdmin(r.Context(), id, req.IsAdmin); err != nil {
 		m.userError(w, "set admin", err)
 		return
+	}
+	if req.IsAdmin && !before.IsAdmin {
+		m.noteAdmin(r, before.Username)
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

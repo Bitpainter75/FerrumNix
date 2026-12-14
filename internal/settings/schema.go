@@ -84,18 +84,20 @@ const (
 	MailIdle          = Prefix + "mail.idle"
 	TOTPForAll        = Prefix + "security.totpForAll"
 	MinPasswordLength = Prefix + "security.minPasswordLength"
-	SharesEnabled     = Prefix + "shares.enabled"
-	ShareMaxDays      = Prefix + "shares.maxDays"
-	BackupArea        = Prefix + "backup.area"
-	BackupPath        = Prefix + "backup.path"
-	BackupKeepDays    = Prefix + "backup.keepDays"
-	BookmarksPrivate  = Prefix + "bookmarks.fetchPrivate"
-	WatchMinutes      = Prefix + "watch.defaultMinutes"
-	WatchMaxMB        = Prefix + "watch.maxDownloadMB"
-	WatchPrivate      = Prefix + "watch.fetchPrivate"
-	DiagEnabled       = Prefix + "diag.enabled"
-	DiagLevel         = Prefix + "diag.level"
-	DiagKeepDays      = Prefix + "diag.keepDays"
+	// AlertsPrivate: alle Konten dürfen Benachrichtigungen an Dienste im Heimnetz schicken.
+	AlertsPrivate    = Prefix + "alerts.private"
+	SharesEnabled    = Prefix + "shares.enabled"
+	ShareMaxDays     = Prefix + "shares.maxDays"
+	BackupArea       = Prefix + "backup.area"
+	BackupPath       = Prefix + "backup.path"
+	BackupKeepDays   = Prefix + "backup.keepDays"
+	BookmarksPrivate = Prefix + "bookmarks.fetchPrivate"
+	WatchMinutes     = Prefix + "watch.defaultMinutes"
+	WatchMaxMB       = Prefix + "watch.maxDownloadMB"
+	WatchPrivate     = Prefix + "watch.fetchPrivate"
+	DiagEnabled      = Prefix + "diag.enabled"
+	DiagLevel        = Prefix + "diag.level"
+	DiagKeepDays     = Prefix + "diag.keepDays"
 	// DefaultSections: Bereiche, die neue Konten beim Anlegen eingeschaltet bekommen
 	// (auth.Sections); was fehlt, ist für das neue Konto abgeschaltet.
 	DefaultSections = Prefix + "accounts.defaultSections"
@@ -199,6 +201,7 @@ var Schema = []Def{
 
 	{Key: TOTPForAll, Section: SectionSecurity, Type: TypeBool, Default: "false"},
 	{Key: MinPasswordLength, Section: SectionSecurity, Type: TypeInt, Default: "8", Min: 8, Max: 128},
+	{Key: AlertsPrivate, Section: SectionSecurity, Type: TypeBool, Default: "false"},
 	{Key: SharesEnabled, Section: SectionSecurity, Type: TypeBool, Default: "true"},
 	{Key: ShareMaxDays, Section: SectionSecurity, Type: TypeInt, Default: "0", Min: 0, Max: 3650},
 

@@ -1,22 +1,21 @@
 <script>
-  // Seite "Benachrichtigungen" unter Einstellungen (nur Administratoren, /m/notifications): Ziele
-  // bei anderen Diensten (Apprise-Adressen) und je Ereignis, ob es als Mitteilung der App und an
-  // welche Ziele es geht. Die Glocke zeigt immer alles.
-  import './backup/backup.css'
+  // Unter Konto, Benachrichtigungen: Ziele des Kontos bei anderen Diensten (Apprise-Adressen) und je
+  // Ereignis, ob es als Mitteilung der App und an welche Ziele es geht. Der Server nennt nur die
+  // Ereignisse, die zu den Bereichen und Rechten des Kontos passen. Die Glocke zeigt immer alles.
+  import '../backup/backup.css'
   import { onMount } from 'svelte'
-  import Icon from './Icon.svelte'
-  import PageBar from './PageBar.svelte'
-  import Dialog from './files/Dialog.svelte'
-  import { askConfirm } from '../lib/ask.svelte.js'
-  import { t, errorText, currentLanguage } from '../lib/i18n.js'
-  import { relativeTime } from '../lib/backup.js'
-  import { getAlerts, addTarget, updateTarget, removeTarget, testTarget, setOff, columnsOf, groupsOf, toggled, stateOf, examples, servicesUrl } from '../lib/alerts.js'
+  import Icon from '../Icon.svelte'
+  import Dialog from '../files/Dialog.svelte'
+  import { askConfirm } from '../../lib/ask.svelte.js'
+  import { t, errorText, currentLanguage } from '../../lib/i18n.js'
+  import { relativeTime } from '../../lib/backup.js'
+  import { getAlerts, addTarget, updateTarget, removeTarget, testTarget, setOff, columnsOf, groupsOf, toggled, stateOf, examples, servicesUrl } from '../../lib/alerts.js'
 
   let view = $state(null)
   let error = $state('')
   let editing = $state(null) // { id, name, url, enabled, busy, error }
   let testing = $state('') // Kennung des Ziels, das gerade geprüft wird
-  let tested = $state({}) // Ergebnis je Ziel: { ok, error }
+  let tested = $state({}) // Ergebnis je Ziel: { ok, text }
   let lang = $derived(currentLanguage())
   let columns = $derived(columnsOf(view, t('alerts.app')))
   let groups = $derived(groupsOf(view?.events, lang, t))
@@ -32,6 +31,8 @@
   onMount(load)
 
   const when = (iso) => relativeTime(Date.parse(iso) / 1000, lang)
+  // Grund eines Fehlschlags: der Satz zum Code, dahinter die Antwort des Dienstes.
+  const reason = (code, detail) => [code ? errorText({ code }) : '', detail].filter(Boolean).join(' ')
   const add = () => (editing = { id: '', name: '', url: '', enabled: true, busy: false, error: '' })
   const edit = (x) => (editing = { id: x.id, name: x.name, url: '', enabled: x.enabled, busy: false, error: '' })
 
@@ -67,9 +68,10 @@
   async function test(x) {
     testing = x.id
     try {
-      tested[x.id] = await testTarget(x.id)
+      const res = await testTarget(x.id)
+      tested[x.id] = { ok: res.ok, text: res.ok ? '' : reason(res.code, res.error) }
     } catch (err) {
-      tested[x.id] = { ok: false, error: errorText(err) }
+      tested[x.id] = { ok: false, text: errorText(err) }
     }
     testing = ''
     load()
@@ -92,42 +94,41 @@
   const dot = (x) => (!x.enabled || !x.lastAt ? '' : x.lastOk ? 'ok' : 'error')
 </script>
 
-<PageBar icon="bell" title={t('alerts.title')} newLabel={t('alerts.add')} onnew={view?.available && view.targets.length < view.max ? add : undefined}>
-  {#snippet tools()}
-    <button title={t('files.refresh')} aria-label={t('files.refresh')} onclick={load}><Icon name="refresh" size={18} /></button>
-  {/snippet}
-</PageBar>
-<p class="dim bk-small" style="margin-top: -4px">{t('alerts.intro')}</p>
-{#if error}<p class="error">{error}</p>{/if}
+<section>
+  <h3>{t('alerts.targets')}</h3>
+  <p class="dim small">{t('alerts.intro')}</p>
+  {#if error}<p class="error">{error}</p>{/if}
 
-{#if view}
-  {#if !view.available}<p class="warn-text">{t('error.alert_unavailable')}</p>{/if}
-  <div class="bk-list">
-    {#each view.targets as x (x.id)}
-      <div class="card bk-row">
-        <span class="bk-dot {dot(x)}"></span>
-        <div class="bk-row-text">
-          <strong>{x.name}</strong>
-          <span class="dim bk-small">{x.service}{#if !x.enabled}{' · '}{t('alerts.off')}{:else if x.lastAt}{' · '}{t(x.lastOk ? 'alerts.lastOk' : 'alerts.lastFailed', { when: when(x.lastAt) })}{/if}</span>
-          {#if tested[x.id]?.ok}<span class="bk-small">{t('alerts.testOk')}</span>
-          {:else if tested[x.id]}<span class="bk-small error">{t('alerts.testFailed')} {tested[x.id].error}</span>
-          {:else if x.enabled && x.lastAt && !x.lastOk && x.lastError}<span class="bk-small error">{x.lastError}</span>{/if}
-        </div>
-        <div class="bk-row-actions">
-          <button title={t('alerts.test')} aria-label={t('alerts.test')} disabled={testing === x.id} onclick={() => test(x)}><Icon name="send" size={16} /></button>
-          <button title={x.enabled ? t('plugins.disable') : t('plugins.enable')} aria-label={x.enabled ? t('plugins.disable') : t('plugins.enable')} onclick={() => toggle(x)}><Icon name={x.enabled ? 'pause' : 'play'} size={16} /></button>
-          <button title={t('alerts.edit')} aria-label={t('alerts.edit')} onclick={() => edit(x)}><Icon name="edit" size={16} /></button>
-          <button title={t('backup.delete')} aria-label={t('backup.delete')} onclick={() => remove(x)}><Icon name="trash" size={16} /></button>
-        </div>
+  {#if view}
+    {#if !view.available}<p class="warn-text">{t('error.alert_unavailable')}</p>{/if}
+    {#if view.targets.length}
+      <div class="bk-list">
+        {#each view.targets as x (x.id)}
+          <div class="bk-row target">
+            <span class="bk-dot {dot(x)}"></span>
+            <div class="bk-row-text">
+              <strong>{x.name}</strong>
+              <span class="dim bk-small">{x.service}{#if !x.enabled}{' · '}{t('alerts.off')}{:else if x.lastAt}{' · '}{t(x.lastOk ? 'alerts.lastOk' : 'alerts.lastFailed', { when: when(x.lastAt) })}{/if}</span>
+              {#if tested[x.id]?.ok}<span class="bk-small">{t('alerts.testOk')}</span>
+              {:else if tested[x.id]}<span class="bk-small error">{tested[x.id].text}</span>
+              {:else if x.enabled && x.lastAt && !x.lastOk}<span class="bk-small error">{reason(x.lastCode, x.lastError)}</span>{/if}
+            </div>
+            <div class="bk-row-actions">
+              <button title={t('alerts.test')} aria-label={t('alerts.test')} data-write disabled={testing === x.id} onclick={() => test(x)}><Icon name="send" size={16} /></button>
+              <button title={x.enabled ? t('plugins.disable') : t('plugins.enable')} aria-label={x.enabled ? t('plugins.disable') : t('plugins.enable')} data-write onclick={() => toggle(x)}><Icon name={x.enabled ? 'pause' : 'play'} size={16} /></button>
+              <button title={t('alerts.edit')} aria-label={t('alerts.edit')} data-write onclick={() => edit(x)}><Icon name="edit" size={16} /></button>
+              <button title={t('backup.delete')} aria-label={t('backup.delete')} data-write onclick={() => remove(x)}><Icon name="trash" size={16} /></button>
+            </div>
+          </div>
+        {/each}
       </div>
-    {:else}
-      <div class="card bk-empty dim">{t('alerts.none')}</div>
-    {/each}
-  </div>
+    {/if}
+    {#if view.available && view.targets.length < view.max}
+      <p><button data-write onclick={add}><Icon name="plus" size={16} /> {t('alerts.add')}</button></p>
+    {/if}
 
-  <div class="card events">
     <h3>{t('alerts.events')}</h3>
-    <p class="dim bk-small">{t('alerts.eventsHint')}</p>
+    <p class="dim small">{t('alerts.eventsHint')}</p>
     <div class="scroll">
       <table>
         <thead>
@@ -158,10 +159,10 @@
         {/each}
       </table>
     </div>
-  </div>
-{:else if !error}
-  <p class="dim">{t('app.loading')}</p>
-{/if}
+  {:else if !error}
+    <p class="dim">{t('app.loading')}</p>
+  {/if}
+</section>
 
 {#if editing}
   <Dialog title={t(editing.id ? 'alerts.edit' : 'alerts.add')} onclose={() => (editing = null)} wide>
@@ -173,7 +174,7 @@
         {#each examples as x (x.url)}<button type="button" onclick={() => (editing.url = x.url)}>{x.key ? t(x.key) : x.name}</button>{/each}
       </div>
       <label>{t('alerts.name')}<input bind:value={editing.name} autocomplete="off" maxlength="80" placeholder={t('alerts.nameHint')} /></label>
-      <p class="dim bk-small">{t('alerts.privacy')}</p>
+      <p class="dim bk-small">{t('alerts.privacy')}{#if !view.private}{' '}{t('alerts.publicOnly')}{/if}</p>
     </form>
     {#snippet actions()}
       <button onclick={() => (editing = null)}>{t('files.cancel')}</button>
@@ -183,13 +184,16 @@
 {/if}
 
 <style>
-  .events {
-    margin-top: 12px;
-    padding: 12px 16px;
+  section {
+    margin-top: 24px;
+    border-top: 1px solid var(--border);
   }
-  h3 {
-    margin: 0 0 4px;
-    font-size: 0.95rem;
+  .small {
+    font-size: 0.85rem;
+  }
+  .target {
+    border: 1px solid var(--border);
+    border-radius: 12px;
   }
   .scroll {
     overflow-x: auto;
