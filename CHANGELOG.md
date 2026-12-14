@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.18
 
 - The icon of the installed app (phone and desktop) now follows your own logo, as do notifications. Any shape works; FerrumNix puts the logo on a square background that fits it. Android picks up the new icon by itself after a while, on the iPhone remove the app and add it to the home screen again.
 - The account menu at the top right now lists every page of your account. Sign in with a passkey, Change password and the order of the navigation were missing there and could only be reached through the sidebar of the account area.
@@ -16,7 +16,7 @@
 - Fetched mail still finds your inbox after you rename its folder, and the inbox takes on the new name in the sidebar. Before, mailboxes without a chosen inbox stopped with an error.
 - Invitations and the birthday calendar for other devices are in English for accounts that use neither German nor English. Before, they were in German.
 
-FerrumTix (the plugin for servers):
+FerrumTix (the plugin for servers, now 0.2.2):
 
 - Image based on Alpine 3.25, updated library for SSH connections. Nothing changes in how it works.
 - Alert for drives that run too hot: at or above a limit for a while (55 °C for hard disks and SATA SSDs, 70 °C for NVMe, after 30 minutes), with your own limit for every single drive. The temperature is read every 15 minutes without waking sleeping disks.
