@@ -72,7 +72,7 @@
         {#snippet trigger()}<span class="mv"><Icon name="folder" size={16} /> {t('vault.moveTo')}</span>{/snippet}
       </Menu>
       <button onclick={onduplicate} title={t('vault.duplicateHint')}><Icon name="copy" size={16} /> {t('vault.duplicate')}</button>
-      <button class="icon" onclick={ondelete} title={t('vault.delete')} aria-label={t('vault.delete')}><Icon name="trash" size={18} /></button>
+      <button class="del" onclick={ondelete} title={t('vault.delete')} aria-label={t('vault.delete')}><Icon name="trash" size={18} /></button>
     </div>
   {:else if !item.broken}
     <div class="actions">
@@ -218,7 +218,7 @@
   .actions {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: stretch;
     gap: 8px;
   }
 
@@ -227,6 +227,29 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
+  }
+
+  /* Der Auslöser des Menüs ist selbst ohne Fläche und Rand: sichtbar ist sein Inhalt, hier wie die
+     Knöpfe daneben. */
+  .mv {
+    padding: 9px 16px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+    cursor: pointer;
+  }
+
+  .mv:hover {
+    border-color: var(--accent);
+  }
+
+  .del {
+    padding: 9px 12px;
+  }
+
+  .actions .del:hover {
+    border-color: var(--danger);
+    color: var(--danger);
   }
 
   dl {
