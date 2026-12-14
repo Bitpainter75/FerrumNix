@@ -35,6 +35,9 @@
   import Account from './modules/Account.svelte'
   import PlayerHost from './music/PlayerHost.svelte'
   import OfficeOverlay from './OfficeOverlay.svelte'
+  import ProgressCard from './files/ProgressCard.svelte'
+  import { uploads } from '../lib/uploads.svelte.js'
+  import { resumeFileOps } from '../lib/progress.svelte.js'
   import WikiPage from './wiki/WikiPage.svelte'
   import { backupPages, backupPath, pageOf } from '../lib/backup.js'
   import SectionOff from './SectionOff.svelte'
@@ -54,6 +57,16 @@
   onMount(async () => {
     modules = await get('/modules').catch(() => [])
   })
+
+  // Aktionen der Ablage, die noch im Hintergrund laufen (etwa nach dem Neuladen), wieder anzeigen.
+  onMount(() => {
+    if (hasSection('files')) resumeFileOps()
+  })
+
+  // Neuladen oder Schließen des Fensters bräche ein laufendes Hochladen ab: der Browser fragt nach.
+  function onbeforeunload(e) {
+    if (uploads.stats.active) e.preventDefault()
+  }
 
   let current = $derived(route.current)
   let isFiles = $derived(current.view === 'home' || (current.view === 'module' && current.id === 'files'))
@@ -122,6 +135,8 @@
     navigate(path)
   }
 </script>
+
+<svelte:window {onbeforeunload} />
 
 {#if homeElsewhere}
   {#if !start}<SectionOff {me} {onLogout} />{/if}
@@ -218,6 +233,8 @@
 {#if hasSection('music')}<PlayerHost />{/if}
 <!-- Office-Editor als Ebene über der App, damit der Player weiterläuft. -->
 <OfficeOverlay />
+<!-- Hochladen und lange Aktionen der Ablage: in jedem Bereich sichtbar. -->
+<ProgressCard />
 
 <style>
   .nav {

@@ -261,6 +261,7 @@ export default {
   'files.uploaded': '{done} von {n} hochgeladen',
   'files.uploadFailed': '{n} fehlgeschlagen',
   'files.uploadQueued': 'wartet',
+  'files.uploadLogout': "Es werden noch Dateien hochgeladen. Beim Abmelden bricht das ab. Trotzdem abmelden?",
   'progress.cancel': "Abbrechen",
   'progress.counting': "{verb}: Dateien werden gezählt ...",
   'progress.finished': "{verb}: {status}",

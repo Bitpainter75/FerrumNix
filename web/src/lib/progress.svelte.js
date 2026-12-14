@@ -12,6 +12,7 @@ const showAfterMs = 500
 const closeAfterMs = 4000
 
 let list = $state([])
+let lift = $state(false)
 const waiters = new Map() // key: { resolve, raw }
 const timers = new Map()
 
@@ -19,6 +20,14 @@ export const activities = {
   get list() {
     return list
   },
+  // lift: über der Tastenleiste der Zwei-Fenster-Ansicht.
+  get lift() {
+    return lift
+  },
+}
+
+export function setProgressLift(on) {
+  lift = on
 }
 
 function upsert(entry) {
@@ -148,6 +157,14 @@ export function closeActivity(key) {
   clearTimeout(timers.get(key))
   timers.delete(key)
   list = list.filter((x) => x.key !== key)
+}
+
+// resetActivities vergisst alles (Abmelden); auf dem Server laufen die Aktionen weiter.
+export function resetActivities() {
+  for (const timer of timers.values()) clearTimeout(timer)
+  timers.clear()
+  waiters.clear()
+  list = []
 }
 
 export function closeFinished() {

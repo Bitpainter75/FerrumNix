@@ -53,8 +53,8 @@
   import { viewKeyFor, resolveViewPref, cachedPrefs, loadPrefs, rememberPref, forgetPrefs } from '../../lib/viewprefs.js'
   import { uploadFile, relativeName, filesFromDrop } from '../../lib/upload.js'
   import ConflictDialog from '../files/ConflictDialog.svelte'
-  import ProgressCard from '../files/ProgressCard.svelte'
-  import { runFileOp, resumeFileOps } from '../../lib/progress.svelte.js'
+  import { runFileOp, setProgressLift } from '../../lib/progress.svelte.js'
+  import { startUploads, uploadedEvent } from '../../lib/uploads.svelte.js'
   import PdfEditor from '../files/PdfEditor.svelte'
   import ImageEditor from '../files/ImageEditor.svelte'
   import { isEditableImage } from '../../lib/imageedit.js'
@@ -166,7 +166,6 @@
     })
   })
 
-  let uploads = $state([])
   let dragging = $state(false)
   let viewer = $state(null)
   let editor = $state(null)
@@ -237,8 +236,6 @@
   }
 
   onMount(loadAreas)
-  // Aktionen, die noch im Hintergrund laufen (etwa nach dem Neuladen), wieder anzeigen.
-  onMount(resumeFileOps)
 
   // PDF-Werkzeuge gibt es nur, wenn der Server qpdf hat.
   let pdfOk = $state(false)
@@ -295,6 +292,11 @@
   // Zustand je Browser (lib/foldertabs.js). Nur in Ordneransichten der einfachen Ansicht, nicht
   // in Suche, Dokumenten, Freigaben, der Zwei-Fenster-Ansicht und auf schmalen Bildschirmen.
   let folderTabs = $state(loadTabs())
+  // Die Statusanzeige (Shell) sitzt hier über der Tastenleiste.
+  $effect(() => {
+    setProgressLift(dualShown)
+    return () => setProgressLift(false)
+  })
   let tabsShown = $derived(inFolder && hits === null && !dualShown && !narrow && !!area)
 
   function setTabs(s) {
@@ -1285,21 +1287,27 @@
 
   // --- Hochladen ---
 
-  // Jeder Eintrag hat eine Nummer; geändert wird immer über die beobachtete Liste (uploads), nie
-  // über das ursprüngliche Objekt, sonst merkt Svelte die Änderung nicht. Drei Dateien laufen
-  // gleichzeitig, der Index wird nach jeder fertigen Datei (gebündelt) aufgefrischt.
-  let uploadSeq = 0
-  let uploadTimer
+  // Ablauf und Liste liegen in lib/uploads.svelte.js, damit Hochladen und Anzeige den Wechsel in
+  // einen anderen Bereich überstehen. Hier nur das Auffrischen (gebündelt) nach fertigen Dateien,
+  // auch nach solchen, die vor dem Verlassen der Ablage begonnen wurden.
   let refreshTimer
-
-  function patchUpload(id, fields) {
-    const it = uploads.find((u) => u.id === id)
-    if (it) Object.assign(it, fields)
+  let gone = false // Seite verlassen
+  function refreshSoon(fn) {
+    clearTimeout(refreshTimer)
+    refreshTimer = setTimeout(fn, 400)
   }
-
-  function clearUploads() {
-    uploads = uploads.filter((u) => u.state === 'running' || u.state === 'queued')
-  }
+  onMount(() => {
+    const onuploaded = (e) => {
+      if (dualShown) refreshSoon(refreshPanes)
+      else if (e.detail.area === loc.area && e.detail.dir === dir) refreshSoon(refresh)
+    }
+    window.addEventListener(uploadedEvent, onuploaded)
+    return () => {
+      window.removeEventListener(uploadedEvent, onuploaded)
+      clearTimeout(refreshTimer)
+      gone = true
+    }
+  })
 
   // upload lädt Dateien in einen Ordner (Vorgabe: der Ort von "Neu", in der Zwei-Fenster-Ansicht
   // die aktive Hälfte); after lädt danach neu.
@@ -1326,63 +1334,16 @@
       if (params) chosen.push({ ...x, params })
     }
     if (!chosen.length) return
-    const queued = chosen.map(({ file, name, params }) => ({ id: ++uploadSeq, file, params, name, size: file.size || 0, progress: 0, state: 'queued', error: '' }))
-    uploads = [...uploads, ...queued.map(({ file, params, ...rest }) => rest)]
-    clearTimeout(uploadTimer)
-    const files = new Map(queued.map((q) => [q.id, q.file]))
-    const paramsOf = new Map(queued.map((q) => [q.id, q.params]))
-    const ids = queued.map((q) => q.id)
-    async function worker() {
-      while (ids.length) {
-        const id = ids.shift()
-        const it = uploads.find((u) => u.id === id)
-        if (!it) continue // inzwischen aus der Liste entfernt
-        patchUpload(id, { state: 'running' })
-        try {
-          await uploadFile({
-            area: target.area,
-            dir: target.dir,
-            name: it.name,
-            file: files.get(id),
-            ...paramsOf.get(id),
-            onProgress: (p) => patchUpload(id, { progress: p }),
-          })
-          patchUpload(id, { progress: 1, state: 'done' })
-        } catch (err) {
-          patchUpload(id, { state: 'error', error: errorText(err) })
-        }
-        files.delete(id)
-        if (place.side !== null) {
-          clearTimeout(refreshTimer)
-          refreshTimer = setTimeout(place.after, 400)
-        } else if (target.area === loc.area && target.dir === dir) {
-          clearTimeout(refreshTimer)
-          refreshTimer = setTimeout(refresh, 400)
-        }
-      }
-    }
-    await Promise.all([worker(), worker(), worker()])
-    // Ohne Fehler und ohne weitere laufende Uploads verschwindet das Panel nach kurzer Zeit.
-    if (!uploads.some((u) => u.state === 'running' || u.state === 'queued' || u.state === 'error')) {
-      uploadTimer = setTimeout(() => (uploads = uploads.filter((u) => u.state !== 'done')), 4000)
-    }
+    // Aus dem Ordnerbaum: danach den Ordner dort aufklappen (nur solange die Ablage offen ist).
+    const onfile = place.side === 'tree' ? () => !gone && treeUploaded(place.after) : undefined
+    await startUploads(target, chosen, onfile)
   }
 
-  let uploadStats = $derived.by(() => {
-    let total = 0
-    let loaded = 0
-    let done = 0
-    let failed = 0
-    for (const u of uploads) {
-      const size = u.size || 1
-      total += size
-      loaded += size * (u.state === 'done' ? 1 : u.progress)
-      if (u.state === 'done') done++
-      if (u.state === 'error') failed++
-    }
-    const active = uploads.some((u) => u.state === 'running' || u.state === 'queued')
-    return { done, failed, count: uploads.length, share: total ? loaded / total : 0, active }
-  })
+  let treeTimer
+  function treeUploaded(after) {
+    clearTimeout(treeTimer)
+    treeTimer = setTimeout(() => !gone && after(), 400)
+  }
 
   // Ziel der nächsten Dateiauswahl; ohne Angabe der Ort von "Neu". Bei jedem Öffnen neu gesetzt,
   // weil ein Abbrechen der Auswahl nicht gemeldet wird.
@@ -2116,8 +2077,6 @@
 {/if}
 
 <ConflictDialog />
-
-<ProgressCard {uploads} {uploadStats} lift={dualShown} oncloseuploads={() => (uploads = [])} onclearuploads={clearUploads} />
 
 {#if viewer}
   <Viewer

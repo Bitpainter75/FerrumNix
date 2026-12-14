@@ -12,6 +12,8 @@
   import { lockVault, sessionUserId } from './lib/vaultstore.svelte.js'
   import { setAppBadgeEnabled, setNavLayout, setPlayerBarAlways, setSections } from './lib/navstate.svelte.js'
   import { clearAppBadge } from './lib/appbadge.js'
+  import { stopUploads } from './lib/uploads.svelte.js'
+  import { resetActivities } from './lib/progress.svelte.js'
   import Setup from './views/Setup.svelte'
   import Login from './views/Login.svelte'
   import TotpSetup from './views/TotpSetup.svelte'
@@ -76,6 +78,8 @@
       phase = e instanceof ApiError && e.status === 401 ? 'login' : 'error'
       if (phase === 'login') {
         lockVault()
+        stopUploads()
+        resetActivities()
         // Abgemeldet: keine Zahl mehr am App-Symbol.
         clearAppBadge()
       }

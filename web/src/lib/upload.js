@@ -3,7 +3,7 @@
 import { ApiError } from './api.js'
 
 // conflict und newName stammen aus dem Konfliktdialog (lib/conflicts.js uploadParams).
-export function uploadFile({ area, dir, name, file, overwrite = false, conflict = '', newName = '', onProgress }) {
+export function uploadFile({ area, dir, name, file, overwrite = false, conflict = '', newName = '', signal, onProgress }) {
   return new Promise((resolve, reject) => {
     const q = new URLSearchParams({ area: String(area), path: dir, name })
     if (overwrite) q.set('overwrite', '1')
@@ -27,6 +27,8 @@ export function uploadFile({ area, dir, name, file, overwrite = false, conflict 
     }
     xhr.onerror = () => reject(new ApiError(0, 'network'))
     xhr.onabort = () => reject(new ApiError(0, 'aborted'))
+    if (signal?.aborted) return xhr.onabort()
+    signal?.addEventListener('abort', () => xhr.abort(), { once: true })
     xhr.send(file)
   })
 }

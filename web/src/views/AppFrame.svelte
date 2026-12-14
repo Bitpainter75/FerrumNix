@@ -25,6 +25,7 @@
   import { badgeCount, badgeText, moreCount } from '../lib/navseen.js'
   import { wikiData } from '../lib/wikistore.svelte.js'
   import { helpUrlForRoute, isHelpKey } from '../lib/help.js'
+  import { uploads } from '../lib/uploads.svelte.js'
   import { accountPath, accountPagesFor } from '../lib/account.js'
 
   // navPanel: Name der Leistenbreite (panels.svelte.js); die Wiki-Ansicht hat eine eigene.
@@ -106,6 +107,7 @@
     // Schreibvorgänge (etwa Lesestand) gingen dabei verloren: vorher fragen.
     const pending = pendingWrites()
     if (pending && !(await askConfirm(t('offline.logoutPending', { n: pending })))) return
+    if (uploads.stats.active && !(await askConfirm(t('files.uploadLogout')))) return
     await forgetAll().catch(() => {})
     lockVault()
     clearAppBadge()

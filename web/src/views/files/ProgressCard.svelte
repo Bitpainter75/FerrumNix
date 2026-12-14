@@ -2,15 +2,16 @@
   // Eine Statusanzeige für alles, was in der Ablage länger dauert: Hochladen aus dem Browser,
   // Kopieren, Verschieben und Löschen (auch im Papierkorb) und Übertragungen, Löschen und
   // Verschieben auf einem Server. Je Aktion Überschrift mit Zahl, Balken, aktueller Name und
-  // Abbrechen; danach eine Ergebniszeile mit Fehlern, schließbar.
+  // Abbrechen; danach eine Ergebniszeile mit Fehlern, schließbar. Einmal in Shell.svelte eingehängt,
+  // damit sie in jedem Bereich stehen bleibt.
   import Icon from '../Icon.svelte'
   import { t, currentLanguage } from '../../lib/i18n.js'
   import { formatBytes } from '../../lib/format.js'
   import { activities, cancelActivity, closeActivity } from '../../lib/progress.svelte.js'
+  import { uploads, clearUploads } from '../../lib/uploads.svelte.js'
   import { activityTitle, resultLine, errorList, progressShare, isFinished, baseOf } from '../../lib/progress.js'
 
-  // lift: über der Tastenleiste der Zwei-Fenster-Ansicht.
-  let { uploads = [], uploadStats = null, lift = false, oncloseuploads, onclearuploads } = $props()
+  let uploadStats = $derived(uploads.stats)
 
   let locale = $derived(currentLanguage())
 
@@ -21,8 +22,8 @@
   }
 </script>
 
-{#if uploads.length || activities.list.length}
-  <div class="progress-card card" class:lift role="status" aria-live="polite">
+{#if uploads.list.length || activities.list.length}
+  <div class="progress-card card" class:lift={activities.lift} role="status" aria-live="polite">
     {#each activities.list as a (a.key)}
       {@const share = progressShare(a)}
       {@const done = isFinished(a)}
@@ -49,16 +50,16 @@
       </div>
     {/each}
 
-    {#if uploads.length}
+    {#if uploads.list.length}
       <div class="act">
         <div class="head">
-          <strong class="title">{uploadStats?.active ? t('files.uploading', { done: uploadStats.done, n: uploadStats.count }) : t('files.uploaded', { done: uploadStats?.done, n: uploadStats?.count })}</strong>
-          {#if uploadStats?.failed}<span class="error small">{t('files.uploadFailed', { n: uploadStats.failed })}</span>{/if}
-          {#if !uploadStats?.active}<button class="icon-btn" onclick={() => oncloseuploads?.()} aria-label={t('files.close')} title={t('files.close')}><Icon name="close" size={16} /></button>{/if}
+          <strong class="title">{uploadStats.active ? t('files.uploading', { done: uploadStats.done, n: uploadStats.count }) : t('files.uploaded', { done: uploadStats.done, n: uploadStats.count })}</strong>
+          {#if uploadStats.failed}<span class="error small">{t('files.uploadFailed', { n: uploadStats.failed })}</span>{/if}
+          {#if !uploadStats.active}<button class="icon-btn" onclick={clearUploads} aria-label={t('files.close')} title={t('files.close')}><Icon name="close" size={16} /></button>{/if}
         </div>
-        {#if uploadStats?.active}<progress class="bar" value={uploadStats.share}></progress>{/if}
+        {#if uploadStats.active}<progress class="bar" value={uploadStats.share}></progress>{/if}
         <div class="up-list">
-          {#each uploads as u (u.id)}
+          {#each uploads.list as u (u.id)}
             <div class="up">
               <span class="name" title={u.name}>{u.name}</span>
               {#if u.state === 'error'}<span class="error small" title={u.error}>{u.error}</span>
@@ -68,7 +69,7 @@
             </div>
           {/each}
         </div>
-        {#if uploadStats?.done || uploadStats?.failed}<button class="plain small" onclick={() => onclearuploads?.()}>{t('files.clear')}</button>{/if}
+        {#if uploadStats.done || uploadStats.failed}<button class="plain small" onclick={clearUploads}>{t('files.clear')}</button>{/if}
       </div>
     {/if}
   </div>

@@ -8,6 +8,7 @@
 - Phone: after press and hold, lifting the finger could trigger the menu entry that had just appeared under it. This is fixed wherever press and hold opens a menu.
 - Installed app: the icon had a wide margin on the phone. The logo now fills as much of it as a round or rounded home screen shows, on Android and on the iPhone. Android takes over the new icon by itself after a while; on the iPhone remove the app and add it again.
 - Installed app: it is now called by the name of your installation (Settings, General) instead of always "FerrumNix".
+- Files: uploads keep their progress display when you switch to another section. They always carried on in the background, but the display was gone and did not come back. Closing or reloading the window, or signing out, now asks first while files are still being uploaded.
 
 ## 0.9.18
 

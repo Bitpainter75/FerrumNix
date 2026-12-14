@@ -262,6 +262,7 @@ export default {
   'files.uploaded': '{done} of {n} uploaded',
   'files.uploadFailed': '{n} failed',
   'files.uploadQueued': 'waiting',
+  'files.uploadLogout': "Files are still being uploaded. Signing out stops that. Sign out anyway?",
   'progress.cancel': "Cancel",
   'progress.counting': "{verb}: counting files ...",
   'progress.finished': "{verb}: {status}",
