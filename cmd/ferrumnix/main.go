@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Bitpainter75/FerrumNix/internal/alerts"
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
 	"github.com/Bitpainter75/FerrumNix/internal/config"
 	"github.com/Bitpainter75/FerrumNix/internal/dav"
@@ -122,24 +123,7 @@ func run() error {
 	notifications := notify.New(db)
 	// Hänger meldet die Diagnose allen Administratoren (Glocke und Push).
 	diagnostics.SetNotifier(func(ctx context.Context, kind, title, body string) error {
-		rows, err := db.QueryContext(ctx, "SELECT id FROM users WHERE is_admin = 1")
-		if err != nil {
-			return err
-		}
-		var ids []int64
-		for rows.Next() {
-			var id int64
-			if err := rows.Scan(&id); err == nil {
-				ids = append(ids, id)
-			}
-		}
-		rows.Close()
-		for _, id := range ids {
-			if err := notifications.Create(ctx, id, kind, title, body, "/m/system"); err != nil {
-				return err
-			}
-		}
-		return nil
+		return notifications.CreateForAdmins(ctx, kind, title, body, "/m/system")
 	})
 	filesModule := files.New(db, cfg.DataDir, log)
 	// Office-Editor (Euro-Office): eigene Schriften aus <data>/fonts im Hintergrund einlesen.
@@ -417,6 +401,29 @@ func run() error {
 	if err := pluginManager.Load(context.Background()); err != nil {
 		return fmt.Errorf("plugins: %w", err)
 	}
+	// Hinweise an die Administratoren zusätzlich an andere Dienste (ntfy, Telegram usw.), je Ziel
+	// und für die Mitteilungen der App mit eigener Auswahl der Ereignisse.
+	alertService, err := alerts.New(context.Background(), alerts.Options{
+		DB: db, Secrets: secretBox, Log: log, Sender: alerts.NewApprise(cfg.DataDir, os.Getenv),
+		Text: func(ctx context.Context, kind, title, body, link string) alerts.Message {
+			m := push.MessageFor(adminLanguage(ctx, installSettings, users), kind, title, body, link)
+			return alerts.Message{Title: m.Title, Body: m.Body, Link: m.Link}
+		},
+		PublicURL: func(ctx context.Context) string { return installSettings.Value(ctx, settings.PublicURL) },
+		Name:      func(ctx context.Context) string { return installSettings.Value(ctx, settings.InstanceName) },
+		PluginEvents: func() []alerts.Event {
+			var out []alerts.Event
+			for _, e := range pluginManager.NoteEvents() {
+				out = append(out, alerts.Event{Key: e.Key, Group: "plugin:" + e.Plugin, Name: e.Name, Label: e.Label, Level: e.Level})
+			}
+			return out
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("alerts: %w", err)
+	}
+	defer alertService.Close()
+	notifications.SetAdminHooks(alertService.PushAllowed, alertService.Notify)
 	if err := sched.Add(jobs.Job{
 		Name:     "plugins",
 		Interval: time.Minute,
@@ -455,6 +462,7 @@ func run() error {
 		Linkwarden: bookmarksModule.LinkwardenRoutes(),
 		Vault:      vaultModule,
 		Plugins:    pluginManager,
+		Alerts:     alertService.Handler(),
 	})
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -529,4 +537,22 @@ func run() error {
 	// Hinweise der letzten Jobs noch als Push hinausschicken (jeder Versand hat ein Zeitlimit).
 	pushService.Wait()
 	return err
+}
+
+// adminLanguage ist die Sprache für Meldungen an gemeinsame Ziele: die der Installation, sonst die
+// des ersten Administrators, der eine gewählt hat, sonst Englisch.
+func adminLanguage(ctx context.Context, s *settings.Store, users *auth.Users) string {
+	if l := s.Value(ctx, settings.DefaultLanguage); l != "" {
+		return l
+	}
+	list, err := users.List(ctx)
+	if err != nil {
+		return "en"
+	}
+	for _, u := range list {
+		if u.IsAdmin && u.Language != "" {
+			return u.Language
+		}
+	}
+	return "en"
 }

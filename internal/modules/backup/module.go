@@ -27,7 +27,7 @@ import (
 
 // Notifier ist der Ausschnitt der Hinweise (internal/notify), den das Modul braucht.
 type Notifier interface {
-	Create(ctx context.Context, userID int64, kind, title, body, link string) error
+	CreateForAdmins(ctx context.Context, kind, title, body, link string) error
 }
 
 // Restorer ist der Ausschnitt der Ablage (Modul files), über den eine Wiederherstellung ihren

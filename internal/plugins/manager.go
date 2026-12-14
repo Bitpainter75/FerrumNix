@@ -544,7 +544,7 @@ func (m *Manager) markFailure(ctx context.Context, id string, cause error) {
 	m.o.DB.ExecContext(ctx, `UPDATE plugins SET last_error = ? WHERE id = ?`, cause.Error(), id)
 	if notifyNow {
 		m.o.Log.Warn("plugin unreachable", "plugin", id, "error", cause)
-		m.notifyAdmins(ctx, id, name, unreachableText, "/m/plugins")
+		m.notifyAdmins(ctx, "plugins_unreachable", id, name, unreachableText, "/m/plugins")
 	}
 }
 

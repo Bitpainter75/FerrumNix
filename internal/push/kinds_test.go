@@ -72,6 +72,10 @@ func TestKindsCoverSource(t *testing.T) {
 			}
 			for _, re := range []*regexp.Regexp{calls, assigns} {
 				for _, m := range re.FindAllSubmatch(b, -1) {
+					// Namen von Ereignissen der Plugin-Verwaltung; ihre Hinweise haben die Art "plugin".
+					if strings.HasPrefix(string(m[1]), "plugins_") {
+						continue
+					}
 					found[string(m[1])] = true
 				}
 			}

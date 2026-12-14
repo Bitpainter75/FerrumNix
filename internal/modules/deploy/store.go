@@ -218,21 +218,3 @@ func (m *Module) liveView(r Run) Run {
 	}
 	return lr.snapshot()
 }
-
-// adminIDs sind die Konten, die Hinweise zu Übertragungen bekommen.
-func (m *Module) adminIDs(ctx context.Context) ([]int64, error) {
-	rows, err := m.db.QueryContext(ctx, "SELECT id FROM users WHERE is_admin = 1")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		out = append(out, id)
-	}
-	return out, rows.Err()
-}

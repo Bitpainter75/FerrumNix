@@ -265,15 +265,8 @@ func (m *Module) notify(ctx context.Context, status, title, message, link string
 	if status == statusWarning {
 		kind = "backup_warning"
 	}
-	ids, err := m.adminIDs(ctx)
-	if err != nil {
-		m.log.Warn("backup: admins", "error", err)
-		return
-	}
-	for _, id := range ids {
-		if err := m.notifier.Create(ctx, id, kind, title, message, link); err != nil {
-			m.log.Warn("backup: notify", "error", err)
-		}
+	if err := m.notifier.CreateForAdmins(ctx, kind, title, message, link); err != nil {
+		m.log.Warn("backup: notify", "error", err)
 	}
 }
 

@@ -161,6 +161,10 @@ func MessageFor(lang, kind, title, body, link string) Message {
 		// Hinweis eines Plugins (internal/plugins): title ist die ID des Plugins, body ein JSON
 		// mit Überschrift und Satz je Sprache. Gewählt wird die Sprache des Kontos, sonst Englisch.
 		m.Title, m.Body = pluginText(lang, body)
+	case "alert_test":
+		// Probe an einen anderen Dienst (internal/alerts).
+		m.Title = "FerrumNix"
+		m.Body = pick("Test: notifications reach this service.", "Test: Benachrichtigungen kommen bei diesem Dienst an.")
 	case "test":
 		m.Title = "FerrumNix"
 		m.Body = pick("Push notifications work on this device.", "Benachrichtigungen funktionieren auf diesem Gerät.")

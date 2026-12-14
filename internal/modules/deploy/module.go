@@ -22,7 +22,7 @@ import (
 
 // Notifier ist der Ausschnitt der Hinweise (internal/notify), den das Modul braucht.
 type Notifier interface {
-	Create(ctx context.Context, userID int64, kind, title, body, link string) error
+	CreateForAdmins(ctx context.Context, kind, title, body, link string) error
 }
 
 // Keys ist der Ausschnitt des Backups, der die SSH-Schlüssel hält (verschlüsselt gespeichert).

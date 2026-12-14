@@ -90,6 +90,7 @@ export const webProjects = [
 export const toolProjects = [
   { id: 'poppler', name: 'Poppler', tool: 'pdftotext', license: 'GPL-2.0-or-later', url: 'https://poppler.freedesktop.org' },
   { id: 'ocrmypdf', name: 'OCRmyPDF', tool: 'ocrmypdf', license: 'MPL-2.0', url: 'https://ocrmypdf.readthedocs.io' },
+  { id: 'apprise', name: 'Apprise', tool: 'apprise', license: 'BSD-2-Clause', url: 'https://github.com/caronc/apprise' },
   { id: 'tesseract', name: 'Tesseract OCR', tool: 'tesseract', license: 'Apache-2.0', url: 'https://github.com/tesseract-ocr/tesseract' },
   { id: 'ghostscript', name: 'Ghostscript', tool: 'gs', license: 'AGPL-3.0-or-later', url: 'https://www.ghostscript.com' },
   { id: 'weasyprint', name: 'WeasyPrint', tool: 'weasyprint', license: 'BSD-3-Clause', url: 'https://weasyprint.org' },

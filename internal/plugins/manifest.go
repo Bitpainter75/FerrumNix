@@ -90,6 +90,13 @@ func (j JobSpec) Interval() time.Duration {
 	return d
 }
 
+// NotificationKind ist die Bezeichnung einer Art von Hinweisen (etwa "Server ausgefallen") und ihre
+// Stufe: info (Vorgabe), success, warning oder failure.
+type NotificationKind struct {
+	Label Text   `json:"label"`
+	Level string `json:"level,omitempty"`
+}
+
 // UI beschreibt die Oberfläche: ein ES-Modul mit einem Web Component.
 type UI struct {
 	Module  string `json:"module"`
@@ -112,9 +119,11 @@ type Manifest struct {
 	Tiles         []Tile          `json:"tiles,omitempty"`
 	Jobs          []JobSpec       `json:"jobs,omitempty"`
 	Notifications map[string]Text `json:"notifications,omitempty"`
-	MaxBody       int64           `json:"maxBody,omitempty"`
-	TimeoutSec    int             `json:"timeoutSec,omitempty"`
-	UI            *UI             `json:"ui,omitempty"`
+	// NotificationKinds benennt die Arten der Hinweise für die Auswahl unter Benachrichtigungen.
+	NotificationKinds map[string]NotificationKind `json:"notificationKinds,omitempty"`
+	MaxBody           int64                       `json:"maxBody,omitempty"`
+	TimeoutSec        int                         `json:"timeoutSec,omitempty"`
+	UI                *UI                         `json:"ui,omitempty"`
 }
 
 var (
@@ -131,6 +140,7 @@ var (
 var (
 	secretTypes = []string{"text", "password", "token", "ssh-key"}
 	tileKinds   = []string{"status-list", "number", "chart", "facts"}
+	noteLevels  = []string{"", "info", "success", "warning", "failure"}
 	networkKind = []string{"", "home", "any"}
 	outboundTo  = []string{"home", "internet"}
 )
@@ -209,6 +219,11 @@ func (m Manifest) Validate(reserved []string) error {
 	for k, t := range m.Notifications {
 		if !validName.MatchString(k) || t.In("en") == "" {
 			return fmt.Errorf("manifest: invalid notification %q", k)
+		}
+	}
+	for k, n := range m.NotificationKinds {
+		if _, ok := m.Notifications[k]; !ok || n.Label.In("en") == "" || !slices.Contains(noteLevels, n.Level) {
+			return fmt.Errorf("manifest: invalid notification kind %q", k)
 		}
 	}
 	if m.MaxBody < 0 || m.MaxBody > LimitMaxBody {

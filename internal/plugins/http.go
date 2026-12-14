@@ -491,7 +491,7 @@ func (m *Manager) PluginAPIHandler() http.Handler {
 			}
 			link += "/" + strings.TrimLeft(req.Link, "/")
 		}
-		n, err := m.notifyFromPlugin(r.Context(), p, fill(text, req.Vars), link, req.Users, req.Admins)
+		n, err := m.notifyFromPlugin(r.Context(), p, req.Kind, fill(text, req.Vars), link, req.Users, req.Admins)
 		if err != nil {
 			errorStatus(w, err)
 			return
@@ -630,7 +630,7 @@ func pluginOf(r *http.Request) plugin {
 
 // notifyFromPlugin legt den Hinweis für die genannten Konten an (oder alle Administratoren). Ein
 // Konto, das das Plugin nicht sehen darf, bekommt nichts.
-func (m *Manager) notifyFromPlugin(ctx context.Context, p plugin, title Text, link string, ids []int64, admins bool) (int, error) {
+func (m *Manager) notifyFromPlugin(ctx context.Context, p plugin, kind string, title Text, link string, ids []int64, admins bool) (int, error) {
 	users, err := m.o.Users.List(ctx)
 	if err != nil {
 		return 0, err
@@ -641,8 +641,13 @@ func (m *Manager) notifyFromPlugin(ctx context.Context, p plugin, title Text, li
 	}
 	b, _ := json.Marshal(PluginNote{Title: title})
 	n := 0
+	if admins {
+		if n, err = m.o.Notify.CreateAdminEvent(ctx, eventKey(p.ID, kind), KindPlugin, p.ID, string(b), link); err != nil {
+			return n, err
+		}
+	}
 	for _, u := range users {
-		if !(want[u.ID] || (admins && u.IsAdmin)) || (p.Manifest.AdminOnly && !u.IsAdmin) {
+		if !want[u.ID] || (admins && u.IsAdmin) || (p.Manifest.AdminOnly && !u.IsAdmin) {
 			continue
 		}
 		if err := m.o.Notify.Create(ctx, u.ID, KindPlugin, p.ID, string(b), link); err != nil {
@@ -670,7 +675,7 @@ func (m *Manager) networksChanged(r *http.Request, before, after []string) {
 	}
 	u, _ := auth.UserFrom(r.Context())
 	m.auditAdmin(r, "NETWORKS", "", strings.Join(after, ", "))
-	m.notifyAdmins(context.WithoutCancel(r.Context()), "", nil, Text{
+	m.notifyAdmins(context.WithoutCancel(r.Context()), "plugins_networks", "", nil, Text{
 		"de": u.Username + " hat die erlaubten Netze der Plugins geändert: " + strings.Join(after, ", "),
 		"en": u.Username + " changed the allowed networks of the plugins: " + strings.Join(after, ", "),
 	}, "/m/plugins")

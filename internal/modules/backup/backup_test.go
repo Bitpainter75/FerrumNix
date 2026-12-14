@@ -20,7 +20,6 @@ import (
 )
 
 type note struct {
-	user              int64
 	kind, title, body string
 }
 
@@ -29,10 +28,10 @@ type fakeNotifier struct {
 	notes []note
 }
 
-func (n *fakeNotifier) Create(_ context.Context, userID int64, kind, title, body, _ string) error {
+func (n *fakeNotifier) CreateForAdmins(_ context.Context, kind, title, body, _ string) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	n.notes = append(n.notes, note{userID, kind, title, body})
+	n.notes = append(n.notes, note{kind, title, body})
 	return nil
 }
 
@@ -403,7 +402,7 @@ func TestCreateRetriesAndFailure(t *testing.T) {
 		t.Fatalf("message %q", r.Message)
 	}
 	notes := e.notes.all()
-	if len(notes) != 1 || notes[0].kind != "backup_failed" || notes[0].title != "docs" || notes[0].user != e.admin.ID {
+	if len(notes) != 1 || notes[0].kind != "backup_failed" || notes[0].title != "docs" {
 		t.Fatalf("notes %+v", notes)
 	}
 	p, _ := e.m.getPlan(context.Background(), plan.ID)

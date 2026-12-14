@@ -58,6 +58,16 @@ type Store struct {
 	// onCreate wird nach jedem neu angelegten Hinweis aufgerufen, etwa für Web-Push. Er darf
 	// nicht blockieren; der Aufrufer von Create wartet nicht auf ihn.
 	onCreate func(userID int64, kind, title, body, link string)
+	// pushAllowed und onAdmins gelten für Hinweise an alle Administratoren (CreateForAdmins).
+	pushAllowed func(event string) bool
+	onAdmins    func(event, kind, title, body, link string)
+}
+
+// SetAdminHooks setzt die Haken für Hinweise an alle Administratoren: pushAllowed sagt, ob ein
+// Ereignis als Mitteilung der App kommen soll, sent wird je Ereignis genau einmal aufgerufen, für
+// den Versand an andere Dienste (internal/alerts). Beide dürfen nicht blockieren.
+func (s *Store) SetAdminHooks(pushAllowed func(event string) bool, sent func(event, kind, title, body, link string)) {
+	s.pushAllowed, s.onAdmins = pushAllowed, sent
 }
 
 // SetHook setzt den Haken für neue Hinweise (internal/push). Vor dem Start der Jobs aufrufen.
@@ -69,13 +79,63 @@ func New(db *sql.DB) *Store { return &Store{db: db, now: time.Now} }
 
 // Create legt einen Hinweis für ein Konto an und räumt alte weg.
 func (s *Store) Create(ctx context.Context, userID int64, kind, title, body, link string) error {
+	return s.create(ctx, userID, kind, title, body, link, true)
+}
+
+// CreateForAdmins legt einen Hinweis für alle Administratoren an; das Ereignis heißt wie die Art.
+func (s *Store) CreateForAdmins(ctx context.Context, kind, title, body, link string) error {
+	_, err := s.CreateAdminEvent(ctx, kind, kind, title, body, link)
+	return err
+}
+
+// CreateAdminEvent ist CreateForAdmins mit eigenem Namen des Ereignisses (Hinweise von Plugins
+// haben alle dieselbe Art) und nennt die Zahl der Konten.
+func (s *Store) CreateAdminEvent(ctx context.Context, event, kind, title, body, link string) (int, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT id FROM users WHERE is_admin = 1 ORDER BY id")
+	if err != nil {
+		return 0, err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	push := s.pushAllowed == nil || s.pushAllowed(event)
+	n := 0
+	var firstErr error
+	for _, id := range ids {
+		if err := s.create(ctx, id, kind, title, body, link, push); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		n++
+	}
+	// Scheitert alles, versucht es der Aufrufer womöglich noch einmal (Diagnose); dann ginge
+	// dieselbe Meldung mehrmals an die anderen Dienste.
+	if s.onAdmins != nil && (n > 0 || firstErr == nil) {
+		s.onAdmins(event, kind, title, body, link)
+	}
+	return n, firstErr
+}
+
+func (s *Store) create(ctx context.Context, userID int64, kind, title, body, link string, push bool) error {
 	if _, err := s.db.ExecContext(ctx, `INSERT INTO notifications(user_id, kind, title, body, link, created_at)
 		VALUES(?, ?, ?, ?, ?, ?)`, userID, kind, title, body, link, s.now().Unix()); err != nil {
 		return err
 	}
 	_, err := s.db.ExecContext(ctx, `DELETE FROM notifications WHERE user_id = ? AND id NOT IN
 		(SELECT id FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT ?)`, userID, userID, keepPerUser)
-	if s.onCreate != nil {
+	if push && s.onCreate != nil {
 		s.onCreate(userID, kind, title, body, link)
 	}
 	return err

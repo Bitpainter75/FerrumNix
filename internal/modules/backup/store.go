@@ -542,21 +542,3 @@ func (m *Module) runLog(ctx context.Context, id int64) ([]LogLine, error) {
 	}
 	return out, rows.Err()
 }
-
-// adminIDs sind die Konten, die Hinweise zur Sicherung bekommen.
-func (m *Module) adminIDs(ctx context.Context) ([]int64, error) {
-	rows, err := m.db.QueryContext(ctx, "SELECT id FROM users WHERE is_admin = 1")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		out = append(out, id)
-	}
-	return out, rows.Err()
-}

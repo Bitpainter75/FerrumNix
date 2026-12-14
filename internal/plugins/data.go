@@ -183,27 +183,66 @@ func fill(t Text, vars map[string]string) Text {
 	return out
 }
 
-// notifyAdmins legt einen Hinweis des Kerns über ein Plugin für alle Administratoren an.
-func (m *Manager) notifyAdmins(ctx context.Context, id string, name Text, text Text, link string) {
-	if m.o.Notify == nil || m.o.Users == nil {
+// notifyAdmins legt einen Hinweis des Kerns über ein Plugin für alle Administratoren an; event ist
+// sein Name unter den wählbaren Ereignissen (internal/alerts).
+func (m *Manager) notifyAdmins(ctx context.Context, event, id string, name Text, text Text, link string) {
+	if m.o.Notify == nil {
 		return
 	}
-	users, err := m.o.Users.List(ctx)
-	if err != nil {
-		return
-	}
-	vars := map[string]string{}
 	title := Text{}
 	for lang := range text {
-		vars["plugin"] = name.In(lang)
-		title[lang] = fill(Text{lang: text[lang]}, vars)[lang]
+		title[lang] = fill(Text{lang: text[lang]}, map[string]string{"plugin": name.In(lang)})[lang]
 	}
 	b, _ := json.Marshal(PluginNote{Title: title})
-	for _, u := range users {
-		if u.IsAdmin {
-			m.o.Notify.Create(ctx, u.ID, KindPlugin, id, string(b), link)
+	if _, err := m.o.Notify.CreateAdminEvent(ctx, event, KindPlugin, id, string(b), link); err != nil {
+		m.o.Log.Warn("plugin notification failed", "plugin", id, "error", err)
+	}
+}
+
+// NoteEvent ist eine Art von Hinweisen eines Plugins, wie ein Administrator sie an- und abwählt.
+type NoteEvent struct {
+	Key    string
+	Plugin string
+	Name   Text
+	Label  Text
+	Level  string
+}
+
+// eventKey ist der Name eines Ereignisses eines Plugins.
+func eventKey(plugin, kind string) string { return "plugin:" + plugin + ":" + kind }
+
+var placeholder = regexp.MustCompile(`\{[a-zA-Z0-9_]+\}`)
+
+// NoteEvents nennt die Hinweise aller Plugins, die welche senden dürfen. Ohne eigene Bezeichnung im
+// Manifest steht der Satz selbst mit Auslassungen da.
+func (m *Manager) NoteEvents() []NoteEvent {
+	out := []NoteEvent{}
+	for _, p := range m.List() {
+		if !p.Manifest.Permissions.Notify {
+			continue
+		}
+		kinds := make([]string, 0, len(p.Manifest.Notifications))
+		for k := range p.Manifest.Notifications {
+			kinds = append(kinds, k)
+		}
+		slices.Sort(kinds)
+		for _, k := range kinds {
+			info := p.Manifest.NotificationKinds[k]
+			label := info.Label
+			if label.In("en") == "" {
+				label = Text{}
+				for lang, s := range p.Manifest.Notifications[k] {
+					label[lang] = placeholder.ReplaceAllString(s, "...")
+				}
+			}
+			level := info.Level
+			if level == "" {
+				level = "info"
+			}
+			out = append(out, NoteEvent{Key: eventKey(p.ID, k), Plugin: p.ID, Name: p.Manifest.Name, Label: label, Level: level})
 		}
 	}
+	return out
 }
 
 // --- Kacheln ---

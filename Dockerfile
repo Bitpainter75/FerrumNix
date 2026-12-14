@@ -70,6 +70,15 @@ RUN uv venv --python /usr/bin/python3 /usr/local/lib/ocrmypdf \
     && uv pip install --no-cache --python /usr/local/lib/ocrmypdf/bin/python --require-hashes --only-binary :all: \
         --compile-bytecode -r /src/requirements.txt
 
+# Apprise von PyPI, ebenso in einer eigenen Umgebung: Hinweise an Dienste wie ntfy oder Telegram
+# (docker/apprise_send.py). Fassungen und Prüfsummen in docker/apprise/requirements.txt.
+FROM docker.io/library/alpine:3.25 AS apprise
+RUN apk add --no-cache python3 uv
+COPY docker/apprise/requirements.txt /src/requirements.txt
+RUN uv venv --python /usr/bin/python3 /usr/local/lib/apprise \
+    && uv pip install --no-cache --python /usr/local/lib/apprise/bin/python --require-hashes --only-binary :all: \
+        --compile-bytecode -r /src/requirements.txt
+
 # Alpine statt eines leeren Abbilds: FerrumNix ruft externe Werkzeuge auf, und die kommen als
 # Pakete von Alpine dazu. poppler-utils: Text und Vorschau aus PDF. Tesseract mit Sprachen,
 # ghostscript, jbig2enc, pngquant und unpaper: Programme, die OCRmyPDF (Stufe ocrmypdf) für die
@@ -96,6 +105,8 @@ RUN apk add --no-cache ca-certificates tzdata poppler-utils su-exec \
     && mkdir /data
 COPY --from=ocrmypdf /usr/local/lib/ocrmypdf /usr/local/lib/ocrmypdf
 RUN ln -s /usr/local/lib/ocrmypdf/bin/ocrmypdf /usr/local/bin/ocrmypdf && ocrmypdf --version
+COPY --from=apprise /usr/local/lib/apprise /usr/local/lib/apprise
+RUN ln -s /usr/local/lib/apprise/bin/apprise /usr/local/bin/apprise && apprise --version
 COPY --from=build /out/ferrumnix /usr/local/bin/ferrumnix
 COPY --from=eurooffice /eurooffice /usr/local/share/ferrumnix/eurooffice
 COPY --from=eurooffice /eo-fonttool /usr/local/lib/ferrumnix/eo-fonttool
@@ -103,6 +114,7 @@ COPY --from=drawio /drawio /usr/local/share/ferrumnix/drawio
 COPY docker/entrypoint.sh /entrypoint.sh
 COPY docker/mail2pdf.py /usr/local/lib/ferrumnix/mail2pdf.py
 COPY docker/pdfkit.py /usr/local/lib/ferrumnix/pdfkit.py
+COPY docker/apprise_send.py /usr/local/lib/ferrumnix/apprise_send.py
 # Benutzer und Gruppe, als die FerrumNix läuft; auf einem Synology die Nummern des Kontos, dem
 # die Freigaben gehören (siehe docker/entrypoint.sh).
 # TZ: Zeitzone für Zeitstempel in Dateinamen (etwa beim Mailabruf) und für Zeitpläne; ohne sie

@@ -75,6 +75,8 @@ type Options struct {
 	// Plugins ist die Plugin-Schnittstelle (internal/plugins). Ohne sie gibt es die Wege
 	// /api/plugins, /api/x/, /plugins/, /plugin-api/ und /api/admin/plugins/ nicht.
 	Plugins PluginRoutes
+	// Alerts ist die Verwaltung der Benachrichtigungen an andere Dienste (internal/alerts).
+	Alerts http.Handler
 }
 
 // PluginRoutes sind die Wege der Plugin-Schnittstelle (internal/plugins.Manager).
@@ -477,6 +479,11 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 // für Administratoren. Der Rückkanal /plugin-api/ liegt außerhalb von /api/: dort meldet sich
 // das Plugin mit seinem eigenen Token an, ohne Sitzung und ohne CSRF-Kopfzeile.
 func (s *Server) pluginRoutes(mux *http.ServeMux) {
+	if s.o.Alerts != nil {
+		h := s.requireUser(false, requireAdmin(s.o.Alerts))
+		mux.Handle("/api/admin/alerts", h)
+		mux.Handle("/api/admin/alerts/", h)
+	}
 	p := s.o.Plugins
 	if p == nil {
 		return

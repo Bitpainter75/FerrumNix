@@ -1,0 +1,7 @@
+# Apprise mit fester Fassung von PyPI: verschickt Hinweise an Dienste wie ntfy oder Telegram
+# (docker/apprise_send.py, internal/alerts). requirements.txt daneben nennt alle Pakete mit
+# Prüfsummen. Aktualisieren: hier die Fassung erhöhen, dann in einem Container mit dem Alpine des
+# Abbilds (apk add uv python3):
+#   uv pip compile --generate-hashes --no-header --python-version 3.14 \
+#     --python-platform x86_64-unknown-linux-musl -U requirements.in -o requirements.txt
+apprise==2.4.0

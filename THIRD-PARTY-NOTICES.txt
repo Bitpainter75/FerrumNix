@@ -97,6 +97,10 @@ Programs in the container image (called as separate programs, not compiled in):
     (BSD-2-Clause); pypdfium2 with PDFium (BSD-3-Clause, Apache-2.0); packaging, cryptography
     (Apache-2.0 or BSD); uharfbuzz (Apache-2.0); typing-extensions (PSF-2.0). Versions in
     docker/ocrmypdf/requirements.txt, license texts next to each package.
+  Apprise                                   BSD-2-Clause (notifications to other services), from PyPI in /usr/local/lib/apprise
+    with the Python packages it needs: requests (Apache-2.0); requests-oauthlib (ISC); certifi
+    (MPL-2.0); charset-normalizer, PyYAML, urllib3 (MIT); click, idna, Markdown, oauthlib
+    (BSD-3-Clause). Versions in docker/apprise/requirements.txt, license texts next to each package.
   BorgBackup                                BSD-3-Clause (backups)
   OpenSSH                                   BSD (connections to backup servers, host keys for transfers)
   rclone                                    MIT (transfer folders to a web server over SFTP)
@@ -107,6 +111,7 @@ Programs in the container image (called as separate programs, not compiled in):
   libheif (heif-thumbnailer)                LGPL-3.0-or-later, with libde265 (LGPL-3.0-or-later) and libaom (BSD-2-Clause) (thumbnails and previews of HEIC, HEIF and AVIF)
   libjpeg-turbo (jpegtran)                  IJG, BSD-3-Clause and Zlib (rotate and crop JPEG photos without loss)
   docker/pdfkit.py is part of FerrumNix (AGPL-3.0-or-later) and calls pikepdf and img2pdf.
+  docker/apprise_send.py is part of FerrumNix (AGPL-3.0-or-later) and calls Apprise.
   docker/mail2pdf.py is ported from mail-pdf-bridge by the same author (MIT).
 
 Data from online services (fetched by the server, not included in the program):

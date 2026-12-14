@@ -19,6 +19,8 @@
   import ConnectionsPage from './deploy/ConnectionsPage.svelte'
   import AreasPage from './AreasPage.svelte'
   import PluginsPage from './PluginsPage.svelte'
+  import AlertsPage from './AlertsPage.svelte'
+  import { alertsPath } from '../lib/alerts.js'
   import PluginPage from './PluginPage.svelte'
   import { pluginsAdminPath } from '../lib/plugins.js'
   import { connectionsPath } from '../lib/remote.js'
@@ -68,6 +70,8 @@
   // "Plugins" (/m/plugins) ist wie "Bereiche" eine Seite unter Einstellungen ohne eigenes Modul,
   // nur für Administratoren (internal/plugins).
   let isPlugins = $derived(current.view === 'module' && current.id === 'plugins' && !!me.isAdmin)
+  // Ebenso "Benachrichtigungen" (/m/notifications, internal/alerts).
+  let isAlerts = $derived(current.view === 'module' && current.id === 'notifications' && !!me.isAdmin)
   $effect(() => {
     current
     const next = legacyPath(location.pathname)
@@ -185,6 +189,9 @@
           {/if}
         {/each}
         {#if me.isAdmin}
+          <a href={alertsPath} class:active={isAlerts} onclick={(e) => go(e, alertsPath)}>
+            <Icon name="bell" />{t('alerts.title')}
+          </a>
           <a href={pluginsAdminPath} class:active={isPlugins} onclick={(e) => go(e, pluginsAdminPath)}>
             <Icon name="puzzle" />{t('plugins.title')}
           </a>
@@ -202,6 +209,8 @@
         <AreasPage {me} />
       {:else if isPlugins}
         <PluginsPage />
+      {:else if isAlerts}
+        <AlertsPage />
       {:else if current.view === 'module' && active}
         {@const Page = connectionsPage ? ConnectionsPage : pages[active.id]}
         {#if Page}<Page {me} rest={current.rest} icon={active?.icon} title={active ? label(active) : ""} />{:else}<p class="dim">{t('module.missing')}</p>{/if}

@@ -102,7 +102,6 @@ func (f *fake) calls(prog string) []fakeCall {
 func (f *fake) reset() { os.Remove(filepath.Join(f.dir, "calls.jsonl")) }
 
 type note struct {
-	user              int64
 	kind, title, body string
 }
 
@@ -111,10 +110,10 @@ type fakeNotifier struct {
 	notes []note
 }
 
-func (n *fakeNotifier) Create(_ context.Context, userID int64, kind, title, body, _ string) error {
+func (n *fakeNotifier) CreateForAdmins(_ context.Context, kind, title, body, _ string) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	n.notes = append(n.notes, note{userID, kind, title, body})
+	n.notes = append(n.notes, note{kind, title, body})
 	return nil
 }
 
@@ -604,7 +603,7 @@ func TestFailureAndWarningNotify(t *testing.T) {
 		t.Fatalf("state %s", got.State)
 	}
 	n := e.notes.all()
-	if len(n) != 1 || n[0].kind != "deploy_failed" || n[0].title != "Website" || n[0].user != e.admin.ID {
+	if len(n) != 1 || n[0].kind != "deploy_failed" || n[0].title != "Website" {
 		t.Fatalf("notes %+v", n)
 	}
 	e.fake.setRules(fakeRule{Prog: "rclone", Cmd: "copy", Stderr: []string{`{"level":"error","msg":"retrying after error"}`}})
