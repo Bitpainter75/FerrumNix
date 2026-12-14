@@ -180,7 +180,7 @@
   <aside class="side" class:open={drawer} class:empty={!sidebar}>
     <Resizer name={navPanel} side="left" label={t('panel.resize')} />
     <div class="side-head"><SearchField onsubmit={() => (drawer = false)} /></div>
-    <div class="drawer-grid"><WorkbenchRail grid {helpHref} account onpick={() => (drawer = false)} /></div>
+    <div class="drawer-grid"><WorkbenchRail grid={!sidebar} column={!!sidebar} {helpHref} account onpick={() => (drawer = false)} /></div>
     {#if sectionLabel}<div class="section-label">{t(sectionLabel)}</div>{/if}
     <div class="side-body">{@render sidebar?.()}</div>
   </aside>
@@ -556,8 +556,32 @@
 
     .drawer-grid {
       display: block;
+    }
+
+    /* Seiten mit eigener Leiste: die Abschnitte als schmale Spalte links, die Leiste der Seite
+       daneben über die ganze Höhe (Issue 20; als Raster darüber blieben dem Ordnerbaum nur
+       wenige Zeilen). Seiten ohne eigene Leiste behalten das große Raster. */
+    .side:not(.empty) {
+      display: grid;
+      grid-template-columns: 52px minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      padding: 0;
+    }
+
+    .side:not(.empty) .side-head {
+      grid-column: 1 / -1;
       border-bottom: 1px solid var(--border);
-      margin-bottom: 8px;
+    }
+
+    .side:not(.empty) .drawer-grid {
+      min-height: 0;
+      border-right: 1px solid var(--border);
+    }
+
+    .side:not(.empty) .side-body {
+      margin-top: 0;
+      padding: 8px 8px 12px;
+      overscroll-behavior: contain;
     }
 
     .side {
@@ -625,7 +649,7 @@
       inset: 0 auto calc(var(--player-space, 0px) + var(--bottom-nav, 0px)) 0;
       height: auto;
       z-index: 45;
-      width: min(300px, 85vw);
+      width: min(330px, 88vw);
       background: var(--surface);
       box-shadow: var(--shadow);
       transform: translateX(-105%);

@@ -12,6 +12,7 @@
 - New notifications: a sign-in to your account from a network not seen before; for administrators storage running low, a failed background job, a blocked sign-in after too many attempts, a new administrator and, off at first, every successful scheduled backup.
 - Services in the home network are open to administrators only at first; a switch under Settings, Security allows them for all accounts.
 - Folders, files and lists that FerrumNix creates by itself now carry a name in your language instead of always a German one: your inbox folder, the note of the overview, the folder for fetched mail, restored backups, the area of a deleted account, edited copies and exported pages, the first address book and calendar. Whatever exists keeps its name, and nothing is renamed when you change the language.
+- Phone: the menu behind "More" shows the sections as a narrow column of icons on the left, with the folder tree or the sidebar of the page next to it over the full height. Before, the large buttons left room for only a few folders. Pages without a sidebar, such as the overview, keep the large buttons with names.
 - Fetched mail still finds your inbox after you rename its folder, and the inbox takes on the new name in the sidebar. Before, mailboxes without a chosen inbox stopped with an error.
 - Invitations and the birthday calendar for other devices are in English for accounts that use neither German nor English. Before, they were in German.
 

@@ -3,7 +3,9 @@
   // Akzentfläche, Zahlen (neu seit dem letzten Besuch) als kleines Abzeichen. grid: dieselben
   // Einträge als Raster mit Text (Schublade auf dem Handy, "Mehr"); helpHref hängt dort
   // zusätzlich die Hilfe an, account den Bereich Konto (dessen Seiten am Rechner im Kontomenü
-  // oben rechts stehen). Die Eingänge lädt sie jede Minute für die Statusleiste nach.
+  // oben rechts stehen). column: schmale Spalte nur aus Symbolen für die Schublade neben der
+  // Leiste einer Seite (Issue 20), ohne Logo, mit Konto und Hilfe am Ende. Die Eingänge lädt sie
+  // jede Minute für die Statusleiste nach.
   import { onMount } from 'svelte'
   import Icon from './Icon.svelte'
   import Menu from './Menu.svelte'
@@ -19,7 +21,7 @@
   import { ensureDocData, startInboxRefresh } from '../lib/docstore.svelte.js'
   import { logoUrl } from '../lib/instance.svelte.js'
 
-  let { grid = false, onpick = null, helpHref = '', account = false } = $props()
+  let { grid = false, column = false, onpick = null, helpHref = '', account = false } = $props()
 
   onMount(() => {
     ensureNav()
@@ -92,10 +94,10 @@
     {/if}
   </div>
 {:else}
-  <nav class="rail" aria-label={t('nav.all')}>
-    <a class="logo" href={home} onclick={(e) => { e.preventDefault(); go(home) }} aria-label={t(homeLabel)}>
+  <nav class="rail" class:column aria-label={t('nav.all')}>
+    {#if !column}<a class="logo" href={home} onclick={(e) => { e.preventDefault(); go(home) }} aria-label={t(homeLabel)}>
       <img src={logoUrl()} alt="" />
-    </a>
+    </a>{/if}
     {#each entries as e (e.id)}
       {@const n = countOf(e)}
       {#if e.menu && e.menu.length > 1}
@@ -114,6 +116,16 @@
         </div>
       {/if}
     {/each}
+    {#if account}
+      <div class="slot" class:here={active === 'account'}>
+        <button class="btn" title={t('account.title')} aria-label={t('account.title')} onclick={() => go('/account')}><Icon name="user" size={20} /></button>
+      </div>
+    {/if}
+    {#if helpHref}
+      <div class="slot">
+        <a class="btn" href={helpHref} target="_blank" rel="noopener" title={t('help.title')} aria-label={t('help.title')} onclick={() => onpick?.()}><Icon name="help" size={20} /></a>
+      </div>
+    {/if}
   </nav>
   {#if ctx}
     <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
@@ -131,6 +143,18 @@
     box-sizing: border-box;
     overflow-y: auto;
     overflow-x: visible;
+  }
+
+  /* In der Schublade: rollt für sich, ohne die Seite dahinter mitzunehmen. */
+  .rail.column {
+    gap: 2px;
+    padding: 4px 0 8px;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+
+  .rail.column .slot {
+    flex: none;
   }
 
   .logo {
