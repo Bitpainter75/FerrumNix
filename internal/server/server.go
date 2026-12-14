@@ -159,6 +159,7 @@ func (s *Server) Handler() http.Handler {
 	if s.o.Notify != nil {
 		mux.Handle("GET /api/notifications", s.requireUser(false, http.HandlerFunc(s.handleNotifications)))
 		mux.Handle("POST /api/notifications/read", s.requireUser(false, http.HandlerFunc(s.handleNotificationsRead)))
+		mux.Handle("POST /api/notifications/delete", s.requireUser(false, http.HandlerFunc(s.handleNotificationsDelete)))
 	}
 	s.passkeyRoutes(mux)
 	s.pushRoutes(mux)

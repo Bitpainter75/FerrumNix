@@ -1,6 +1,7 @@
 <script>
   // Glocke in der Kopfleiste: Zahl ungelesener Hinweise, aufklappbare Liste. Ein Klick auf einen
-  // Hinweis führt zu seinem Ziel und markiert ihn gelesen. Abfrage beim Start, jede Minute, beim
+  // Hinweis führt zu seinem Ziel und markiert ihn gelesen; das Kreuz entfernt ihn, der Papierkorb im
+  // Kopf alle. Abfrage beim Start, jede Minute, beim
   // Zurückkehren auf die Seite und sofort, wenn der Service Worker einen Push meldet; scheitert
   // sie (etwa ein Server ohne Hinweise), bleibt die Glocke still. Hat das Gerät kein Abo für
   // Mitteilungen, bietet die Liste an, sie einzuschalten (oder sagt, warum es nicht geht).
@@ -8,7 +9,8 @@
   import Icon from './Icon.svelte'
   import ContextMenu from './files/ContextMenu.svelte'
   import { longpress } from './files/press.js'
-  import { listNotifications, markNotificationsRead, notificationText } from '../lib/docs.js'
+  import { listNotifications, markNotificationsRead, deleteNotifications, notificationText } from '../lib/docs.js'
+  import { askConfirm } from '../lib/ask.svelte.js'
   import { reloadInboxes } from '../lib/docstore.svelte.js'
   import { navigate } from '../lib/router.svelte.js'
   import { formatDateTime } from '../lib/format.js'
@@ -111,6 +113,7 @@
     e?.preventDefault()
     ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : notificationText(n, t).title, items: [
       { icon: 'eye', label: t('files.open'), action: () => choose(n) },
+      { icon: 'close', label: t('notify.remove'), action: () => remove([n.id]) },
     ] }
   }
 
@@ -119,12 +122,35 @@
     poll()
   }
 
+  // Entfernen: nur bis zum neuesten gezeigten Hinweis, was inzwischen ankam, bleibt.
+  let removeError = $state('')
+  async function remove(ids) {
+    removeError = ''
+    const until = Math.max(0, ...items.map((n) => n.createdAt))
+    try {
+      await deleteNotifications(ids, until)
+    } catch (err) {
+      removeError = errorText(err)
+    }
+    await poll()
+  }
+
+  // Die Rückfrage liegt außerhalb der Glocke: solange sie offen ist, bleibt die Liste stehen.
+  let confirming = false
+  async function removeAll() {
+    confirming = true
+    const ok = await askConfirm(t('notify.removeAllConfirm'), { okLabel: t('notify.removeAll'), danger: true })
+    setTimeout(() => (confirming = false))
+    if (ok) await remove('all')
+  }
+
+  // composedPath statt contains: ein eben entfernter Hinweis hängt nicht mehr in der Glocke.
   function onwindowclick(e) {
-    if (open && root && !root.contains(e.target)) open = false
+    if (open && !confirming && root && !e.composedPath().includes(root)) open = false
   }
 
   function onkey(e) {
-    if (e.key === 'Escape' && !ctx) open = false
+    if (e.key === 'Escape' && !ctx && !confirming) open = false
   }
 
   const when = (s) => formatDateTime(new Date(s * 1000).toISOString())
@@ -141,8 +167,14 @@
     <div class="panel card">
       <div class="head">
         <strong>{t('notify.title')}</strong>
-        {#if unread > 0}<button class="link" onclick={readAll}>{t('notify.readAll')}</button>{/if}
+        <span class="hbtns">
+          {#if unread > 0}<button class="link" onclick={readAll}>{t('notify.readAll')}</button>{/if}
+          {#if items.length}
+            <button class="mini" title={t('notify.removeAll')} aria-label={t('notify.removeAll')} data-write onclick={removeAll}><Icon name="trash" size={16} /></button>
+          {/if}
+        </span>
       </div>
+      {#if removeError}<p class="error rmerr">{removeError}</p>{/if}
       {#if offer}
         <div class="offer" class:quiet={offer !== 'offer'}>
           <Icon name="bell" size={16} />
@@ -163,14 +195,17 @@
       {/if}
       {#each items as n (n.id)}
         {@const text = notificationText(n, t)}
-        <button class="item" class:unread={!n.read} onclick={() => choose(n)} oncontextmenu={(e) => itemMenu(e, n)} use:longpress={() => itemMenu(null, n)}>
-          <span class="dot"></span>
-          <span class="text">
-            <span class="ttl">{text.title}</span>
-            {#if text.body}<span class="body dim">{text.body}</span>{/if}
-            <span class="when dim">{when(n.createdAt)}</span>
-          </span>
-        </button>
+        <div class="row">
+          <button class="item" class:unread={!n.read} onclick={() => choose(n)} oncontextmenu={(e) => itemMenu(e, n)} use:longpress={() => itemMenu(null, n)}>
+            <span class="dot"></span>
+            <span class="text">
+              <span class="ttl">{text.title}</span>
+              {#if text.body}<span class="body dim">{text.body}</span>{/if}
+              <span class="when dim">{when(n.createdAt)}</span>
+            </span>
+          </button>
+          <button class="mini rm" title={t('notify.remove')} aria-label={t('notify.remove')} data-write onclick={() => remove([n.id])}><Icon name="close" size={14} /></button>
+        </div>
       {:else}
         <p class="dim empty">{t('notify.empty')}</p>
       {/each}
@@ -264,11 +299,71 @@
     font-size: 0.85rem;
   }
 
+  .hbtns {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .hbtns .link {
+    text-align: right;
+  }
+
+  .mini {
+    flex: none;
+    display: inline-flex;
+    padding: 6px;
+    border: none;
+    border-radius: 50%;
+    background: none;
+    color: var(--text-dim);
+  }
+
+  .mini:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  .rmerr {
+    margin: 4px 8px;
+    font-size: 0.85rem;
+  }
+
+  .row {
+    position: relative;
+  }
+
+  /* Das Kreuz je Hinweis: am Rechner bei Mausberührung oder Fokus, auf dem Handy immer. */
+  .rm {
+    position: absolute;
+    top: 6px;
+    right: 4px;
+    opacity: 0;
+  }
+
+  .row:hover .rm,
+  .rm:focus-visible {
+    opacity: 1;
+  }
+
+  .rm:hover {
+    background: var(--border);
+  }
+
+  @media (hover: none) {
+    .rm {
+      padding: 9px;
+      top: 2px;
+      right: 0;
+      opacity: 1;
+    }
+  }
+
   .item {
     display: flex;
     gap: 10px;
     width: 100%;
-    padding: 9px 8px;
+    padding: 9px 34px 9px 8px;
     border: none;
     border-radius: 8px;
     background: none;

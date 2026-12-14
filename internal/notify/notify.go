@@ -179,3 +179,29 @@ func (s *Store) MarkAllRead(ctx context.Context, userID int64) error {
 	_, err := s.db.ExecContext(ctx, "UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at = 0", s.now().Unix(), userID)
 	return err
 }
+
+// Delete entfernt Hinweise eines Kontos; fremde Nummern bleiben unberührt. until ist der Zeitpunkt
+// des neuesten Hinweises, den die Oberfläche zeigte: SQLite vergibt die höchste Nummer nach dem
+// Löschen neu, ein veralteter Tab darf damit keinen neueren, ungesehenen Hinweis treffen.
+func (s *Store) Delete(ctx context.Context, userID int64, ids []int64, until int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	if len(ids) > 500 {
+		ids = ids[:500]
+	}
+	args := []any{userID, until}
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	_, err := s.db.ExecContext(ctx, `DELETE FROM notifications WHERE user_id = ? AND created_at <= ? AND id IN (`+
+		strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)`, args...)
+	return err
+}
+
+// DeleteAll entfernt alle Hinweise eines Kontos bis until, auch ungelesene und solche, die die
+// Liste nicht mehr zeigt. Was danach kam, bleibt.
+func (s *Store) DeleteAll(ctx context.Context, userID, until int64) error {
+	_, err := s.db.ExecContext(ctx, "DELETE FROM notifications WHERE user_id = ? AND created_at <= ?", userID, until)
+	return err
+}

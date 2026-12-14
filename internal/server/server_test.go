@@ -658,6 +658,24 @@ func TestNotificationRoutes(t *testing.T) {
 	if st, _ := e.raw("POST", "/api/notifications/read", map[string]any{"all": true}, false); st != 403 {
 		t.Fatalf("without csrf header: %d", st)
 	}
+	until := first["createdAt"]
+	if st, _ := e.raw("POST", "/api/notifications/delete", map[string]any{"all": true, "until": until}, false); st != 403 {
+		t.Fatalf("delete without csrf header: %d", st)
+	}
+	if st, _ := e.call("POST", "/api/notifications/delete", map[string]any{"ids": []any{first["id"]}, "until": until}); st != 200 {
+		t.Fatalf("delete one: %d", st)
+	}
+	_, body = e.call("GET", "/api/notifications", nil)
+	if items, _ := body["items"].([]any); len(items) != 1 {
+		t.Fatalf("after delete: %v", body)
+	}
+	if st, _ := e.call("POST", "/api/notifications/delete", map[string]any{"all": true, "until": until}); st != 200 {
+		t.Fatalf("delete all: %d", st)
+	}
+	_, body = e.call("GET", "/api/notifications", nil)
+	if items, _ := body["items"].([]any); len(items) != 0 {
+		t.Fatalf("after delete all: %v", body)
+	}
 }
 
 func TestAbout(t *testing.T) {

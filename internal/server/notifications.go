@@ -41,3 +41,28 @@ func (s *Server) handleNotificationsRead(w http.ResponseWriter, r *http.Request)
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
+
+// handleNotificationsDelete entfernt Hinweise: bestimmte oder alle, immer nur bis zum neuesten, den
+// die Oberfläche zeigte (until, Unix-Sekunden).
+func (s *Server) handleNotificationsDelete(w http.ResponseWriter, r *http.Request) {
+	u, _ := auth.UserFrom(r.Context())
+	var req struct {
+		IDs   []int64 `json:"ids"`
+		All   bool    `json:"all"`
+		Until int64   `json:"until"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	var err error
+	if req.All {
+		err = s.o.Notify.DeleteAll(r.Context(), u.ID, req.Until)
+	} else {
+		err = s.o.Notify.Delete(r.Context(), u.ID, req.IDs, req.Until)
+	}
+	if err != nil {
+		s.internal(w, "delete notifications", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}

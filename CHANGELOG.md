@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Notifications in the bell can be removed: one by one with the cross (or the context menu), or all at once with the trash icon at the top of the list. Before, they could only be marked as read.
+
 ## 0.9.18
 
 - The icon of the installed app (phone and desktop) now follows your own logo, as do notifications. Any shape works; FerrumNix puts the logo on a square background that fits it. Android picks up the new icon by itself after a while, on the iPhone remove the app and add it to the home screen again.

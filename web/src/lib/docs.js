@@ -190,6 +190,10 @@ export function docEditKind(d, pdfOk) {
 export const listNotifications = (limit = 30) => api('GET', '/notifications' + q({ limit }))
 export const markNotificationsRead = (ids) =>
   api('POST', '/notifications/read', ids === 'all' ? { all: true } : { ids })
+// deleteNotifications entfernt Hinweise (Nummern oder 'all'), höchstens bis zum Zeitpunkt until des
+// neuesten gezeigten: was seither kam, bleibt.
+export const deleteNotifications = (ids, until) =>
+  api('POST', '/notifications/delete', ids === 'all' ? { all: true, until } : { ids, until })
 
 // emptyRule ist eine neue Regel mit allen Feldern des Vertrags.
 export function emptyRule() {
