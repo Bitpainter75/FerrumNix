@@ -603,3 +603,103 @@ func TestPhotoThumbJob(t *testing.T) {
 		t.Fatalf("status: %+v", st)
 	}
 }
+
+// TestPhotoLibraryLarge: eine große Bibliothek (lange Bauzeit) wird nach Ablauf noch gezeigt und
+// im Hintergrund erneuert; geänderte Fotoordner gelten trotzdem sofort.
+func TestPhotoLibraryLarge(t *testing.T) {
+	e := newEnv(t)
+	a := e.personal(e.anna)
+	ctx := context.Background()
+	add := func(dir, name string) {
+		e.upload(e.anna, a.ID, dir, name, string(photoJPEG(t, "Canon", "Canon EOS R5", "2022:08:27 14:00:00")))
+		if _, err := e.m.index.Scan(ctx, a, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("Fotos", "a.jpg")
+	add("Andere", "x.jpg")
+	add("Andere", "y.jpg")
+	add("Andere", "z.jpg")
+	roots := func(p string) {
+		e.do(e.anna, "PUT", "/photos/roots", map[string]any{"roots": []map[string]any{{"area": a.ID, "path": p}}})
+	}
+	// Ohne den Helfer photos, der die Bibliothek vorher verwirft.
+	get := func() (r struct{ Total int }) {
+		e.do(e.anna, "GET", "/photos", nil).json(t, &r)
+		return r
+	}
+	roots("Fotos")
+	if r := get(); r.Total != 1 {
+		t.Fatalf("first: %d", r.Total)
+	}
+	e.m.photos.mu.Lock()
+	e.m.photos.libs[e.anna.ID].took = 2 * time.Second
+	e.m.photos.mu.Unlock()
+	add("Fotos", "b.jpg")
+	e.m.photoMetaChanged()
+	if r := get(); r.Total != 1 {
+		t.Fatalf("large library should still show the old state: %d", r.Total)
+	}
+	for i := 0; ; i++ {
+		if r := get(); r.Total == 2 {
+			break
+		}
+		if i > 200 {
+			t.Fatal("library was not rebuilt in the background")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	e.m.photos.mu.Lock()
+	e.m.photos.libs[e.anna.ID].took = 2 * time.Second
+	e.m.photos.mu.Unlock()
+	roots("Andere")
+	if r := get(); r.Total != 3 {
+		t.Fatalf("changed folders must count at once: %d", r.Total)
+	}
+}
+
+// TestExtractPendingPlain: Fotos kommen mit ihrem Namen in die Suche, ohne geöffnet zu werden;
+// Text dazwischen wird gelesen, und ein Bild mit erkanntem Text behält ihn.
+func TestExtractPendingPlain(t *testing.T) {
+	e := newEnv(t)
+	a := e.personal(e.anna)
+	ctx := context.Background()
+	e.upload(e.anna, a.ID, "F", "strand.jpg", "kein echtes Bild")
+	e.upload(e.anna, a.ID, "F", "notiz.txt", "Leuchtturm")
+	e.upload(e.anna, a.ID, "F", "zelten.nef", "x")
+	e.upload(e.anna, a.ID, "F", "beleg.jpg", "scan")
+	if _, err := e.m.index.Scan(ctx, a, ""); err != nil {
+		t.Fatal(err)
+	}
+	root, err := e.m.areas.Open(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := root.Stat("F/beleg.jpg")
+	root.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(`INSERT INTO documents(area_id, path, status, added_at, ocr_text, ocr_sig)
+		VALUES(?, 'F/beleg.jpg', 'filed', 0, 'Quittung', ?)`, a.ID, fileSig(st)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec("UPDATE files SET text_state = 0"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.index.ExtractPending(ctx, 0); err != nil {
+		t.Fatal(err)
+	}
+	var open int
+	e.db.QueryRow("SELECT count(*) FROM files WHERE text_state = 0").Scan(&open)
+	if open != 0 {
+		t.Fatalf("%d entries still pending", open)
+	}
+	for _, w := range []string{"strand", "Leuchtturm", "zelten", "Quittung"} {
+		var n int
+		e.db.QueryRow("SELECT count(*) FROM files_fts WHERE files_fts MATCH ?", w).Scan(&n)
+		if n != 1 {
+			t.Errorf("%s: %d hits", w, n)
+		}
+	}
+}

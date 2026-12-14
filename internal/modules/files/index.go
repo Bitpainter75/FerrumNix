@@ -38,6 +38,7 @@ type Indexer struct {
 	mu     sync.Mutex // ein Abgleich zur Zeit
 	pdfBin string     // pdftotext, falls vorhanden
 
+	textMu  sync.Mutex // ein Textleser zur Zeit (Start, Job und Anstoß lesen sonst dasselbe doppelt)
 	verOnce sync.Mutex // upgradeTextVersion einmal je Prozess
 	verDone bool
 }
@@ -292,6 +293,8 @@ func (ix *Indexer) loadIndexed(ctx context.Context, areaID int64, sub string) (m
 // ExtractPending liest den Text aller ausstehenden Einträge und schreibt ihn in den Suchindex.
 // limit 0 heißt: alle.
 func (ix *Indexer) ExtractPending(ctx context.Context, limit int) (int, error) {
+	ix.textMu.Lock()
+	defer ix.textMu.Unlock()
 	q := `SELECT f.id, f.area_id, f.path, f.name, f.is_dir FROM files f WHERE f.text_state = ? ORDER BY f.id`
 	if limit > 0 {
 		q += " LIMIT " + itoa(limit)
@@ -320,38 +323,66 @@ func (ix *Indexer) ExtractPending(ctx context.Context, limit int) (int, error) {
 		return 0, err
 	}
 
+	write := func(tx *sql.Tx, id int64, name, body string, state int) error {
+		_, err := tx.ExecContext(ctx, "DELETE FROM files_fts WHERE rowid = ?", id)
+		if err == nil {
+			_, err = tx.ExecContext(ctx, "INSERT INTO files_fts(rowid, name, body) VALUES(?, ?, ?)", id, searchableName(name), body)
+		}
+		if err == nil {
+			_, err = tx.ExecContext(ctx, "UPDATE files SET text_state = ? WHERE id = ?", state, id)
+		}
+		return err
+	}
 	areaCache := map[int64]Area{}
 	done := 0
+	// Ordner und Dateien ohne Textleser (Fotos, Videos, Musik) brauchen nur ihren Namen im
+	// Suchindex. Sie werden gesammelt geschrieben und nicht geöffnet: bei Hunderttausenden Fotos
+	// dauerte der erste Abgleich sonst Stunden.
+	var plain []pending
+	flush := func() error {
+		err := batched(ctx, ix.db, len(plain), func(tx *sql.Tx, i int) error {
+			return write(tx, plain[i].id, plain[i].name, "", textNone)
+		})
+		if err == nil {
+			done += len(plain)
+			plain = plain[:0]
+		}
+		return err
+	}
 	for _, p := range list {
 		if ctx.Err() != nil {
 			return done, ctx.Err()
 		}
+		if p.isDir || !ix.mayHaveText(ctx, p.area, p.path) {
+			if plain = append(plain, p); len(plain) >= 500 {
+				if err := flush(); err != nil {
+					return done, err
+				}
+			}
+			continue
+		}
+		// Vor einer Datei, deren Text erst gelesen wird, kommt das Gesammelte hinein.
+		if err := flush(); err != nil {
+			return done, err
+		}
 		body := ""
 		state := textNone
-		if !p.isDir {
-			a, ok := areaCache[p.area]
-			if !ok {
-				if a, err = ix.areas.Get(ctx, p.area); err != nil {
-					continue
-				}
-				areaCache[p.area] = a
+		a, ok := areaCache[p.area]
+		if !ok {
+			if a, err = ix.areas.Get(ctx, p.area); err != nil {
+				continue
 			}
-			if text, ok := ix.extract(ctx, a, p.path); ok {
-				body, state = text, textDone
-			}
+			areaCache[p.area] = a
+		}
+		if text, ok := ix.extract(ctx, a, p.path); ok {
+			body, state = text, textDone
 		}
 		tx, err := ix.db.BeginTx(ctx, nil)
 		if err != nil {
 			return done, err
 		}
-		_, err = tx.ExecContext(ctx, "DELETE FROM files_fts WHERE rowid = ?", p.id)
-		if err == nil {
-			_, err = tx.ExecContext(ctx, "INSERT INTO files_fts(rowid, name, body) VALUES(?, ?, ?)", p.id, searchableName(p.name), body)
-		}
-		if err == nil {
-			_, err = tx.ExecContext(ctx, "UPDATE files SET text_state = ? WHERE id = ?", state, p.id)
-		}
-		if err == nil && !p.isDir && isMarkdown(p.name) {
+		err = write(tx, p.id, p.name, body, state)
+		if err == nil && isMarkdown(p.name) {
 			// Den Linkgraph gleich mit: der Text ist ohnehin gelesen.
 			err = setLinks(ctx, tx, p.area, p.path, body)
 		}
@@ -364,7 +395,21 @@ func (ix *Indexer) ExtractPending(ctx context.Context, limit int) (int, error) {
 		}
 		done++
 	}
-	return done, nil
+	err = flush()
+	return done, err
+}
+
+// mayHaveText meldet, ob extract für die Datei überhaupt Text liefern kann. Bilder haben nur dann
+// welchen, wenn sie ein Dokument sind.
+func (ix *Indexer) mayHaveText(ctx context.Context, area int64, p string) bool {
+	ext := strings.ToLower(filepath.Ext(p))
+	if ocrImageExtensions[ext] {
+		var one int
+		err := ix.db.QueryRowContext(ctx, "SELECT 1 FROM documents WHERE trash_id IS NULL AND area_id = ? AND path = ? LIMIT 1",
+			area, p).Scan(&one)
+		return !errors.Is(err, sql.ErrNoRows)
+	}
+	return textExtensions[ext] || officeExtensions[ext] || ext == ".pdf" || isMarkdown(p)
 }
 
 // searchableName zerlegt einen Dateinamen zusätzlich an Punkten, Unterstrichen und Bindestrichen,

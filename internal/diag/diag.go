@@ -39,6 +39,9 @@ const (
 	longReqLimit = 30 * time.Minute
 	jobLimit     = 30 * time.Second
 	longJobLimit = 60 * time.Minute
+	// Der erste Abgleich eines großen NAS (Hunderttausende Dateien) darf Stunden dauern; hängt er
+	// wirklich an der Datenbank, meldet das die Probe der Datenbank.
+	scanJobLimit = 24 * time.Hour
 	dumpEvery    = 5 * time.Minute
 	notifyEvery  = time.Hour
 	slowRequest  = 2 * time.Second
@@ -267,6 +270,9 @@ func (d *Diag) check(ctx context.Context) {
 			limit := jl
 			if longJobs[s.Name] {
 				limit = longJobLimit
+			}
+			if s.Name == "files-scan" {
+				limit = scanJobLimit
 			}
 			if age := now.Sub(s.LastStart); age > limit {
 				reasons = append(reasons, fmt.Sprintf("job %s running for %s", s.Name, age.Round(time.Second)))

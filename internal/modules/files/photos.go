@@ -33,8 +33,13 @@ var (
 )
 
 const (
-	maxPhotos         = 300000           // so viele Einträge hat eine Bibliothek höchstens
+	maxPhotos         = 1000000          // so viele Einträge hat eine Bibliothek höchstens
 	photoLibTTL       = time.Minute      // so lange gilt die Bibliothek eines Kontos im Speicher
+	photoLibSlow      = time.Second      // ab dieser Bauzeit gilt eine Bibliothek als groß (siehe photoLibrary)
+	photoLibMaxTTL    = 10 * time.Minute // längste Gültigkeit einer großen Bibliothek
+	photoLibStale     = 30 * time.Minute // so alt darf eine große höchstens sein, um noch gezeigt zu werden
+	photoLibIdle      = 30 * time.Minute // ungenutzt so lange im Speicher
+	photoLibBuildMax  = 5 * time.Minute
 	photoReadBudget   = 2 * time.Second  // so lange liest eine Anfrage fehlende Angaben selbst
 	photoReadPerReq   = 40               // höchstens so viele Dateien je Anfrage
 	photoMetaRunLimit = 2 * time.Minute  // so lange liest ein Lauf des Jobs photos-meta höchstens
@@ -115,6 +120,8 @@ type photoMetaRow struct {
 
 type photoLib struct {
 	built    time.Time
+	took     time.Duration // Bauzeit
+	used     time.Time     // letzter Abruf (unter photoState.mu)
 	gen      uint64
 	entries  []photoEntry
 	byKey    map[string]int // Schlüssel (auch der Begleiter) auf die Stelle in entries
@@ -124,9 +131,12 @@ type photoLib struct {
 
 // photoState hält Bibliotheken im Speicher und den Stand des Einlesens.
 type photoState struct {
-	mu   sync.Mutex
-	gen  uint64
-	libs map[int64]*photoLib
+	mu  sync.Mutex
+	gen uint64 // steigt mit neuen Angaben aus den Dateien
+	// epoch steigt, wenn sich Fotoordner ändern: dann gilt keine Bibliothek im Speicher mehr.
+	epoch  uint64
+	libs   map[int64]*photoLib
+	builds map[int64]*photoBuild // laufender Bau je Konto
 	// Fortschritt des Jobs photos-meta
 	total, pending int
 	running, known bool
@@ -135,14 +145,50 @@ type photoState struct {
 	zips map[string]photoZip
 }
 
+// photoBuild ist ein laufender Bau, auf den mehrere Anfragen warten können.
+type photoBuild struct {
+	epoch uint64
+	done  chan struct{}
+	lib   *photoLib
+	err   error
+}
+
+// ttl: eine kleine Bibliothek gilt eine Minute, eine große umso länger, je länger ihr Bau dauert.
+func (l *photoLib) ttl() time.Duration {
+	if l.took < photoLibSlow {
+		return photoLibTTL
+	}
+	return min(max(photoLibTTL, 20*l.took), photoLibMaxTTL)
+}
+
 func photoKey(area int64, p string) string { return strconv.FormatInt(area, 10) + "\x00" + p }
 
-// photosChanged verwirft alle Bibliotheken im Speicher (neue Angaben, geänderte Ordner).
+// photosChanged verwirft alle Bibliotheken im Speicher (geänderte Fotoordner).
 func (m *Module) photosChanged() {
 	m.photos.mu.Lock()
 	m.photos.gen++
+	m.photos.epoch++
 	m.photos.libs = nil
 	m.photos.mu.Unlock()
+}
+
+// photoMetaChanged meldet neu gelesene Angaben: Bibliotheken werden neu gebaut, große zeigen
+// bis dahin noch den bisherigen Stand.
+func (m *Module) photoMetaChanged() {
+	m.photos.mu.Lock()
+	m.photos.gen++
+	m.photos.mu.Unlock()
+}
+
+// dropIdlePhotoLibs gibt den Speicher von Bibliotheken frei, die niemand mehr ansieht.
+func (m *Module) dropIdlePhotoLibs() {
+	m.photos.mu.Lock()
+	defer m.photos.mu.Unlock()
+	for id, l := range m.photos.libs {
+		if m.now().Sub(l.used) > photoLibIdle {
+			delete(m.photos.libs, id)
+		}
+	}
 }
 
 // SetPhotoMetaKicker gibt dem Modul einen Weg, das Einlesen sofort anzustoßen (main.go reicht
@@ -183,34 +229,81 @@ func cameraOf(mk, model string) string {
 // photoLibrary liefert die Bibliothek des Kontos: alle Fotos und Videos in seinen Fotoordnern,
 // die es lesen darf, mit den Angaben aus den Dateien. RAW und JPEG gleichen Namens im selben
 // Ordner sind ein Eintrag (die RAW, mit dem JPEG als Begleiter).
+//
+// Bei Hunderttausenden Fotos dauert der Bau auf einem kleinen NAS viele Sekunden. Deshalb baut je
+// Konto nur einer (gleichzeitige Anfragen warten auf dasselbe Ergebnis), und eine große Bibliothek,
+// deren Zeit um ist, wird noch gezeigt, während die neue im Hintergrund entsteht.
 func (m *Module) photoLibrary(ctx context.Context, v *Viewer) (*photoLib, error) {
+	uid := v.User.ID
 	m.photos.mu.Lock()
-	gen := m.photos.gen
-	if l := m.photos.libs[v.User.ID]; l != nil && l.gen == gen && m.now().Sub(l.built) < photoLibTTL {
-		m.photos.mu.Unlock()
-		return l, nil
-	}
-	m.photos.mu.Unlock()
-
-	roots, err := m.activeRoots(ctx, v.User, photoRootSet)
-	if err != nil {
-		return nil, err
-	}
-	lib := &photoLib{built: m.now(), gen: gen, roots: roots, byKey: map[string]int{}, complete: true}
-	if len(roots) > 0 {
-		if err := m.fillPhotoLib(ctx, v, lib); err != nil {
-			return nil, err
+	now := m.now()
+	l := m.photos.libs[uid]
+	if l != nil {
+		l.used = now
+		if l.gen == m.photos.gen && now.Sub(l.built) < l.ttl() {
+			m.photos.mu.Unlock()
+			return l, nil
 		}
 	}
-	m.photos.mu.Lock()
-	if m.photos.libs == nil {
-		m.photos.libs = map[int64]*photoLib{}
-	}
-	if m.photos.gen == gen {
-		m.photos.libs[v.User.ID] = lib
+	b := m.photos.builds[uid]
+	if b == nil || b.epoch != m.photos.epoch {
+		b = &photoBuild{epoch: m.photos.epoch, done: make(chan struct{})}
+		if m.photos.builds == nil {
+			m.photos.builds = map[int64]*photoBuild{}
+		}
+		m.photos.builds[uid] = b
+		go m.buildPhotoLib(context.WithoutCancel(ctx), v, b, m.photos.gen)
 	}
 	m.photos.mu.Unlock()
-	return lib, nil
+	if l != nil && l.took >= photoLibSlow && now.Sub(l.built) < photoLibStale {
+		return l, nil
+	}
+	select {
+	case <-b.done:
+		return b.lib, b.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// buildPhotoLib baut die Bibliothek eines Kontos und legt sie in den Speicher, wenn sich die
+// Fotoordner inzwischen nicht geändert haben.
+func (m *Module) buildPhotoLib(ctx context.Context, v *Viewer, b *photoBuild, gen uint64) {
+	ctx, cancel := context.WithTimeout(ctx, photoLibBuildMax)
+	defer cancel()
+	start := time.Now()
+	lib := &photoLib{built: m.now(), gen: gen, byKey: map[string]int{}, complete: true}
+	err := func() (err error) {
+		defer func() {
+			// Außerhalb der Anfrage fängt sonst niemand eine Panik ab.
+			if p := recover(); p != nil {
+				err = fmt.Errorf("photo library: panic: %v", p)
+			}
+		}()
+		if lib.roots, err = m.activeRoots(ctx, v.User, photoRootSet); err != nil || len(lib.roots) == 0 {
+			return err
+		}
+		return m.fillPhotoLib(ctx, v, lib)
+	}()
+	lib.took = time.Since(start)
+	m.photos.mu.Lock()
+	defer m.photos.mu.Unlock()
+	if err != nil {
+		b.err = err
+	} else {
+		b.lib = lib
+		lib.used = m.now()
+		if m.photos.epoch == b.epoch {
+			if m.photos.libs == nil {
+				m.photos.libs = map[int64]*photoLib{}
+			}
+			m.photos.libs[v.User.ID] = lib
+		}
+	}
+	if m.photos.builds[v.User.ID] == b {
+		delete(m.photos.builds, v.User.ID)
+	}
+	close(b.done)
 }
 
 func (m *Module) fillPhotoLib(ctx context.Context, v *Viewer, lib *photoLib) error {
@@ -238,6 +331,15 @@ func (m *Module) fillPhotoLib(ctx context.Context, v *Viewer, lib *photoLib) err
 	if err != nil {
 		return err
 	}
+	// Kamera, Objektiv usw. wiederholen sich: jeden Text nur einmal im Speicher halten.
+	texts := map[string]string{}
+	once := func(s string) string {
+		if t, ok := texts[s]; ok {
+			return t
+		}
+		texts[s] = s
+		return s
+	}
 	var all []photoEntry
 	var stale []int
 	for rows.Next() {
@@ -259,18 +361,26 @@ func (m *Module) fillPhotoLib(ctx context.Context, v *Viewer, lib *photoLib) err
 			continue
 		}
 		e.AreaName = a.Name
+		if strings.HasSuffix(e.Path, e.Name) {
+			e.Name = e.Path[len(e.Path)-len(e.Name):]
+		}
 		e.Dir = parentOf(e.Path)
-		e.Ext = strings.ToUpper(strings.TrimPrefix(path.Ext(e.Name), "."))
+		e.Ext = once(strings.ToUpper(strings.TrimPrefix(path.Ext(e.Name), ".")))
 		if mMtime.Valid && mMtime.Int64 == e.Mtime && mSize.Int64 == e.Size {
-			e.applyMeta(photoMetaRow{Taken: taken.Int64, Src: src.String, W: int(w.Int64), H: int(h.Int64), Make: mk.String,
-				Model: model.String, Lens: lens.String, ISO: int(iso.Int64), Aperture: aperture.Float64,
-				Exposure: exposure.String, Focal: focal.Float64, Kind: kind.String})
+			e.applyMeta(photoMetaRow{Taken: taken.Int64, Src: once(src.String), W: int(w.Int64), H: int(h.Int64), Make: once(mk.String),
+				Model: once(model.String), Lens: once(lens.String), ISO: int(iso.Int64), Aperture: aperture.Float64,
+				Exposure: once(exposure.String), Focal: focal.Float64, Kind: kind.String})
+			e.Camera = once(e.Camera)
 		} else {
 			// Bis die Datei gelesen ist: Datum aus dem Namen, sonst die Änderungszeit.
 			e.applyMeta(provisionalPhotoMeta(e.Name, e.Mtime, m.now()))
 			stale = append(stale, len(all))
 		}
 		all = append(all, e)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
 	}
 	if err := rows.Close(); err != nil {
 		return err
@@ -529,6 +639,7 @@ func (m *Module) setPhotoProgress(total, pending int, running bool) {
 
 // runPhotoMeta liest fehlende oder veraltete Angaben, höchstens photoMetaRunLimit lang.
 func (m *Module) runPhotoMeta(ctx context.Context) (string, error) {
+	m.dropIdlePhotoLibs()
 	roots, err := m.allPhotoRoots(ctx)
 	if err != nil {
 		return "", err
@@ -540,6 +651,9 @@ func (m *Module) runPhotoMeta(ctx context.Context) (string, error) {
 	files, err := m.AllMediaFiles(ctx, photoExts(), maxPhotos, roots)
 	if err != nil {
 		return "", err
+	}
+	if len(files) >= maxPhotos {
+		m.log.Warn("photo library limit reached, older files are left out", "limit", maxPhotos)
 	}
 	known := map[string][2]int64{}
 	rows, err := m.db.QueryContext(ctx, "SELECT area_id, path, mtime, size FROM photo_meta")
@@ -602,7 +716,7 @@ func (m *Module) runPhotoMeta(ctx context.Context) (string, error) {
 		}
 	}
 	m.setPhotoProgress(total, len(todo)-done, false)
-	m.photosChanged()
+	m.photoMetaChanged()
 	return fmt.Sprintf("%d photos read", done), nil
 }
 

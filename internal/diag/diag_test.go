@@ -344,7 +344,7 @@ func TestWatchdogDatabaseAndJobs(t *testing.T) {
 	d.SetJobs(func() []jobs.Status {
 		return []jobs.Status{
 			{Name: "session-cleanup", Running: true, LastStart: time.Now().Add(-time.Minute)},
-			{Name: "files-scan", Running: true, LastStart: time.Now().Add(-time.Minute)},
+			{Name: "files-scan", Running: true, LastStart: time.Now().Add(-3 * time.Hour)},
 		}
 	})
 	d.check(context.Background())
