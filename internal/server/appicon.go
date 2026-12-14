@@ -37,6 +37,20 @@ const (
 	iconMaxSize   = 4 << 20
 	iconMaxPixels = 40_000_000
 	iconEdge      = 1024 // so groß bleibt das Logo im Speicher höchstens
+
+	// Fassung der Darstellung, Teil der Version in der Adresse: erhöhen, wenn render andere Bilder
+	// liefert, sonst behalten Browser und installierte Apps die alten.
+	iconRevision = "-2"
+
+	// Was sicher sichtbar bleibt, als Radius im Verhältnis zur Kante. Android: der Standard
+	// verspricht nur 0.4, Chrome rechnet das Symbol aber so um, dass ein runder Startbildschirm bis
+	// 0.436 zeigt; mit 0.4 blieb ringsum ein breiter Rand. iPhone: die Ecken sind mit gut 22 Prozent
+	// der Kante gerundet, bis zur Diagonale sind es 0.61.
+	maskableRadius = 0.43
+	appleRadius    = 0.6
+)
+
+const (
 )
 
 // Grund hinter Logos mit durchsichtigen Stellen: der der App, für dunkle Logos weiß.
@@ -52,7 +66,8 @@ type iconSource struct {
 	bg     color.NRGBA
 	blend  bool    // der Rand des Logos hat die Farbe bg, es darf bis an die Kante reichen
 	full   bool    // deckendes, etwa quadratisches Bild ohne einheitlichen Rand: füllt die Fläche
-	radius float64 // Abstand des fernsten Punkts, der sich vom Grund abhebt, von der Mitte
+	// Kleinster Kreis um alles, was sich sichtbar vom Grund abhebt.
+	cx, cy, radius float64
 }
 
 // appIcons hält das aufbereitete Logo und die fertigen Symbole der aktuellen Version.
@@ -112,14 +127,14 @@ func (s *Server) appIcon(ctx context.Context, size int, purpose string) (data []
 	}
 	key := purpose + strconv.Itoa(size)
 	if b, ok := s.icons.rendered[key]; ok {
-		return b, version
+		return b, version + iconRevision
 	}
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, src.render(size, purpose)); err != nil {
 		return nil, ""
 	}
 	s.icons.rendered[key] = buf.Bytes()
-	return buf.Bytes(), version
+	return buf.Bytes(), version + iconRevision
 }
 
 var errIcon = errors.New("logo_type")
@@ -214,44 +229,85 @@ func (s *iconSource) analyze() {
 		s.full = opaque/area >= 0.98 && ratio > 0.9 && ratio < 1.11
 	}
 
-	cx, cy := float64(w-1)/2, float64(h-1)/2
+	s.cx, s.cy, s.radius = s.circle()
+}
+
+// circle sucht den kleinsten Kreis um die Punkte, die sich vom Grund abheben. Ein Rand fast in der
+// Farbe des Grunds zählt nicht: ihn zu beschneiden fällt nicht auf. Je Zeile genügen die äußersten
+// Punkte.
+func (s *iconSource) circle() (cx, cy, radius float64) {
+	w, h := s.img.Bounds().Dx(), s.img.Bounds().Dy()
+	shows := func(c color.NRGBA) bool {
+		if s.blend {
+			return c.A > 240 && !near(c, s.bg)
+		}
+		d := func(v, b uint8) int { // Unterschied, wie er nach dem Zeichnen auf den Grund bleibt
+			x := (int(v) - int(b)) * int(c.A) / 255
+			return max(x, -x)
+		}
+		return max(d(c.R, s.bg.R), d(c.G, s.bg.G), d(c.B, s.bg.B)) > 48
+	}
+	type point struct{ x, y float64 }
+	var pts []point
 	for y := 0; y < h; y++ {
+		first, last := -1, -1
 		for x := 0; x < w; x++ {
-			c := at(x, y)
-			if c.A <= 16 || (s.blend && (c.A <= 240 || near(c, s.bg))) {
-				continue
+			if shows(s.img.NRGBAAt(x, y)) {
+				if first < 0 {
+					first = x
+				}
+				last = x
 			}
-			s.radius = max(s.radius, math.Hypot(float64(x)-cx, float64(y)-cy))
+		}
+		if first >= 0 {
+			pts = append(pts, point{float64(first), float64(y)}, point{float64(last), float64(y)})
 		}
 	}
-	s.radius += math.Sqrt2 / 2 // bis zur Ecke des Bildpunkts, nicht nur zu seiner Mitte
+	cx, cy = float64(w-1)/2, float64(h-1)/2
+	if len(pts) == 0 {
+		return cx, cy, math.Hypot(cx, cy) + 1
+	}
+	farthest := func() (f point, d float64) {
+		for _, p := range pts {
+			if e := math.Hypot(p.x-cx, p.y-cy); e >= d {
+				f, d = p, e
+			}
+		}
+		return f, d
+	}
+	// Von der Mitte aus in immer kleineren Schritten auf den jeweils fernsten Punkt zu.
+	for i := 1; i <= 300; i++ {
+		f, _ := farthest()
+		cx += (f.x - cx) / float64(i+1)
+		cy += (f.y - cy) / float64(i+1)
+	}
+	_, radius = farthest()
+	return cx, cy, radius + math.Sqrt2/2 // bis zur Ecke des Bildpunkts, nicht nur zu seiner Mitte
 }
 
 // render setzt das Logo auf eine quadratische Fläche. purpose: "any" behält durchsichtige Stellen,
-// "maskable" (Android schneidet bis auf einen Kreis von 80 Prozent zu) und "apple" (nur die Ecken
+// "maskable" (Android schneidet rund oder als abgerundetes Quadrat zu) und "apple" (nur die Ecken
 // werden rund, Durchsichtiges würde schwarz) sind immer deckend.
 func (s *iconSource) render(size int, purpose string) image.Image {
 	w, h := float64(s.img.Bounds().Dx()), float64(s.img.Bounds().Dy())
 	dst := image.NewNRGBA(image.Rect(0, 0, size, size))
 	n := float64(size)
 	scale := n / max(w, h) // ganz eingepasst
+	mx, my := w/2, h/2     // dieser Punkt des Logos liegt in der Mitte
 	if purpose != "any" {
 		stddraw.Draw(dst, dst.Bounds(), image.NewUniform(s.bg), image.Point{}, stddraw.Src)
 		switch {
 		case s.full:
 			scale = n / min(w, h)
 		case purpose == "maskable":
-			limit := scale * 0.8
-			if s.blend {
-				limit = scale
-			}
-			scale = min(limit, 0.4*n/s.radius)
+			scale = min(scale, maskableRadius*n/s.radius)
+			mx, my = s.cx+0.5, s.cy+0.5
 		case !s.blend:
-			scale *= 0.8
+			scale = min(scale*0.94, appleRadius*n/s.radius)
 		}
 	}
 	dw, dh := max(1, math.Round(w*scale)), max(1, math.Round(h*scale))
-	x0, y0 := int(math.Round((n-dw)/2)), int(math.Round((n-dh)/2))
+	x0, y0 := int(math.Round(n/2-mx*scale)), int(math.Round(n/2-my*scale))
 	draw.CatmullRom.Scale(dst, image.Rect(x0, y0, x0+int(dw), y0+int(dh)), s.img, s.img.Bounds(), draw.Over, nil)
 	return dst
 }
@@ -340,7 +396,7 @@ func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 			for _, purpose := range []string{"any", "maskable"} {
 				for _, size := range []string{"192", "512"} {
 					icons = append(icons, map[string]string{
-						"src":     "/api/instance/icon?size=" + size + "&purpose=" + purpose + "&v=" + version,
+						"src":     "/api/instance/icon?size=" + size + "&purpose=" + purpose + "&v=" + version + iconRevision,
 						"sizes":   size + "x" + size,
 						"type":    "image/png",
 						"purpose": purpose,

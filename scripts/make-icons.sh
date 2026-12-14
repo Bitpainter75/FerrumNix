@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Erzeugt die Symbole für Startbildschirm und Browser aus branding/FerrumNix_Icon.svg, wie in
-# FerrumPix: deckend quadratisch auf dem App-Hintergrund, das Logo mittig. Bemessen wird der
-# sichtbare Inhalt (Pixel mit Deckung, ohne den durchsichtigen Rand der Zeichenfläche): seine
-# längere Seite nimmt bei "any" 86 % der Kante ein, bei "maskable" 72 % (Android schneidet rund
-# oder als Squircle zu und braucht einen sicheren Innenbereich). Braucht rsvg-convert und
-# ImageMagick.
+# Erzeugt die eingebauten Symbole für Startbildschirm und Browser aus branding/FerrumNix_Icon.svg.
+# Bemessen wird der sichtbare Inhalt (Pixel mit Deckung, ohne den durchsichtigen Rand der
+# Zeichenfläche), Anteile wie beim eigenen Logo (internal/server/appicon.go): "any" durchsichtig
+# und fast randlos, "maskable" so groß, wie es ein runder Startbildschirm auf Android ganz zeigt,
+# "apple" knapp bis an die gerundeten Ecken, beide deckend auf dem Grund der App. Nach einer
+# Änderung die Nummer hinter ?v= in manifest.webmanifest, index.html und office.html erhöhen.
+# Braucht rsvg-convert und ImageMagick.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SRC=branding/FerrumNix_Icon.svg
@@ -18,16 +19,16 @@ rsvg-convert -w 2048 -h 2048 -o "$TMP/big.png" "$SRC"
 geo=$(magick "$TMP/big.png" -alpha extract -threshold 12% -format '%@' info:)
 magick "$TMP/big.png" -crop "$geo" +repage "$TMP/content.png"
 
-icon() { # Größe, Anteil in Prozent, Zieldatei
-  local size=$1 pct=$2 dst=$3
+icon() { # Größe, Anteil in Prozent, Grund, Zieldatei
+  local size=$1 pct=$2 bg=$3 dst=$4
   local inner=$(( size * pct / 100 ))
-  magick -size "${size}x${size}" "xc:$BG" \( "$TMP/content.png" -resize "${inner}x${inner}" \) \
-    -gravity center -composite -alpha off -strip "PNG24:$dst"
+  magick -size "${size}x${size}" "xc:$bg" \( "$TMP/content.png" -resize "${inner}x${inner}" \) \
+    -gravity center -composite -strip "$dst"
 }
 
-icon 192 86 "$OUT/icon-192.png"
-icon 512 86 "$OUT/icon-512.png"
-icon 180 86 "$OUT/apple-touch-icon.png"
-icon 192 72 "$OUT/icon-maskable-192.png"
-icon 512 72 "$OUT/icon-maskable-512.png"
+icon 192 97 none "PNG32:$OUT/icon-192.png"
+icon 512 97 none "PNG32:$OUT/icon-512.png"
+icon 180 94 "$BG" "PNG24:$OUT/apple-touch-icon.png"
+icon 192 76 "$BG" "PNG24:$OUT/icon-maskable-192.png"
+icon 512 76 "$BG" "PNG24:$OUT/icon-maskable-512.png"
 echo "Symbole geschrieben nach $OUT"

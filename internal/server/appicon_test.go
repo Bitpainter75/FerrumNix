@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"image/png"
 	"io"
+	"math"
 	"net/http"
 	"strings"
 	"testing"
@@ -70,13 +71,25 @@ func TestIconSource(t *testing.T) {
 			if c.A != 255 {
 				t.Fatalf("maskable not opaque at %d,%d", x, y)
 			}
-			if dx*dx+dy*dy > 210*210 && !near(c, iconLight) {
+			if dx*dx+dy*dy > 223*223 && !near(c, iconLight) {
 				t.Fatalf("outside the safe circle at %d,%d: %v", x, y, c)
 			}
 		}
 	}
 	if !near(at(m, 290, 290), black) {
 		t.Fatal("logo not centred")
+	}
+	// Es füllt den sichtbaren Kreis (0.436 der Kante) auch aus: sonst bliebe ringsum ein breiter Rand.
+	far := 0.0
+	for y := 0; y < 512; y++ {
+		for x := 0; x < 512; x++ {
+			if near(at(m, x, y), black) {
+				far = max(far, math.Hypot(float64(x)-255.5, float64(y)-255.5))
+			}
+		}
+	}
+	if far < 214 {
+		t.Fatalf("logo too small: %v", far)
 	}
 	// Einfarbige Fläche: darf nicht in gleichfarbigem Grund verschwinden.
 	s, err = decodeIcon(pngOf(t, 50, 50, func(x, y int) color.NRGBA { return orange }))
