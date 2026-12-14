@@ -18,6 +18,7 @@
 - Calendar: events from Outlook with another time zone (invitations, imported files) were shown at the wrong time when Outlook used its own names for time zones.
 - Calendar: importing an .ics file skips single unreadable entries instead of refusing the whole file.
 - Calendar: a new account could start with two calendars of the same name.
+- Phone: on devices with a gesture bar at the bottom, cover, title and buttons of the player bar sat too high, so that the progress line ran across them. The space for the gesture bar was counted twice; the same is fixed for the detail panels and the progress card of uploads.
 
 ## 0.9.18
 

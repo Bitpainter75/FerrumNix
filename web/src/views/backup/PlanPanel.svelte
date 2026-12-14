@@ -484,7 +484,7 @@
       max-height: 75dvh;
       border-radius: var(--radius-lg) var(--radius-lg) 0 0;
       box-shadow: var(--shadow);
-      padding-bottom: calc(12px + env(safe-area-inset-bottom));
+      padding-bottom: calc(12px + var(--safe-foot));
     }
 
     /* Als Blatt von unten nur mit gewähltem Plan. */

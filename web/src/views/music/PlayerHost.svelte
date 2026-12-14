@@ -59,7 +59,7 @@
 
   // Platz für die Leiste: AppFrame lässt unten so viel frei.
   $effect(() => {
-    document.documentElement.style.setProperty('--player-space', showBar ? BAR_HEIGHT + 'px' : '0px')
+    document.documentElement.style.setProperty('--player-space', showBar ? `calc(${BAR_HEIGHT}px + var(--safe-foot))` : '0px')
   })
 
   // Ohne Warteschlange kein Fenster.

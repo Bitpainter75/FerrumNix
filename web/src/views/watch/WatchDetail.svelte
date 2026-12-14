@@ -682,7 +682,7 @@
       align-self: stretch;
       border-radius: 0;
       border-width: 1px 0 0;
-      padding-bottom: calc(16px + env(safe-area-inset-bottom));
+      padding-bottom: calc(16px + var(--safe-foot));
     }
 
     .detail :global(.resizer) {

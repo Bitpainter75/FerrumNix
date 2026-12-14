@@ -743,7 +743,7 @@
 
 
     .content {
-      padding: 0 10px calc(16px + env(safe-area-inset-bottom));
+      padding: 0 10px calc(16px + var(--safe-foot));
     }
 
     /* Listen mit eigenem Rollbereich enden genau an der Oberkante von Player bzw. unterer Leiste.

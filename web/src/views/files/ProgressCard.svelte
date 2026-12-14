@@ -79,7 +79,7 @@
   .progress-card {
     position: fixed;
     right: 16px;
-    bottom: calc(16px + var(--foot-offset, 0px) + env(safe-area-inset-bottom, 0px));
+    bottom: calc(16px + var(--foot-offset, 0px) + var(--safe-foot));
     z-index: 30;
     width: min(380px, calc(100vw - 32px));
     max-height: 45vh;
@@ -174,7 +174,7 @@
   /* Auf dem Handy über dem schwebenden Knopf "Neu". */
   @media (max-width: 900px) {
     .progress-card {
-      bottom: calc(80px + var(--foot-offset, 0px) + env(safe-area-inset-bottom, 0px));
+      bottom: calc(80px + var(--foot-offset, 0px) + var(--safe-foot));
     }
   }
 </style>

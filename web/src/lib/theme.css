@@ -37,6 +37,11 @@
      fluchten. */
   --gap-edge: 16px;
   --bottom-nav: 0px;
+  /* Platz für die Gestenleiste des Geräts unter allem, was ganz unten steht. Mit unterer Leiste 0:
+     --bottom-nav enthält ihn schon, doppelt gerechnet schob er den Inhalt der Player-Leiste nach
+     oben über ihren Rand (Issue 23). Wer über --bottom-nav steht, nimmt deshalb diesen Wert und nie
+     env(safe-area-inset-bottom). */
+  --safe-foot: env(safe-area-inset-bottom, 0px);
   /* Symbolleiste ganz links und Statusleiste unten. */
   --rail: 64px;
   --statusbar: 28px;
@@ -475,6 +480,7 @@ body.fnx-offline [data-write] {
 @media (max-width: 900px) {
   :root {
     --bottom-nav: calc(60px + env(safe-area-inset-bottom));
+    --safe-foot: 0px;
     --foot-offset: calc(var(--player-space, 0px) + var(--bottom-nav, 0px));
   }
 

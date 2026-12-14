@@ -93,7 +93,7 @@
     align-items: center;
     gap: 12px;
     height: var(--player-space, 72px);
-    padding: 0 12px env(safe-area-inset-bottom);
+    padding: 0 12px var(--safe-foot);
     background: var(--surface);
     border-top: 1px solid var(--border);
     box-shadow: 0 -4px 16px rgb(0 0 0 / 0.18);
