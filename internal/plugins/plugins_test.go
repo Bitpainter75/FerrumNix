@@ -511,17 +511,68 @@ func TestNetworks(t *testing.T) {
 	if !e.m.allowedFrom(ctx, "192.168.178.5") || e.m.allowedFrom(ctx, "8.8.8.8") {
 		t.Fatal("default networks")
 	}
-	if _, err := e.m.SetNetworks(ctx, []string{"10.8.0.0/24", " "}); err != nil {
+	if _, err := e.m.SetNetworks(ctx, []string{"10.8.0.0/24", " "}, "10.8.0.7"); err != nil {
 		t.Fatal(err)
 	}
 	if e.m.allowedFrom(ctx, "192.168.178.5") || !e.m.allowedFrom(ctx, "10.8.0.7") || !e.m.allowedFrom(ctx, "::ffff:10.8.0.7") {
 		t.Fatal("custom networks")
 	}
-	if _, err := e.m.SetNetworks(ctx, []string{"nonsense"}); err != ErrBadNetwork {
+	if _, err := e.m.SetNetworks(ctx, []string{"nonsense"}, "10.8.0.7"); err != ErrBadNetwork {
 		t.Fatalf("bad network: %v", err)
 	}
-	if _, err := e.m.SetNetworks(ctx, nil); err != nil || !e.m.allowedFrom(ctx, "192.168.178.5") {
+	if _, err := e.m.SetNetworks(ctx, nil, "10.8.0.7"); err != nil || !e.m.allowedFrom(ctx, "192.168.178.5") {
 		t.Fatal("reset to defaults")
+	}
+}
+
+// Ändern geht nur aus einem erlaubten Netz, sonst trüge ein Administrator-Konto von außen seine
+// eigene Adresse ein und umginge damit die Netzregel. Ansehen geht von überall.
+func TestAdminOnlyFromAllowedNetworks(t *testing.T) {
+	e := newEnv(t)
+	h := e.m.AdminHandler()
+	call := func(ip, method, path, body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, as(e.admin, ip, method, path, strings.NewReader(body)))
+		return rec
+	}
+	const open = `{"networks":["0.0.0.0/0"]}`
+	for _, c := range [][3]string{
+		{"PUT", "/networks", open}, {"POST", "/preview", `{}`}, {"POST", "/", `{}`}, {"POST", "/linux/repair", `{}`},
+		{"POST", "/linux/approve", ""}, {"PUT", "/linux/enabled", `{}`}, {"DELETE", "/linux", ""},
+		{"PUT", "/linux/secrets/ssh", `{}`}, {"DELETE", "/linux/secrets/ssh", ""}, {"POST", "/linux/secrets/ssh/generate", ""},
+		{"POST", "/linux/jobs/x/run", ""},
+	} {
+		for _, ip := range []string{"8.8.8.8", ""} {
+			if rec := call(ip, c[0], c[1], c[2]); rec.Code != 403 || !strings.Contains(rec.Body.String(), "plugin_admin_network") {
+				t.Errorf("%s %s from %q: %d %s", c[0], c[1], ip, rec.Code, rec.Body)
+			}
+		}
+	}
+	if rec := call("8.8.8.8", "GET", "/networks", ""); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"canChange":false`) {
+		t.Fatalf("view from outside: %d %s", rec.Code, rec.Body)
+	}
+	if e.m.allowedFrom(context.Background(), "8.8.8.8") {
+		t.Fatal("networks changed from outside")
+	}
+	// Die eigene Adresse muss in der neuen Liste bleiben.
+	if rec := call("192.168.1.5", "PUT", "/networks", `{"networks":["10.8.0.0/24"]}`); rec.Code != 400 || !strings.Contains(rec.Body.String(), "plugin_network_lockout") {
+		t.Fatalf("lockout: %d %s", rec.Code, rec.Body)
+	}
+	for range 2 { // gleiche Liste noch einmal: kein zweiter Hinweis
+		if rec := call("192.168.1.5", "PUT", "/networks", `{"networks":["192.168.1.0/24"]}`); rec.Code != 200 {
+			t.Fatalf("change: %d %s", rec.Code, rec.Body)
+		}
+	}
+	_, list, err := e.notes.List(context.Background(), e.admin.ID, 10)
+	if err != nil || len(list) != 1 || !strings.Contains(list[0].Body, "192.168.1.0/24") {
+		t.Fatalf("notification: %v %+v", err, list)
+	}
+	a, err := e.m.Audit(context.Background(), "", 10)
+	if err != nil || len(a) != 1 || a[0].Method != "NETWORKS" || a[0].Username != "admin" {
+		t.Fatalf("audit: %v %+v", err, a)
+	}
+	if err := ResetNetworks(context.Background(), e.m.o.DB); err != nil || !e.m.allowedFrom(context.Background(), "10.1.1.1") {
+		t.Fatalf("reset: %v", err)
 	}
 }
 

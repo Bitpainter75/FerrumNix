@@ -29,6 +29,8 @@
   let adding = $state(null) // { url, code, preview, busy, error }
   let shownKey = $state(null) // { name, publicKey }
   let lang = $derived(currentLanguage())
+  // Von außerhalb der erlaubten Netze nur ansehen (der Server weist Änderungen dort ab).
+  let locked = $derived(nets?.canChange === false)
 
   const when = (iso) => (iso ? relativeTime(Date.parse(iso) / 1000, lang) : '')
 
@@ -51,14 +53,15 @@
   onMount(load)
 
   async function after(fn) {
+    let failed = ''
     try {
       await fn()
-      error = ''
     } catch (err) {
-      error = errorText(err)
+      failed = errorText(err)
     }
     await load()
     if (open) await loadDetails(open)
+    if (failed) error = failed // erst jetzt: load() leert die Meldung
     refreshPlugins()
   }
 
@@ -133,9 +136,9 @@
     try {
       const lines = reset ? [] : netText.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean)
       await adminSetNetworks(lines)
-      error = ''
     } catch (err) {
-      error = errorText(err)
+      error = errorText(err) // die Eingabe bleibt zum Verbessern stehen
+      return
     }
     await load()
   }
@@ -174,12 +177,13 @@
   }
 </script>
 
-<PageBar icon={icon || 'puzzle'} title={t('plugins.title')} newLabel={t('plugins.add')} onnew={() => (adding = { url: '', code: '', preview: null, busy: false, error: '' })}>
+<PageBar icon={icon || 'puzzle'} title={t('plugins.title')} newLabel={t('plugins.add')} onnew={locked ? undefined : () => (adding = { url: '', code: '', preview: null, busy: false, error: '' })}>
   {#snippet tools()}
     <button title={t('files.refresh')} aria-label={t('files.refresh')} onclick={load}><Icon name="refresh" size={18} /></button>
   {/snippet}
 </PageBar>
 <p class="dim bk-small" style="margin-top: -4px">{t('plugins.intro')}</p>
+{#if locked}<p class="warn-text">{t('plugins.locked', { ip: nets.yourAddress || '?' })}</p>{/if}
 {#if error}<p class="error">{error}</p>{/if}
 
 {#if list}
@@ -198,10 +202,10 @@
           {/if}
         </div>
         <div class="bk-row-actions">
-          {#if p.needsRights}<button title={t('plugins.approve')} onclick={() => approve(p)}><Icon name="check" size={16} /></button>{/if}
-          <button title={p.enabled ? t('plugins.disable') : t('plugins.enable')} onclick={() => after(() => adminSetEnabled(p.id, !p.enabled))}><Icon name={p.enabled ? 'pause' : 'play'} size={16} /></button>
+          {#if p.needsRights}<button title={t('plugins.approve')} disabled={locked} onclick={() => approve(p)}><Icon name="check" size={16} /></button>{/if}
+          <button title={p.enabled ? t('plugins.disable') : t('plugins.enable')} disabled={locked} onclick={() => after(() => adminSetEnabled(p.id, !p.enabled))}><Icon name={p.enabled ? 'pause' : 'play'} size={16} /></button>
           <button title={t('plugins.details')} onclick={() => toggle(p.id)}><Icon name={open === p.id ? 'chevron-up' : 'chevron-down'} size={16} /></button>
-          <button title={t('plugins.remove')} onclick={() => remove(p)}><Icon name="trash" size={16} /></button>
+          <button title={t('plugins.remove')} disabled={locked} onclick={() => remove(p)}><Icon name="trash" size={16} /></button>
         </div>
       </div>
       {#if open === p.id}
@@ -215,11 +219,11 @@
             <ul class="rights">
               {#each rightsOf(p.pending, lang) as r, i (i)}<li>{t(r.key, r.params)}</li>{/each}
             </ul>
-            <button class="accent" onclick={() => approve(p)}>{t('plugins.approve')}</button>
+            <button class="accent" disabled={locked} onclick={() => approve(p)}>{t('plugins.approve')}</button>
           {/if}
 
           <div class="row">
-            <button onclick={() => repair(p)}>{t('plugins.repair')}</button>
+            <button disabled={locked} onclick={() => repair(p)}>{t('plugins.repair')}</button>
           </div>
           <p class="dim bk-small">{t('plugins.repairHint')}</p>
 
@@ -231,10 +235,10 @@
                   <span class="bk-dot {s.set ? 'ok' : ''}"></span>
                   <span class="grow">{secretLabel(p, s.name)} <span class="dim bk-small">{s.set ? t('plugins.secretSet', { when: when(s.updated) }) : t('plugins.secretMissing')}</span></span>
                   {#if secretType(p, s.name) === 'ssh-key'}
-                    <button title={t('plugins.generateKey')} onclick={() => generate(p, s.name)}><Icon name="key" size={16} /></button>
+                    <button title={t('plugins.generateKey')} disabled={locked} onclick={() => generate(p, s.name)}><Icon name="key" size={16} /></button>
                   {/if}
-                  <button title={t('plugins.setSecret')} onclick={() => setSecret(p, s.name)}><Icon name="edit" size={16} /></button>
-                  {#if s.set}<button title={t('backup.delete')} onclick={() => removeSecret(p, s.name)}><Icon name="trash" size={16} /></button>{/if}
+                  <button title={t('plugins.setSecret')} disabled={locked} onclick={() => setSecret(p, s.name)}><Icon name="edit" size={16} /></button>
+                  {#if s.set}<button title={t('backup.delete')} disabled={locked} onclick={() => removeSecret(p, s.name)}><Icon name="trash" size={16} /></button>{/if}
                 </li>
               {/each}
             </ul>
@@ -248,7 +252,7 @@
                 <li>
                   <span class="bk-dot {j.lastStart ? (j.lastOk ? 'ok' : 'error') : ''}"></span>
                   <span class="grow">{textIn(j.label, lang) || j.job} <span class="dim bk-small">{[t('plugins.every', { every: j.every }), j.lastStart ? when(j.lastStart) : '', j.message].filter(Boolean).join(' · ')}</span></span>
-                  <button title={t('plugins.runNow')} onclick={() => after(() => adminRunJob(p.id, j.job))}><Icon name="play" size={16} /></button>
+                  <button title={t('plugins.runNow')} disabled={locked} onclick={() => after(() => adminRunJob(p.id, j.job))}><Icon name="play" size={16} /></button>
                 </li>
               {/each}
             </ul>
@@ -267,10 +271,10 @@
   <div class="card detail">
     <h3>{t('plugins.networks')}</h3>
     <p class="dim bk-small">{t('plugins.networksIntro', { ip: nets.yourAddress || '?' })}</p>
-    <textarea class="bk-mono" rows="5" bind:value={netText}></textarea>
+    <textarea class="bk-mono" rows="5" readonly={locked} bind:value={netText}></textarea>
     <div class="row">
-      <button class="accent" onclick={() => saveNetworks(false)}>{t('plugins.save')}</button>
-      <button onclick={() => saveNetworks(true)}>{t('plugins.networksReset')}</button>
+      <button class="accent" disabled={locked} onclick={() => saveNetworks(false)}>{t('plugins.save')}</button>
+      <button disabled={locked} onclick={() => saveNetworks(true)}>{t('plugins.networksReset')}</button>
     </div>
   </div>
 {/if}

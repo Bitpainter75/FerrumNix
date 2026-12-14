@@ -6,6 +6,7 @@
 - The account menu at the top right now lists every page of your account. Sign in with a passkey, Change password and the order of the navigation were missing there and could only be reached through the sidebar of the account area.
 - Text recognition: new version of the tool behind it (OCRmyPDF 17 instead of 16), with many fixes for damaged, cropped and unusual PDFs. Documents that are already recognized stay as they are.
 - Image: based on Alpine 3.25 with newer versions of the tools for backups, transfers, PDFs, mails as PDF, music and videos; the libraries of FerrumNix itself are up to date as well.
+- Plugins: the Plugins page can now only be changed from the allowed networks; from outside you can view it, but not change the list of networks, pair plugins or set credentials. Before, an administrator account was enough to add any network from outside. A list that would lock you out is refused, every change goes into the log, and all administrators get a notification when the networks change. If nothing else helps, `ferrumnix reset-plugin-networks` on the server puts the list back to private networks.
 
 FerrumTix (the plugin for servers):
 

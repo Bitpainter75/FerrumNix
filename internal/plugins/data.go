@@ -287,8 +287,19 @@ func (m *Manager) Networks(ctx context.Context) []string {
 // ErrBadNetwork: ein Eintrag ist kein Netz in CIDR-Schreibweise.
 var ErrBadNetwork = errors.New("plugin_bad_network")
 
-// SetNetworks speichert die erlaubten Netze; eine leere Liste stellt die Vorgabe wieder her.
-func (m *Manager) SetNetworks(ctx context.Context, list []string) ([]string, error) {
+// ErrLockout: die neue Liste enthielte die Adresse nicht, von der aus sie gespeichert wird.
+var ErrLockout = errors.New("plugin_network_lockout")
+
+// ResetNetworks stellt die Vorgabe der erlaubten Netze wieder her (Notfallbefehl auf dem Server).
+func ResetNetworks(ctx context.Context, db *sql.DB) error {
+	_, err := db.ExecContext(ctx, `DELETE FROM plugin_config WHERE key = ?`, networksKey)
+	return err
+}
+
+// SetNetworks speichert die erlaubten Netze; eine leere Liste stellt die Vorgabe wieder her. from
+// ist die Adresse, von der aus gespeichert wird: sie muss danach noch erlaubt sein, sonst käme
+// niemand mehr an die Einstellung.
+func (m *Manager) SetNetworks(ctx context.Context, list []string, from string) ([]string, error) {
 	clean := []string{}
 	for _, s := range list {
 		s = strings.TrimSpace(s)
@@ -301,8 +312,15 @@ func (m *Manager) SetNetworks(ctx context.Context, list []string) ([]string, err
 		}
 		clean = append(clean, pfx.Masked().String())
 	}
+	effective := clean
 	if len(clean) == 0 {
-		_, err := m.o.DB.ExecContext(ctx, `DELETE FROM plugin_config WHERE key = ?`, networksKey)
+		effective = defaultNetworks
+	}
+	if !inNetworks(effective, from) {
+		return nil, ErrLockout
+	}
+	if len(clean) == 0 {
+		err := ResetNetworks(ctx, m.o.DB)
 		return m.Networks(ctx), err
 	}
 	b, _ := json.Marshal(clean)
@@ -312,12 +330,17 @@ func (m *Manager) SetNetworks(ctx context.Context, list []string) ([]string, err
 
 // allowedFrom sagt, ob die Absenderadresse in einem erlaubten Netz liegt.
 func (m *Manager) allowedFrom(ctx context.Context, ip string) bool {
+	return inNetworks(m.Networks(ctx), ip)
+}
+
+// inNetworks sagt, ob ip in einem der Netze liegt.
+func inNetworks(networks []string, ip string) bool {
 	addr, err := netip.ParseAddr(ip)
 	if err != nil {
 		return false
 	}
 	addr = addr.Unmap()
-	for _, n := range m.Networks(ctx) {
+	for _, n := range networks {
 		if pfx, err := netip.ParsePrefix(n); err == nil && pfx.Contains(addr) {
 			return true
 		}

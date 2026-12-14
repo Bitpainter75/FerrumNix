@@ -18,6 +18,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -47,7 +48,8 @@ func errorStatus(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrUnreachable):
 		writeError(w, http.StatusBadGateway, ErrUnreachable.Error())
 	case errors.Is(err, ErrBadURL), errors.Is(err, ErrManifest), errors.Is(err, ErrPairing),
-		errors.Is(err, ErrNoPending), errors.Is(err, ErrBadSecret), errors.Is(err, ErrBadNetwork):
+		errors.Is(err, ErrNoPending), errors.Is(err, ErrBadSecret), errors.Is(err, ErrBadNetwork),
+		errors.Is(err, ErrLockout):
 		writeError(w, http.StatusBadRequest, err.Error())
 	default:
 		writeError(w, http.StatusInternalServerError, "internal")
@@ -653,7 +655,30 @@ func (m *Manager) notifyFromPlugin(ctx context.Context, p plugin, title Text, li
 
 // --- Verwaltung: /api/admin/plugins/... (nur Administratoren, im Server davor geprüft) ---
 
+// auditAdmin schreibt eine Änderung der Verwaltung ins Protokoll. detail trägt nie einen Wert
+// eines Zugangs, nur dessen Namen.
+func (m *Manager) auditAdmin(r *http.Request, method, plugin, detail string) {
+	u, _ := auth.UserFrom(r.Context())
+	m.audit(r.Context(), AuditEntry{UserID: u.ID, Username: u.Username, Plugin: plugin, Method: method, Detail: detail})
+}
+
+// networksChanged hält eine Änderung der erlaubten Netze fest und sagt es allen Administratoren:
+// wer sie ändert, entscheidet, von wo aus die Server bedienbar sind.
+func (m *Manager) networksChanged(r *http.Request, before, after []string) {
+	if slices.Equal(before, after) {
+		return
+	}
+	u, _ := auth.UserFrom(r.Context())
+	m.auditAdmin(r, "NETWORKS", "", strings.Join(after, ", "))
+	m.notifyAdmins(context.WithoutCancel(r.Context()), "", nil, Text{
+		"de": u.Username + " hat die erlaubten Netze der Plugins geändert: " + strings.Join(after, ", "),
+		"en": u.Username + " changed the allowed networks of the plugins: " + strings.Join(after, ", "),
+	}, "/m/plugins")
+}
+
 // AdminHandler ist die Verwaltung der Plugins. Die Wege sind relativ zu /api/admin/plugins.
+// Ansehen geht von überall, ändern nur aus den erlaubten Netzen: sonst trüge ein Angreifer mit
+// einem Administrator-Konto einfach seine eigene Adresse ein und käme so an die Server.
 func (m *Manager) AdminHandler() http.Handler {
 	mux := http.NewServeMux()
 	decode := func(w http.ResponseWriter, r *http.Request, v any) bool {
@@ -720,6 +745,7 @@ func (m *Manager) AdminHandler() http.Handler {
 			errorStatus(w, err)
 			return
 		}
+		m.auditAdmin(r, "APPROVE", r.PathValue("id"), "")
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("PUT /{id}/enabled", func(w http.ResponseWriter, r *http.Request) {
@@ -733,6 +759,11 @@ func (m *Manager) AdminHandler() http.Handler {
 			errorStatus(w, err)
 			return
 		}
+		method := "DISABLE"
+		if body.Enabled {
+			method = "ENABLE"
+		}
+		m.auditAdmin(r, method, r.PathValue("id"), "")
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("DELETE /{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -764,6 +795,7 @@ func (m *Manager) AdminHandler() http.Handler {
 			errorStatus(w, err)
 			return
 		}
+		m.auditAdmin(r, "SECRET SET", r.PathValue("id"), r.PathValue("name"))
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("DELETE /{id}/secrets/{name}", func(w http.ResponseWriter, r *http.Request) {
@@ -771,6 +803,7 @@ func (m *Manager) AdminHandler() http.Handler {
 			errorStatus(w, err)
 			return
 		}
+		m.auditAdmin(r, "SECRET DELETE", r.PathValue("id"), r.PathValue("name"))
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("POST /{id}/secrets/{name}/generate", func(w http.ResponseWriter, r *http.Request) {
@@ -779,6 +812,7 @@ func (m *Manager) AdminHandler() http.Handler {
 			errorStatus(w, err)
 			return
 		}
+		m.auditAdmin(r, "SECRET KEY", r.PathValue("id"), r.PathValue("name"))
 		writeJSON(w, http.StatusOK, map[string]string{"publicKey": pub})
 	})
 	mux.HandleFunc("GET /{id}/jobs", func(w http.ResponseWriter, r *http.Request) {
@@ -809,8 +843,9 @@ func (m *Manager) AdminHandler() http.Handler {
 		writeJSON(w, http.StatusOK, a)
 	})
 	mux.HandleFunc("GET /networks", func(w http.ResponseWriter, r *http.Request) {
+		ip := modules.RequestInfoFrom(r.Context()).ClientIP
 		writeJSON(w, http.StatusOK, map[string]any{"networks": m.Networks(r.Context()), "defaults": defaultNetworks,
-			"yourAddress": modules.RequestInfoFrom(r.Context()).ClientIP})
+			"yourAddress": ip, "canChange": m.allowedFrom(r.Context(), ip)})
 	})
 	mux.HandleFunc("PUT /networks", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
@@ -819,12 +854,21 @@ func (m *Manager) AdminHandler() http.Handler {
 		if !decode(w, r, &body) {
 			return
 		}
-		list, err := m.SetNetworks(r.Context(), body.Networks)
+		before := m.Networks(r.Context())
+		list, err := m.SetNetworks(r.Context(), body.Networks, modules.RequestInfoFrom(r.Context()).ClientIP)
 		if err != nil {
 			errorStatus(w, err)
 			return
 		}
+		m.networksChanged(r, before, list)
 		writeJSON(w, http.StatusOK, map[string]any{"networks": list})
 	})
-	return mux
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead &&
+			!m.allowedFrom(r.Context(), modules.RequestInfoFrom(r.Context()).ClientIP) {
+			writeError(w, http.StatusForbidden, "plugin_admin_network")
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
 }

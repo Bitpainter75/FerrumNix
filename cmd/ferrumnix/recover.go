@@ -12,6 +12,7 @@ import (
 
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
 	"github.com/Bitpainter75/FerrumNix/internal/config"
+	"github.com/Bitpainter75/FerrumNix/internal/plugins"
 	"github.com/Bitpainter75/FerrumNix/internal/store"
 )
 
@@ -35,6 +36,25 @@ const recoverCommand = "reset-access"
 // weg, alle Sitzungen des Kontos enden.
 const reset2FACommand = "reset-2fa"
 
+// resetNetworksCommand stellt die Vorgabe der erlaubten Netze der Plugins wieder her, wenn niemand
+// mehr aus einem erlaubten Netz kommt (ändern lassen sie sich nur von dort):
+//
+//	ferrumnix reset-plugin-networks [-data <ordner>]
+const resetNetworksCommand = "reset-plugin-networks"
+
+// openData öffnet die vorhandene Datenbank im Datenverzeichnis aus args.
+func openData(args []string, getenv func(string) string) (*sql.DB, error) {
+	cfg, err := config.Load(args, getenv)
+	if err != nil {
+		return nil, err
+	}
+	dbPath := filepath.Join(cfg.DataDir, "ferrumnix.db")
+	if _, err := os.Stat(dbPath); err != nil {
+		return nil, fmt.Errorf("no FerrumNix database at %s", dbPath)
+	}
+	return store.Open(dbPath)
+}
+
 // openAccount öffnet die Datenbank im Datenverzeichnis aus args (wie beim Start, also auch mit
 // der Sicherungskopie vor einer Migration) und sucht das Konto. Der Aufrufer schließt db.
 func openAccount(command string, args []string, getenv func(string) string) (*sql.DB, *auth.Users, auth.User, error) {
@@ -42,15 +62,7 @@ func openAccount(command string, args []string, getenv func(string) string) (*sq
 		return nil, nil, auth.User{}, fmt.Errorf("usage: ferrumnix %s <username> [-data <dir>]", command)
 	}
 	username := args[0]
-	cfg, err := config.Load(args[1:], getenv)
-	if err != nil {
-		return nil, nil, auth.User{}, err
-	}
-	dbPath := filepath.Join(cfg.DataDir, "ferrumnix.db")
-	if _, err := os.Stat(dbPath); err != nil {
-		return nil, nil, auth.User{}, fmt.Errorf("no FerrumNix database at %s", dbPath)
-	}
-	db, err := store.Open(dbPath)
+	db, err := openData(args[1:], getenv)
 	if err != nil {
 		return nil, nil, auth.User{}, err
 	}
@@ -115,6 +127,21 @@ func runReset2FA(args []string, getenv func(string) string, out io.Writer) error
 	} else {
 		fmt.Fprintln(out, "Sign in with the password; the authenticator app can be set up again under the account.")
 	}
+	return nil
+}
+
+// runResetPluginNetworks stellt die Vorgabe der erlaubten Netze wieder her. Ein laufendes
+// FerrumNix liest sie bei jeder Anfrage neu, ein Neustart ist nicht nötig.
+func runResetPluginNetworks(args []string, getenv func(string) string, out io.Writer) error {
+	db, err := openData(args, getenv)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if err := plugins.ResetNetworks(context.Background(), db); err != nil {
+		return err
+	}
+	fmt.Fprintln(out, "The allowed networks of the plugins are back to the default: private networks and Tailscale addresses.")
 	return nil
 }
 

@@ -69,6 +69,9 @@ func run() error {
 	if len(os.Args) > 1 && os.Args[1] == reset2FACommand {
 		return runReset2FA(os.Args[2:], os.Getenv, os.Stdout)
 	}
+	if len(os.Args) > 1 && os.Args[1] == resetNetworksCommand {
+		return runResetPluginNetworks(os.Args[2:], os.Getenv, os.Stdout)
+	}
 	cfg, err := config.Load(os.Args[1:], os.Getenv)
 	if err != nil {
 		return err

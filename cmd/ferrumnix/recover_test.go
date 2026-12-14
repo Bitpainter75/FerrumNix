@@ -147,3 +147,28 @@ func TestReset2FAKeepsPassword(t *testing.T) {
 		t.Fatal("unknown user accepted")
 	}
 }
+
+// reset-plugin-networks nimmt eine eigene Liste der erlaubten Netze weg.
+func TestResetPluginNetworks(t *testing.T) {
+	dir := t.TempDir()
+	noEnv := func(string) string { return "" }
+	var out strings.Builder
+	if err := runResetPluginNetworks([]string{"-data", dir}, noEnv, &out); err == nil {
+		t.Fatal("missing database accepted")
+	}
+	db, err := store.Open(filepath.Join(dir, "ferrumnix.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`INSERT INTO plugin_config(key, value) VALUES('networks', '["203.0.113.0/24"]')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := runResetPluginNetworks([]string{"-data", dir}, noEnv, &out); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM plugin_config`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("networks left: %d %v", n, err)
+	}
+}
