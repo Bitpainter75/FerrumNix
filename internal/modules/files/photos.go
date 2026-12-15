@@ -101,6 +101,20 @@ type photoEntry struct {
 	Pair     string // Pfad des Begleiters (JPEG neben einer RAW), sonst leer
 	PairExt  string
 	PairSize int64
+	Live     string // Pfad des Videos eines Live Photos, sonst leer
+	LiveSize int64
+	LiveMeta liveInfo
+}
+
+// companions sind die weiteren Dateien eines Eintrags.
+func (e *photoEntry) companions() []string {
+	var out []string
+	for _, p := range []string{e.Pair, e.Live} {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // photoMetaRow ist eine Zeile von photo_meta.
@@ -116,6 +130,7 @@ type photoMetaRow struct {
 	Exposure string
 	Focal    float64
 	Kind     string
+	Live     liveInfo
 }
 
 type photoLib struct {
@@ -228,7 +243,8 @@ func cameraOf(mk, model string) string {
 
 // photoLibrary liefert die Bibliothek des Kontos: alle Fotos und Videos in seinen Fotoordnern,
 // die es lesen darf, mit den Angaben aus den Dateien. RAW und JPEG gleichen Namens im selben
-// Ordner sind ein Eintrag (die RAW, mit dem JPEG als Begleiter).
+// Ordner sind ein Eintrag (die RAW, mit dem JPEG als Begleiter), ebenso Foto und Video eines Live
+// Photos (photos_live.go).
 //
 // Bei Hunderttausenden Fotos dauert der Bau auf einem kleinen NAS viele Sekunden. Deshalb baut je
 // Konto nur einer (gleichzeitige Anfragen warten auf dasselbe Ergebnis), und eine große Bibliothek,
@@ -325,7 +341,7 @@ func (m *Module) fillPhotoLib(ctx context.Context, v *Viewer, lib *photoLib) err
 	args = append(args, underArgs...)
 	rows, err := m.db.QueryContext(ctx, `SELECT f.area_id, f.path, f.name, f.size, f.mtime,
 		pm.mtime, pm.size, pm.taken, pm.taken_src, pm.width, pm.height, pm.make, pm.model, pm.lens, pm.iso,
-		pm.aperture, pm.exposure, pm.focal, pm.kind
+		pm.aperture, pm.exposure, pm.focal, pm.kind, pm.live_id, pm.duration, pm.live_read
 		FROM files f LEFT JOIN photo_meta pm ON pm.area_id = f.area_id AND pm.path = f.path
 		WHERE f.is_dir = 0 AND (`+strings.Join(conds, " OR ")+`) AND `+under+` LIMIT ?`, append(args, maxPhotos)...)
 	if err != nil {
@@ -346,9 +362,11 @@ func (m *Module) fillPhotoLib(ctx context.Context, v *Viewer, lib *photoLib) err
 		var e photoEntry
 		var mMtime, mSize, taken, w, h, iso sql.NullInt64
 		var src, mk, model, lens, exposure, kind sql.NullString
-		var aperture, focal sql.NullFloat64
+		var aperture, focal, dur sql.NullFloat64
+		var liveID sql.NullString
+		var liveRead sql.NullBool
 		if err := rows.Scan(&e.Area, &e.Path, &e.Name, &e.Size, &e.Mtime, &mMtime, &mSize, &taken, &src, &w, &h,
-			&mk, &model, &lens, &iso, &aperture, &exposure, &focal, &kind); err != nil {
+			&mk, &model, &lens, &iso, &aperture, &exposure, &focal, &kind, &liveID, &dur, &liveRead); err != nil {
 			rows.Close()
 			return err
 		}
@@ -369,7 +387,8 @@ func (m *Module) fillPhotoLib(ctx context.Context, v *Viewer, lib *photoLib) err
 		if mMtime.Valid && mMtime.Int64 == e.Mtime && mSize.Int64 == e.Size {
 			e.applyMeta(photoMetaRow{Taken: taken.Int64, Src: once(src.String), W: int(w.Int64), H: int(h.Int64), Make: once(mk.String),
 				Model: once(model.String), Lens: once(lens.String), ISO: int(iso.Int64), Aperture: aperture.Float64,
-				Exposure: once(exposure.String), Focal: focal.Float64, Kind: kind.String})
+				Exposure: once(exposure.String), Focal: focal.Float64, Kind: kind.String,
+				Live: liveInfo{ID: liveID.String, Dur: dur.Float64, Read: liveRead.Bool}})
 			e.Camera = once(e.Camera)
 		} else {
 			// Bis die Datei gelesen ist: Datum aus dem Namen, sonst die Änderungszeit.
@@ -385,6 +404,18 @@ func (m *Module) fillPhotoLib(ctx context.Context, v *Viewer, lib *photoLib) err
 	if err := rows.Close(); err != nil {
 		return err
 	}
+	// Was ein Live Photo sein kann, braucht zusätzlich Kennung und Dauer; nur diese Dateien werden
+	// dafür noch einmal gelesen, wenn ihre Angaben aus der Zeit davor stammen.
+	live := liveMembers(liveGroups(len(all), func(i int) (int64, string) { return all[i].Area, all[i].Path }))
+	isStale := map[int]bool{}
+	for _, i := range stale {
+		isStale[i] = true
+	}
+	for i := range live {
+		if !all[i].LiveMeta.Read && !isStale[i] {
+			stale = append(stale, i)
+		}
+	}
 	// Fehlende Angaben liest die Anfrage zum Teil selbst, den Rest der Job photos-meta. Erst nach
 	// dem Schließen der Ergebnismenge.
 	deadline := time.Now().Add(photoReadBudget)
@@ -395,7 +426,7 @@ func (m *Module) fillPhotoLib(ctx context.Context, v *Viewer, lib *photoLib) err
 			break
 		}
 		e := &all[i]
-		meta := m.readPhotoMeta(byID[e.Area], e.Path, e.Name, e.Mtime)
+		meta := m.readPhotoMeta(byID[e.Area], e.Path, e.Name, e.Mtime, live[i])
 		if err := m.storePhotoMeta(ctx, e.Area, e.Path, e.Mtime, e.Size, meta); err != nil {
 			return err
 		}
@@ -409,8 +440,8 @@ func (m *Module) fillPhotoLib(ctx context.Context, v *Viewer, lib *photoLib) err
 	lib.entries = pairPhotos(all)
 	for i, e := range lib.entries {
 		lib.byKey[photoKey(e.Area, e.Path)] = i
-		if e.Pair != "" {
-			lib.byKey[photoKey(e.Area, e.Pair)] = i
+		for _, p := range e.companions() {
+			lib.byKey[photoKey(e.Area, p)] = i
 		}
 	}
 	return nil
@@ -421,6 +452,7 @@ func (e *photoEntry) applyMeta(r photoMetaRow) {
 	e.Make, e.Model, e.Lens, e.ISO = r.Make, r.Model, r.Lens, r.ISO
 	e.Aperture, e.Exposure, e.Focal = r.Aperture, r.Exposure, r.Focal
 	e.Camera = cameraOf(r.Make, r.Model)
+	e.LiveMeta = r.Live
 }
 
 func provisionalPhotoMeta(name string, mtime int64, now time.Time) photoMetaRow {
@@ -432,12 +464,12 @@ func provisionalPhotoMeta(name string, mtime int64, now time.Time) photoMetaRow 
 }
 
 // pairPhotos fasst RAW und JPEG gleichen Namens im selben Ordner zusammen: es bleibt die RAW mit
-// dem JPEG als Begleiter (Datum und Abmessungen aus dem JPEG, wenn die RAW keine hat).
+// dem JPEG als Begleiter (Datum und Abmessungen aus dem JPEG, wenn die RAW keine hat). Das Video
+// eines Live Photos hängt am Foto, und gehört das schon zu einer RAW, an dieser.
 func pairPhotos(all []photoEntry) []photoEntry {
 	type group struct{ raw, pair int }
-	stem := func(e photoEntry) string {
-		return strconv.FormatInt(e.Area, 10) + "\x00" + e.Dir + "\x00" + strings.ToLower(strings.TrimSuffix(e.Name, path.Ext(e.Name)))
-	}
+	stem := func(e photoEntry) string { return photoStem(e.Area, e.Path) }
+	live := liveGroups(len(all), func(i int) (int64, string) { return all[i].Area, all[i].Path })
 	groups := map[string]*group{}
 	for i, e := range all {
 		ext := strings.ToLower(path.Ext(e.Name))
@@ -473,6 +505,22 @@ func pairPhotos(all []photoEntry) []photoEntry {
 		}
 		drop[g.pair] = true
 	}
+	for k, g := range live {
+		stills := make([]liveInfo, len(g.stills))
+		for n, i := range g.stills {
+			stills[n] = all[i].LiveMeta
+		}
+		n := liveStill(all[g.video].LiveMeta, stills)
+		if n < 0 {
+			continue
+		}
+		owner := g.stills[n]
+		if drop[owner] {
+			owner = groups[k].raw
+		}
+		all[owner].Live, all[owner].LiveSize = all[g.video].Path, all[g.video].Size
+		drop[g.video] = true
+	}
 	out := make([]photoEntry, 0, len(all)-len(drop))
 	for i, e := range all {
 		if !drop[i] {
@@ -482,12 +530,16 @@ func pairPhotos(all []photoEntry) []photoEntry {
 	return out
 }
 
-// readPhotoMeta liest die Angaben einer Datei (Fehler ergeben nur Datum aus Name bzw. Zeit).
-func (m *Module) readPhotoMeta(a Area, p, name string, mtime int64) photoMetaRow {
+// readPhotoMeta liest die Angaben einer Datei (Fehler ergeben nur Datum aus Name bzw. Zeit). Videos
+// werden nur mit live geöffnet, wenn sie zu einem Live Photo gehören können.
+func (m *Module) readPhotoMeta(a Area, p, name string, mtime int64, live bool) photoMetaRow {
 	row := provisionalPhotoMeta(name, mtime, m.now())
-	if row.Kind == "video" {
+	video := row.Kind == "video"
+	if video && !live {
 		return row
 	}
+	// Auch nach einem Fehler gilt die Fassung als gelesen, sonst käme sie bei jedem Aufruf wieder.
+	row.Live.Read = true
 	root, err := m.areas.Open(a)
 	if err != nil {
 		return row
@@ -505,6 +557,10 @@ func (m *Module) readPhotoMeta(a Area, p, name string, mtime int64) photoMetaRow
 	if err != nil || st.IsDir() {
 		return row
 	}
+	if video {
+		row.Live = readLiveVideo(f, st.Size())
+		return row
+	}
 	return photoMetaFrom(row, readPhotoFile(f, st.Size(), name))
 }
 
@@ -519,6 +575,7 @@ func photoMetaFrom(row photoMetaRow, info photoFileInfo) photoMetaRow {
 	row.W, row.H = max(info.Width, 0), max(info.Height, 0)
 	row.Make, row.Model, row.Lens = cut(info.Make, 100), cut(info.Model, 100), cut(info.Lens, 150)
 	row.ISO, row.Aperture, row.Exposure, row.Focal = info.ISO, info.FNumber, cut(info.ExposureTime, 20), info.FocalLength
+	row.Live.ID = info.LiveID
 	return row
 }
 
@@ -534,12 +591,15 @@ func (m *Module) storePhotoMeta(ctx context.Context, area int64, p string, mtime
 		r.Kind = "photo"
 	}
 	_, err := m.db.ExecContext(ctx, `INSERT INTO photo_meta(area_id, path, mtime, size, taken, taken_src, width, height,
-		make, model, lens, iso, aperture, exposure, focal, kind) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		make, model, lens, iso, aperture, exposure, focal, kind, live_id, duration, live_read)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(area_id, path) DO UPDATE SET mtime = excluded.mtime, size = excluded.size, taken = excluded.taken,
 		taken_src = excluded.taken_src, width = excluded.width, height = excluded.height, make = excluded.make,
 		model = excluded.model, lens = excluded.lens, iso = excluded.iso, aperture = excluded.aperture,
-		exposure = excluded.exposure, focal = excluded.focal, kind = excluded.kind`,
-		area, p, mtime, size, r.Taken, r.Src, r.W, r.H, r.Make, r.Model, r.Lens, r.ISO, r.Aperture, r.Exposure, r.Focal, r.Kind)
+		exposure = excluded.exposure, focal = excluded.focal, kind = excluded.kind, live_id = excluded.live_id,
+		duration = excluded.duration, live_read = excluded.live_read`,
+		area, p, mtime, size, r.Taken, r.Src, r.W, r.H, r.Make, r.Model, r.Lens, r.ISO, r.Aperture, r.Exposure, r.Focal, r.Kind,
+		r.Live.ID, r.Live.Dur, r.Live.Read)
 	return err
 }
 
@@ -655,32 +715,37 @@ func (m *Module) runPhotoMeta(ctx context.Context) (string, error) {
 	if len(files) >= maxPhotos {
 		m.log.Warn("photo library limit reached, older files are left out", "limit", maxPhotos)
 	}
-	known := map[string][2]int64{}
-	rows, err := m.db.QueryContext(ctx, "SELECT area_id, path, mtime, size FROM photo_meta")
+	type readState struct {
+		mtime, size int64
+		live        bool
+	}
+	known := map[string]readState{}
+	rows, err := m.db.QueryContext(ctx, "SELECT area_id, path, mtime, size, live_read FROM photo_meta")
 	if err != nil {
 		return "", err
 	}
 	for rows.Next() {
 		var a int64
 		var p string
-		var mt, sz int64
-		if err := rows.Scan(&a, &p, &mt, &sz); err != nil {
+		var s readState
+		if err := rows.Scan(&a, &p, &s.mtime, &s.size, &s.live); err != nil {
 			rows.Close()
 			return "", err
 		}
-		known[photoKey(a, p)] = [2]int64{mt, sz}
+		known[photoKey(a, p)] = s
 	}
 	rows.Close()
+	live := liveMembers(liveGroups(len(files), func(i int) (int64, string) { return files[i].AreaID, files[i].Path }))
 	seen := map[string]bool{}
-	var todo []MediaFile
-	for _, f := range files {
+	var todo []int
+	for i, f := range files {
 		k := photoKey(f.AreaID, f.Path)
 		if seen[k] || photoKindOf(f.Name) == "" {
 			continue
 		}
 		seen[k] = true
-		if v, ok := known[k]; !ok || v[0] != f.Mtime || v[1] != f.Size {
-			todo = append(todo, f)
+		if v, ok := known[k]; !ok || v.mtime != f.Mtime || v.size != f.Size || live[i] && !v.live {
+			todo = append(todo, i)
 		}
 	}
 	total := len(seen)
@@ -698,7 +763,8 @@ func (m *Module) runPhotoMeta(ctx context.Context) (string, error) {
 	}
 	deadline := time.Now().Add(photoMetaRunLimit)
 	done := 0
-	for _, f := range todo {
+	for _, i := range todo {
+		f := files[i]
 		if ctx.Err() != nil || time.Now().After(deadline) {
 			break
 		}
@@ -706,7 +772,7 @@ func (m *Module) runPhotoMeta(ctx context.Context) (string, error) {
 		if !ok {
 			continue
 		}
-		meta := m.readPhotoMeta(a, f.Path, f.Name, f.Mtime)
+		meta := m.readPhotoMeta(a, f.Path, f.Name, f.Mtime, live[i])
 		if err := m.storePhotoMeta(ctx, f.AreaID, f.Path, f.Mtime, f.Size, meta); err != nil {
 			return "", err
 		}

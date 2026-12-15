@@ -112,16 +112,17 @@ type photoRow struct {
 	Kw   []int64
 }
 
-// photoRows verbindet Einträge, Markierungen und Stichwörter. Ein Paar aus RAW und JPEG zählt
-// als eins: Markierungen der RAW, sonst die des JPEG, Stichwörter beider.
+// photoRows verbindet Einträge, Markierungen und Stichwörter. Ein Paar aus RAW und JPEG
+// oder ein Live Photo zählt als eins: Markierungen der ersten Datei, sonst die des Begleiters,
+// Stichwörter aller.
 func photoRows(entries []photoEntry, marks map[string]photoMark, kws map[string][]int64) []photoRow {
 	out := make([]photoRow, len(entries))
 	for i := range entries {
 		e := &entries[i]
 		k := photoKey(e.Area, e.Path)
 		r := photoRow{E: e, Mark: marks[k], Kw: kws[k]}
-		if e.Pair != "" {
-			pk := photoKey(e.Area, e.Pair)
+		for _, p := range e.companions() {
+			pk := photoKey(e.Area, p)
 			if r.Mark.empty() {
 				r.Mark = marks[pk]
 			}
@@ -280,7 +281,7 @@ func sortPhotos(rows []photoRow, q photoQuery) {
 		case "name":
 			cmp = strings.Compare(strings.ToLower(x.Name), strings.ToLower(y.Name))
 		case "size":
-			cmp = compareInt(x.Size+x.PairSize, y.Size+y.PairSize)
+			cmp = compareInt(x.Size+x.PairSize+x.LiveSize, y.Size+y.PairSize+y.LiveSize)
 		case "rating":
 			cmp = compareInt(int64(mx.Rating), int64(my.Rating))
 		case "camera":

@@ -79,13 +79,14 @@ type photoItem struct {
 	Label    string  `json:"label,omitempty"`
 	Pair     string  `json:"pair,omitempty"`     // Endung des Begleiters (etwa JPG)
 	PairPath string  `json:"pairPath,omitempty"` // Pfad des Begleiters
+	Live     string  `json:"live,omitempty"`     // Pfad des Videos eines Live Photos
 	Kw       []int64 `json:"kw,omitempty"`       // eigene Stichwörter
 }
 
 func itemOf(r photoRow) photoItem {
 	e := r.E
 	return photoItem{Area: e.Area, Path: e.Path, Name: e.Name, Taken: e.Taken, Mtime: e.Mtime, Size: e.Size, W: e.W, H: e.H,
-		Kind: e.Kind, Fav: r.Mark.Fav, Rating: r.Mark.Rating, Label: r.Mark.Label, Pair: e.PairExt, PairPath: e.Pair, Kw: r.Kw}
+		Kind: e.Kind, Fav: r.Mark.Fav, Rating: r.Mark.Rating, Label: r.Mark.Label, Pair: e.PairExt, PairPath: e.Pair, Live: e.Live, Kw: r.Kw}
 }
 
 // photoMarks liest die Markierungen des Kontos.
@@ -308,7 +309,7 @@ type photoRef struct {
 	Path string `json:"path"`
 }
 
-// photoTargets löst die Einträge einer Auswahl auf: je Eintrag die Datei und ihr Begleiter.
+// photoTargets löst die Einträge einer Auswahl auf: je Eintrag die Datei und ihre Begleiter.
 // Fehlende ergeben Fehler je Eintrag.
 func photoTargets(lib *photoLib, items []photoRef) ([]photoRef, []map[string]any) {
 	var out []photoRef
@@ -321,8 +322,8 @@ func photoTargets(lib *photoLib, items []photoRef) ([]photoRef, []map[string]any
 			continue
 		}
 		e := lib.entries[i]
-		for _, p := range []string{e.Path, e.Pair} {
-			if p == "" || seen[photoKey(e.Area, p)] {
+		for _, p := range append([]string{e.Path}, e.companions()...) {
+			if seen[photoKey(e.Area, p)] {
 				continue
 			}
 			seen[photoKey(e.Area, p)] = true
@@ -333,7 +334,7 @@ func photoTargets(lib *photoLib, items []photoRef) ([]photoRef, []map[string]any
 }
 
 // POST /photos/marks {items, favorite?, rating?, label?}: setzt die übergebenen Werte, die übrigen
-// bleiben. Gilt für RAW und JPEG eines Paars gleich.
+// bleiben. Gilt für RAW und JPEG eines Paars und für Foto und Video eines Live Photos gleich.
 func (m *Module) handlePhotoMarks(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Items    []photoRef `json:"items"`

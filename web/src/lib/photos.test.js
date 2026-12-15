@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
+  tileBadge,
+  hasCompanion,
   thumbOrder,
   columnsFor,
   clampZoom,
@@ -160,5 +162,17 @@ describe('thumbOrder', () => {
   })
   it('liefert bei leerer Liste nichts', () => {
     expect(thumbOrder([], 100, 0, 500)).toEqual([])
+  })
+})
+
+describe('entries of several files', () => {
+  it('name their companions on the tile', () => {
+    expect(tileBadge({ pair: 'JPG' })).toBe('+JPG')
+    expect(tileBadge({ live: 'a/x.mov' })).toBe('Live')
+    expect(tileBadge({ live: 'a/x.mov', pair: 'HEIC' })).toBe('Live +HEIC')
+    expect(tileBadge({})).toBe('')
+    expect(hasCompanion({ live: 'a/x.mov' })).toBe(true)
+    expect(hasCompanion({ pairPath: 'a/x.jpg' })).toBe(true)
+    expect(hasCompanion({})).toBe(false)
   })
 })

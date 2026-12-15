@@ -34,6 +34,7 @@ type exifResult struct {
 	DateDigitized  string
 	PixelW, PixelH int
 	IFD0W, IFD0H   int
+	LiveID         string // Kennung eines Live Photos (photos_live.go)
 }
 
 func (e Exif) empty() bool {
@@ -265,6 +266,8 @@ func (t *tiffReader) exifTag(e tiffEntry, res *exifResult) {
 				res.FocalLength = round2(f)
 			}
 		}
+	case 0x927C: // Herstellerangaben
+		res.LiveID = appleLiveID(e.value)
 	case 0xA002:
 		if v, ok := t.uint(e); ok {
 			res.PixelW = int(v)

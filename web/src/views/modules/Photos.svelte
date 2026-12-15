@@ -65,6 +65,8 @@
     folderLabel,
     clampZoom,
     takenText,
+    tileBadge,
+    hasCompanion,
   } from '../../lib/photos.js'
 
   let { me, onLogout, query = '' } = $props()
@@ -424,7 +426,7 @@
   }
 
   async function download(list) {
-    if (list.length === 1 && !list[0].pairPath) {
+    if (list.length === 1 && !hasCompanion(list[0])) {
       location.href = fileUrl(list[0].area, list[0].path, true)
       return
     }
@@ -488,7 +490,7 @@
 
   // --- Betrachter ---
 
-  let viewerItems = $derived(items.map((it) => (it ? { area: it.area, path: it.path, name: it.name, size: it.size, mtime: it.mtime } : { area: 0, path: '', name: '', size: 0, mtime: 0 })))
+  let viewerItems = $derived(items.map((it) => (it ? { area: it.area, path: it.path, name: it.name, size: it.size, mtime: it.mtime, live: it.live ? fileUrl(it.area, it.live) : '' } : { area: 0, path: '', name: '', size: 0, mtime: 0 })))
 
   async function openViewer(index) {
     await ensure(index, index)
@@ -521,7 +523,7 @@
         if (d.lens) parts.push(d.lens)
         const tech = [d.aperture ? 'f/' + d.aperture : '', d.exposure ? d.exposure + ' s' : '', d.iso ? 'ISO ' + d.iso : '', d.focal ? d.focal + ' mm' : ''].filter(Boolean).join(' · ')
         if (tech) parts.push(tech)
-        if (it.pair) parts.push('+' + it.pair)
+        if (tileBadge(it)) parts.push(tileBadge(it))
         if (d.keywords?.length) parts.push(d.keywords.map((k) => k.name).join(', '))
         viewerInfo = parts.join(' · ')
       })

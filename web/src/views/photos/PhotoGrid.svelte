@@ -23,6 +23,7 @@
     groupTitle,
     groupState,
     photoKey,
+    tileBadge,
     railMarks,
     railY,
     contentAt,
@@ -389,7 +390,7 @@
               {/if}
               <span class="fallback"><Icon name={it.kind === 'video' ? 'video' : 'image'} size={22} /></span>
               {#if it.label}<span class="tag" style:--label={it.label}></span>{/if}
-              {#if it.kind === 'video'}<span class="badge"><Icon name="play" size={18} /></span>{:else if it.pair}<span class="badge pair">+{it.pair}</span>{/if}
+              {#if it.kind === 'video'}<span class="badge"><Icon name="play" size={18} /></span>{:else if tileBadge(it)}<span class="badge pair">{tileBadge(it)}</span>{/if}
               <button
                 class="fav"
                 class:set={it.fav}

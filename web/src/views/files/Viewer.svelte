@@ -40,6 +40,7 @@
   // mit Recht Bearbeiten am Dokument, canEditDoc). pdfok: der Server hat die PDF-Werkzeuge.
   // ondelete(file): Löschen in der Kopfleiste (mit Rückfrage beim Aufrufer); nur gesetzt, wenn das Recht
   // vorhanden ist; einzelne Einträge können es mit canDelete: false abschalten.
+  // file.live: Adresse des Videos eines Live Photos (Sicht Fotos); dann gibt es "Live abspielen".
   // footer(file): eigene Leiste unter dem Bild (Sicht Fotos: Sterne, Favorit, Farbetikett).
   let { items, index, onclose, onindex, footer = null, canEdit = false, onedit, onopenpath, urls = null, canPdf = false, onpdfedit = null, canImage = false, onimageedit = null, pdfok = false, onextracted = null, ondelete = null, onoffice = null, officeok = {} } = $props()
   // Zurück-Taste bzw. -Geste schließt diese Ebene statt die Seite zu verlassen (lib/backlayer.js).
@@ -273,6 +274,15 @@
     tapStart = null
   }
 
+  // Live Photo: das kurze Video läuft über dem Foto und gibt es am Ende wieder frei.
+  let livePlaying = $state(false)
+  let liveFailed = $state(false)
+  $effect(() => {
+    file?.path
+    livePlaying = false
+    liveFailed = false
+  })
+
   let viewerEl = $state()
   let isFullscreen = $state(false)
   function toggleFullscreen() {
@@ -331,6 +341,7 @@
       {#if kind === 'markdown' || kind === 'text'}<WidthMenu />{/if}
       {#if kind === 'image' && onimageedit && isEditableImage(file.name) && (file.docId ? file.canEditDoc : canImage && !fileUrls)}<button class="btn" data-write onclick={() => onimageedit(file)} title={t('image.edit')} aria-label={t('image.edit')}><Icon name="crop" /></button>{/if}
       {#if kind === 'pdf' && onpdfedit && (file.docId ? file.canEditDoc && pdfok : canPdf)}<button class="btn" onclick={() => onpdfedit(file)} title={t('pdf.edit')}><Icon name="pages" /></button>{/if}
+      {#if kind === 'image' && file.live}<button class="btn edit live" class:on={livePlaying} onclick={() => { liveFailed = false; livePlaying = !livePlaying }} title={t(livePlaying ? 'photos.liveStop' : 'photos.livePlay')} aria-label={t(livePlaying ? 'photos.liveStop' : 'photos.livePlay')}><Icon name={livePlaying ? 'pause' : 'play'} /><span>Live</span></button>{/if}
       {#if immersive && canFullscreen}<button class="btn" onclick={toggleFullscreen} title={t('books.fullscreen')} aria-label={t('books.fullscreen')}><Icon name={isFullscreen ? 'collapse' : 'expand'} /></button>{/if}
       {#if downloadHref}<a class="btn" href={downloadHref} title={t('files.download')}><Icon name="download" /></a>{/if}
       {#if file.docId && file.canShare}<button class="btn" data-write onclick={() => (sharing = file)} title={t('share.action')} aria-label={t('share.action')}><Icon name="share" /></button>{/if}
@@ -352,6 +363,12 @@
         {/await}
       {:else if kind === 'image'}
         <ZoomImage src={img.src} full={img.full} placeholder={img.placeholder} alt={file.name} bind:zoomed />
+        {#if livePlaying && file.live}
+          <!-- svelte-ignore a11y_media_has_caption -->
+          <video class="livevideo" src={file.live} autoplay playsinline onended={() => (livePlaying = false)} onerror={() => { livePlaying = false; liveFailed = true }}></video>
+        {:else if liveFailed}
+          <p class="livefail" role="status">{t('photos.liveFailed')}</p>
+        {/if}
       {:else if kind === 'video'}
         <!-- svelte-ignore a11y_media_has_caption -->
         <video src={src} controls playsinline></video>
@@ -572,6 +589,28 @@
     max-width: 100%;
     max-height: 100%;
     object-fit: contain;
+  }
+
+  .livevideo {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    margin: auto;
+    pointer-events: none;
+  }
+
+  .livefail {
+    position: absolute;
+    z-index: 2;
+    bottom: 90px;
+    left: 50%;
+    max-width: min(90vw, 480px);
+    margin: 0;
+    padding: 8px 14px;
+    border-radius: 8px;
+    transform: translateX(-50%);
+    background: rgb(0 0 0 / 0.75);
+    color: #fff;
   }
 
   .pdfopen {

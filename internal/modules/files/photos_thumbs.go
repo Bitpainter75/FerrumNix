@@ -98,6 +98,10 @@ func (m *Module) runPhotoThumbs(ctx context.Context) (string, error) {
 		return "", err
 	}
 	companions := photoCompanions(files)
+	live, err := m.liveCompanions(ctx, files)
+	if err != nil {
+		return "", err
+	}
 	now := time.Now()
 	seen := map[string]bool{}
 	var todo []MediaFile
@@ -107,7 +111,7 @@ func (m *Module) runPhotoThumbs(ctx context.Context) (string, error) {
 	}
 	for _, f := range files {
 		k := photoKey(f.AreaID, f.Path)
-		if seen[k] || companions[k] || photoKindOf(f.Name) == "" {
+		if seen[k] || companions[k] || live[k] || photoKindOf(f.Name) == "" {
 			continue
 		}
 		seen[k] = true

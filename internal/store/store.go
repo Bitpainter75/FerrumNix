@@ -1880,4 +1880,13 @@ CREATE TABLE calendar_subs (
 );
 CREATE INDEX calendar_subs_next ON calendar_subs(next_check);
 `,
+
+	// 54: Live Photos (Issue 26): Kennung von Apple und Dauer des Videos im Zwischenspeicher der
+	// Fotoangaben. live_read sagt, ob die Datei darauf schon gelesen wurde; nachgelesen werden nur
+	// Fotos und MOV gleichen Namens im selben Ordner.
+	`
+ALTER TABLE photo_meta ADD COLUMN live_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE photo_meta ADD COLUMN duration REAL NOT NULL DEFAULT 0;
+ALTER TABLE photo_meta ADD COLUMN live_read INTEGER NOT NULL DEFAULT 0;
+`,
 }

@@ -60,6 +60,14 @@ function refs(items) {
   return items.map((i) => ({ area: i.area, path: i.path }))
 }
 
+// tileBadge: Zeichen eines Eintrags aus mehreren Dateien (RAW mit JPEG, Live Photo).
+export function tileBadge(it) {
+  return [it.live ? 'Live' : '', it.pair ? '+' + it.pair : ''].filter(Boolean).join(' ')
+}
+
+// hasCompanion: der Eintrag besteht aus mehreren Dateien (Download dann als ZIP).
+export const hasCompanion = (it) => !!(it.pairPath || it.live)
+
 export const photoKey = (p) => p.area + ':' + p.path
 
 // --- Zustand der Seite und Abfrage ---
