@@ -4,7 +4,8 @@
 
 FerrumFix (the plugin for downloads):
 
-- Link protection services with a captcha, such as keeplinks.org or filecrypt.cc: such a link waits to be solved instead of failing. "Solve in the browser" opens the page; after the captcha, the bookmarklet "To Downloads" (under Hosters) collects the links of the page and puts them in place of the protected link, in the same package. Links of hosters your services know are preselected. Without the bookmarklet, paste the links at the waiting link.
+- "Add links" is an entry of its own on the left.
+- Link protection services with a captcha, such as keeplinks.org or filecrypt.cc: such a link waits to be solved instead of failing. "Solve in the browser" opens the page; after the captcha, the bookmarklet "To Downloads" (under Add links and at the waiting link) collects the links of the page and puts them in place of the protected link, in the same package. Links of hosters your services know are preselected. Without the bookmarklet, paste the links at the waiting link.
 - A link that leads to a web page instead of a file no longer ends up as a finished download of that page; it fails with "a web page, not a file".
 - "Access denied (403)" instead of "http_403"; for a link loaded directly while hoster accounts are set up, it adds that no configured service knows this hoster.
 - Handbook: a chapter of its own, "Downloads"; F1 on the downloads page opens it.
