@@ -18,6 +18,7 @@
   import { calendarLink } from '../../lib/calendar.js'
   import { t, errorText } from '../../lib/i18n.js'
   import ShareDialog from '../files/ShareDialog.svelte'
+  import { canShareLinks } from '../../lib/shares.js'
   import { canSendMail, mailDocsPath } from '../../lib/docmail.js'
   import { onMount } from 'svelte'
   import RulesDialog from './RulesDialog.svelte'
@@ -184,7 +185,7 @@
           <button class:on={offlineOn} disabled={!!offline.job} onclick={toggleOffline}><Icon name="download" size={16} />{offlineOn ? t('offline.unmark') : t('offline.mark')}</button>
         {/if}
         {#if doc.id && (doc.level || 0) >= 2}
-          <button data-write onclick={() => (sharing = doc)}><Icon name="share" size={16} />{t('share.action')}</button>
+          {#if canShareLinks()}<button data-write onclick={() => (sharing = doc)}><Icon name="share" size={16} />{t('share.action')}</button>{/if}
         {/if}
         {#if doc.id && canMail}
           <button data-write onclick={() => navigate(mailDocsPath([doc.id]))}><Icon name="mail" size={16} />{t('docmail.send')}</button>

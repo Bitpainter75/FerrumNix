@@ -2,6 +2,7 @@ package files
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -131,9 +132,36 @@ func TestSharesDisabledAndMaxDays(t *testing.T) {
 	if code := public("/s/" + s.Token); code != 200 {
 		t.Fatalf("public before: %d", code)
 	}
+	if r := e.do(e.anna, "POST", "/docs/item", map[string]any{"area": a.ID, "path": "Fotos/bild.jpg", "title": "Bild"}); r.code != 200 {
+		t.Fatalf("document: %d %s", r.code, r.body)
+	}
+	var docID int64
+	if err := e.db.QueryRow("SELECT id FROM documents WHERE area_id = ?", a.ID).Scan(&docID); err != nil {
+		t.Fatal(err)
+	}
+	var list []share
+	e.do(e.anna, "GET", "/shares", nil).json(t, &list)
 	setCfg(t, e, map[string]string{settings.SharesEnabled: "false"})
 	if r := create(e.m.now().Add(24 * time.Hour).Unix()); r.code != 403 || r.errCode() != "shares_disabled" {
 		t.Fatalf("create while disabled: %d %s", r.code, r.body)
+	}
+	// Jeder Weg zu einem Link ist zu: Auswahl, Dokument, Einladung (ShareLinkFor, auch wenn es
+	// schon einen passenden Link gibt) und das Ändern; Auflisten und Zurückziehen gehen weiter.
+	later := e.m.now().Add(24 * time.Hour).Unix()
+	if r := e.do(e.anna, "POST", "/shares", shareCreateReq{Items: []photoRef{{a.ID, "Fotos/bild.jpg"}}, ExpiresAt: later}); r.errCode() != "shares_disabled" {
+		t.Fatalf("selection while disabled: %d %s", r.code, r.body)
+	}
+	if r := e.do(e.anna, "POST", "/shares", shareCreateReq{DocID: docID, ExpiresAt: later}); r.errCode() != "shares_disabled" {
+		t.Fatalf("document while disabled: %d %s", r.code, r.body)
+	}
+	if _, err := e.m.ShareLinkFor(context.Background(), e.anna, 0, a.ID, "Fotos", later); !errors.Is(err, errSharesDisabled) {
+		t.Fatalf("invitation while disabled: %v", err)
+	}
+	if r := e.do(e.anna, "POST", "/shares/"+itoa(int(list[0].ID)), map[string]any{"expiresAt": later}); r.errCode() != "shares_disabled" {
+		t.Fatalf("update while disabled: %d %s", r.code, r.body)
+	}
+	if r := e.do(e.anna, "DELETE", "/shares/"+itoa(int(list[0].ID)), nil); r.code >= 300 {
+		t.Fatalf("revoke while disabled: %d %s", r.code, r.body)
 	}
 	if code := public("/s/" + s.Token); code != 404 {
 		t.Fatalf("public while disabled: %d", code)

@@ -438,6 +438,7 @@ export default {
   'share.delete': "Revoca link",
   'share.deleteConfirm': "Revocare questo link? Chi lo possiede non potrà più aprirlo.",
   'share.none': "Non hai ancora condiviso nulla tramite link. Usa \"Link di condivisione\" nel menu di un file o di una cartella, oppure per un documento in Documenti.",
+  'share.offHint': "I tuoi link non si aprono finché è così. Qui puoi revocarli.",
   'share.sharedBy': "Condiviso da {name}",
   'share.protected': "Condivisione protetta",
   'share.enterPassword': "Questa condivisione è protetta. Inserisci la password.",

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { shareLink, shareToken, publicUrls, expiresAtFor, isExpired } from './shares.js'
+import { shareLink, shareToken, publicUrls, expiresAtFor, isExpired, canShareLinks } from './shares.js'
+import { instance, applyInstance } from './instance.svelte.js'
 
 describe('share links', () => {
   it('builds and parses the public link', () => {
@@ -28,5 +29,28 @@ describe('share links', () => {
     expect(isExpired({ expiresAt: 0 }, now)).toBe(false)
     expect(isExpired({ expiresAt: now / 1000 - 1 }, now)).toBe(true)
     expect(isExpired({ expiresAt: now / 1000 + 60 }, now)).toBe(false)
+  })
+})
+
+describe('canShareLinks', () => {
+  it('follows the setting of the installation without reloading', () => {
+    expect(canShareLinks()).toBe(true)
+    applyInstance({ ...instance, sharesEnabled: false })
+    expect(canShareLinks()).toBe(false)
+    applyInstance({ ...instance, sharesEnabled: true })
+    expect(canShareLinks()).toBe(true)
+  })
+})
+
+// Wer den Dialog "Link teilen" einbindet, muss auch fragen, ob Links erlaubt sind.
+describe('share action', () => {
+  const sources = import.meta.glob('../views/**/*.svelte', { query: '?raw', import: 'default', eager: true })
+  it('is hidden everywhere when share links are off', () => {
+    const users = Object.entries(sources).filter(([, src]) => src.includes("t('share.action')"))
+    expect(users.length).toBeGreaterThan(4)
+    for (const [file, src] of users) {
+      if (file.endsWith('/files/ShareDialog.svelte')) continue
+      expect(src, file).toContain('canShareLinks()')
+    }
   })
 })

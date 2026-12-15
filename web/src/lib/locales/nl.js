@@ -438,6 +438,7 @@ export default {
   'share.delete': "Link intrekken",
   'share.deleteConfirm': "Deze link intrekken? Wie hem heeft, kan hem daarna niet meer openen.",
   'share.none': "Je hebt nog niets via een link gedeeld. Gebruik \"Link delen\" in het menu van een bestand of map, of bij een document in Documenten.",
+  'share.offHint': "Je links openen niet zolang dat zo is. Je kunt ze hier intrekken.",
   'share.sharedBy': "Gedeeld door {name}",
   'share.protected': "Beveiligde deellink",
   'share.enterPassword': "Deze deellink is beveiligd. Voer het wachtwoord in.",

@@ -17,6 +17,7 @@
   import { createScrollSpy } from '../../lib/scrollspy.js'
   import PdfPages from './PdfPages.svelte'
   import ShareDialog from './ShareDialog.svelte'
+  import { canShareLinks } from '../../lib/shares.js'
   import { canSendMail, mailDocsPath } from '../../lib/docmail.js'
   import { isEditableImage } from '../../lib/imageedit.js'
   import { navigate } from '../../lib/router.svelte.js'
@@ -344,7 +345,7 @@
       {#if kind === 'image' && file.live}<button class="btn edit live" class:on={livePlaying} onclick={() => { liveFailed = false; livePlaying = !livePlaying }} title={t(livePlaying ? 'photos.liveStop' : 'photos.livePlay')} aria-label={t(livePlaying ? 'photos.liveStop' : 'photos.livePlay')}><Icon name={livePlaying ? 'pause' : 'play'} /><span>Live</span></button>{/if}
       {#if immersive && canFullscreen}<button class="btn" onclick={toggleFullscreen} title={t('books.fullscreen')} aria-label={t('books.fullscreen')}><Icon name={isFullscreen ? 'collapse' : 'expand'} /></button>{/if}
       {#if downloadHref}<a class="btn" href={downloadHref} title={t('files.download')}><Icon name="download" /></a>{/if}
-      {#if file.docId && file.canShare}<button class="btn" data-write onclick={() => (sharing = file)} title={t('share.action')} aria-label={t('share.action')}><Icon name="share" /></button>{/if}
+      {#if file.docId && file.canShare && canShareLinks()}<button class="btn" data-write onclick={() => (sharing = file)} title={t('share.action')} aria-label={t('share.action')}><Icon name="share" /></button>{/if}
       {#if file.docId && canMail}<button class="btn" data-write onclick={() => navigate(mailDocsPath([file.docId]))} title={t('docmail.send')} aria-label={t('docmail.send')}><Icon name="mail" /></button>{/if}
       {#if canDelete}<button class="btn danger" data-write onclick={() => ondelete(file)} title={t('files.delete')} aria-label={t('files.delete')}><Icon name="trash" /></button>{/if}
       <button class="btn" onclick={onclose} title={t('files.close')}><Icon name="close" /></button>

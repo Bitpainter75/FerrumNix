@@ -4,7 +4,6 @@
   // Vorschau (oder als Liste), rechts auf Wunsch die Details. Die Adresse
   // /m/files/<Bereich>/<Pfad> bzw. /m/files/kind/<Art> hält den Ort fest.
   import SortMenu from '../SortMenu.svelte'
-  import { instance } from '../../lib/instance.svelte.js'
   import { offline, isMarked, mark, unmark } from '../../lib/offlinestore.svelte.js'
   import { onMount, untrack } from 'svelte'
   import { onDestroy } from 'svelte'
@@ -29,6 +28,7 @@
   import ContextMenu from '../files/ContextMenu.svelte'
   import Editor from '../files/Editor.svelte'
   import ShareDialog from '../files/ShareDialog.svelte'
+  import { canShareLinks } from '../../lib/shares.js'
   import SharesList from '../files/SharesList.svelte'
   import DocsView from '../docs/DocsView.svelte'
   import DocDetails from '../docs/DocDetails.svelte'
@@ -1541,7 +1541,7 @@
       office: !it.isDir && canOffice(it.name),
       canWrite: place.canWrite,
       canManage: place.canManage,
-      sharesEnabled: instance.sharesEnabled,
+      sharesEnabled: canShareLinks(),
       pdfOk,
       isPdf: isPdf(it.name),
       isImage: !it.isDir && isEditableImage(it.name),
@@ -2167,7 +2167,7 @@
           {/if}
           <!-- Ein Link gilt für genau einen Eintrag (Datei oder Ordner); bei mehreren lieber die
                Einträge in einen Ordner legen und den teilen. -->
-          {#if inFolder && canManage && instance.sharesEnabled && selectedItems.length === 1}
+          {#if inFolder && canManage && canShareLinks() && selectedItems.length === 1}
             <button data-prio="4" title={t('share.action')} onclick={() => (dialog = { kind: 'share', item: selectedItems[0] })}><Icon name="share" size={16} /><span class="lbl">{t('share.action')}</span></button>
           {/if}
           {#if inFolder && pdfOk && canWrite && selectedItems.length === 1 && !selectedItems[0].isDir && isPdf(selectedItems[0].name)}

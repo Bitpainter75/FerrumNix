@@ -7,7 +7,7 @@
   import { t, errorText } from '../../lib/i18n.js'
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
   import { formatDateTime } from '../../lib/format.js'
-  import { listShares, updateShare, deleteShare, shareLink, copyText, allowedExpiry, expiresAtFor, isExpired, shareLabel } from '../../lib/shares.js'
+  import { listShares, updateShare, deleteShare, shareLink, copyText, allowedExpiry, expiresAtFor, isExpired, shareLabel, canShareLinks } from '../../lib/shares.js'
   import { parentPath } from '../../lib/files.js'
   import { listnav } from '../../lib/listnav.js'
   import ContextMenu from './ContextMenu.svelte'
@@ -64,6 +64,9 @@
     update(s, pw ? { password: pw } : { clearPassword: true })
   }
 
+  // Eine Auswahl zeigt nur der Link selbst, und der antwortet nicht, solange Links abgeschaltet sind.
+  const canOpen = (s) => s.kind !== 'set' || canShareLinks()
+
   // Öffnet den Ort einer Freigabe (Dokument in der Sicht Dokumente, sonst der Ordner).
   function openShare(s) {
     if (s.docId && onopendoc) onopendoc(s.docId)
@@ -78,10 +81,14 @@
   function shareMenu(e, s) {
     if (e) e.preventDefault()
     const items = [
-      { icon: 'eye', label: t('files.open'), action: () => openShare(s) },
-      { icon: 'copy', label: t('share.copy'), action: () => copy(s) },
-      { icon: 'lock', label: t('share.password'), action: () => setPassword(s) },
-      { divider: true },
+      ...(canOpen(s) ? [{ icon: 'eye', label: t('files.open'), action: () => openShare(s) }] : []),
+      ...(canShareLinks()
+        ? [
+            { icon: 'copy', label: t('share.copy'), action: () => copy(s) },
+            { icon: 'lock', label: t('share.password'), action: () => setPassword(s) },
+            { divider: true },
+          ]
+        : []),
       { icon: 'trash', label: t('share.delete'), danger: true, action: () => remove(s) },
     ]
     ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : shareLabel(s, t), items }
@@ -94,14 +101,17 @@
 {#if shares && shares.length === 0}
   <div class="empty dim">
     <Icon name="share" size={44} />
-    <p>{t('share.none')}</p>
+    <p>{canShareLinks() ? t('share.none') : t('error.shares_disabled')}</p>
   </div>
+{:else if shares && !canShareLinks()}
+  <!-- Abgeschaltet: nur noch ansehen und zurückziehen; ändern weist der Server ab. -->
+  <p class="dim">{t('error.shares_disabled')} {t('share.offHint')}</p>
 {/if}
 <!-- Pfeiltasten (lib/listnav.js): nur Fokus, Enter öffnet den Ort. -->
 <div use:listnav={{ activate: false }}>
 {#each shares || [] as s (s.id)}
   <div class="share" class:expired={isExpired(s)} role="group" oncontextmenu={(e) => shareMenu(e, s)} use:longpress={() => shareMenu(null, s)}>
-    <button class="what" data-nav onclick={() => openShare(s)}>
+    <button class="what" data-nav disabled={!canOpen(s)} onclick={() => openShare(s)}>
       <Icon name={s.kind === 'set' ? 'image' : s.docId ? 'file-text' : s.isDir ? 'folder' : 'file'} />
       <span class="text">
         <strong>{shareLabel(s, t)}</strong>
@@ -115,6 +125,7 @@
       {#if s.lastViewedAt}<span>{t('share.lastViewed', { date: when(s.lastViewedAt) })}</span>{/if}
     </div>
     <div class="controls">
+      {#if canShareLinks()}
       <select title={t('share.validFor')} onchange={(e) => update(s, { expiresAt: expiresAtFor(Number(e.currentTarget.value)) })}>
         <option value="" selected disabled>{t('share.extend')}</option>
         {#each allowedExpiry(instance.shareMaxDays) as d (d)}<option value={d}>{d === 0 ? t('share.forever') : t('share.days', { n: d })}</option>{/each}
@@ -122,6 +133,7 @@
       <label class="check"><input type="checkbox" checked={s.allowDownload} onchange={(e) => update(s, { allowDownload: e.currentTarget.checked })} />{t('share.allowDownload')}</label>
       <button title={t('share.password')} class:on={s.hasPassword} onclick={() => setPassword(s)}><Icon name="lock" size={18} /></button>
       <button title={t('share.copy')} onclick={() => copy(s)}><Icon name={copied === s.id ? 'check' : 'copy'} size={18} /></button>
+      {/if}
       <button title={t('share.delete')} onclick={() => remove(s)}><Icon name="trash" size={18} /></button>
     </div>
   </div>

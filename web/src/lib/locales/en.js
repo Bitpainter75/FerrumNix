@@ -443,6 +443,7 @@ export default {
   'share.delete': 'Revoke link',
   'share.deleteConfirm': 'Revoke this link? Whoever has it can no longer open it.',
   'share.none': 'You have not shared anything by link yet. Use "Share link" in the menu of a file or folder, or for a document in Documents.',
+  'share.offHint': "Your links do not open for as long as this is the case. You can revoke them here.",
   'share.sharedBy': 'Shared by {name}',
   'share.protected': 'Protected share',
   'share.enterPassword': 'This share is protected. Please enter the password.',

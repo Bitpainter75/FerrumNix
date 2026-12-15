@@ -438,6 +438,7 @@ export default {
   'share.delete': "Odwołaj link",
   'share.deleteConfirm': "Odwołać ten link? Kto go ma, nie będzie mógł go już otworzyć.",
   'share.none': "Nic jeszcze nie udostępniono przez link. Użyj opcji „Link udostępniania” w menu pliku lub folderu albo, w przypadku dokumentu, w sekcji Dokumenty.",
+  'share.offHint': "Twoje linki nie otwierają się, dopóki tak jest. Możesz je tutaj wycofać.",
   'share.sharedBy': "Udostępnia: {name}",
   'share.protected': "Chronione udostępnienie",
   'share.enterPassword': "To udostępnienie jest chronione. Wpisz hasło.",

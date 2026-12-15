@@ -23,6 +23,7 @@
   import MarksBar from '../photos/MarksBar.svelte'
   import KeywordDialog from '../photos/KeywordDialog.svelte'
   import ShareDialog from '../files/ShareDialog.svelte'
+  import { canShareLinks } from '../../lib/shares.js'
   import { MAX_SEND, canSendFiles, sendFiles, shareRefs } from '../../lib/photoshare.js'
   import { t, errorText, currentLanguage } from '../../lib/i18n.js'
   import { navigate } from '../../lib/router.svelte.js'
@@ -825,7 +826,7 @@
     </span>
     <button data-prio="2" data-write title={t('photos.kw.title')} onclick={() => (kwDialog = true)}><Icon name="tag" size={16} /><span class="lbl">{t('photos.kw.title')}</span></button>
     <button data-prio="2" data-write title={hideLabel()} onclick={() => setHidden(selectedList, !s.hidden)}><Icon name={s.hidden ? 'eye' : 'eye-slash'} size={16} /><span class="lbl">{hideLabel()}</span></button>
-    <button data-prio="2" title={t('share.action')} onclick={() => shareLink(selectedList)}><Icon name="share" size={16} /><span class="lbl">{t('share.action')}</span></button>
+    {#if canShareLinks()}<button data-prio="2" title={t('share.action')} onclick={() => shareLink(selectedList)}><Icon name="share" size={16} /><span class="lbl">{t('share.action')}</span></button>{/if}
     {#if canSend}<button data-prio="2" disabled={sending} title={t('photos.sendHint')} onclick={() => sendToApps(selectedList)}><Icon name="send" size={16} /><span class="lbl">{t('photos.send')}</span></button>{/if}
     <button data-prio="3" title={t('files.download')} onclick={() => download(selectedList)}><Icon name="download" size={16} /><span class="lbl">{t('files.download')}</span></button>
     {#if selectedList.length === 1}
@@ -869,7 +870,7 @@
         <MarksBar item={it} info={viewerInfo || takenText(it.taken, lang) + ' · ' + formatBytes(it.size)} onchange={(c) => mark([it], c)} />
         <span class="vshare">
           <button class="vbtn" data-write title={hideLabel()} aria-label={hideLabel()} onclick={() => setHidden([it], !s.hidden)}><Icon name={s.hidden ? 'eye' : 'eye-slash'} size={18} /></button>
-          <button class="vbtn" title={t('share.action')} aria-label={t('share.action')} onclick={() => shareLink([it])}><Icon name="share" size={18} /></button>
+          {#if canShareLinks()}<button class="vbtn" title={t('share.action')} aria-label={t('share.action')} onclick={() => shareLink([it])}><Icon name="share" size={18} /></button>{/if}
           {#if canSend}<button class="vbtn" disabled={sending} title={t('photos.sendHint')} aria-label={t('photos.sendHint')} onclick={() => sendToApps([it])}><Icon name="send" size={18} /></button>{/if}
         </span>
       </div>

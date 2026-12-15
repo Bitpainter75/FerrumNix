@@ -19,6 +19,7 @@
   import InboxCard from './InboxCard.svelte'
   import BulkDialog from './BulkDialog.svelte'
   import ShareDialog from '../files/ShareDialog.svelte'
+  import { canShareLinks } from '../../lib/shares.js'
   import { canSendMail, mailDocsPath } from '../../lib/docmail.js'
   import { layoutOf, docsPrefKey, tileSizes, tileWidth } from '../../lib/storagepaths.js'
   import { loadPrefs, cachedPrefs, rememberPref } from '../../lib/viewprefs.js'
@@ -618,7 +619,7 @@
     if (anyReprocess) out.push({ icon: 'refresh', label: t('docbulk.reprocess'), action: () => runBulk('reprocess') })
     if (anyWaiting) out.push({ icon: 'scan', label: t('docbulk.recognize'), action: () => runBulk('recognize') })
     out.push({ divider: true })
-    if (one && (d.level || 0) >= 2) out.push({ icon: 'share', label: t('share.action'), action: () => (sharing = d) })
+    if (one && canShareLinks() && (d.level || 0) >= 2) out.push({ icon: 'share', label: t('share.action'), action: () => (sharing = d) })
     if (canMail) out.push({ icon: 'mail', label: t('docmail.send'), action: () => navigate(mailDocsPath(selectedDocs.map((x) => x.id))) })
     if (offline.supported) out.push({ icon: 'download', label: t('offline.mark'), action: bulkOffline })
     out.push({ divider: true })
@@ -845,7 +846,7 @@
     {#if anyInbox}<button data-prio="1" title={t('docbulk.file')} onclick={() => (bulkMode = 'file')}><Icon name="check" size={16} /><span class="lbl">{t('docbulk.file')}</span></button>{/if}
     {#if anyReprocess}<button data-prio="5" title={t('docbulk.reprocessHint')} onclick={() => runBulk('reprocess')}><Icon name="refresh" size={16} /><span class="lbl">{t('docbulk.reprocess')}</span></button>{/if}
     {#if anyWaiting}<button data-prio="4" title={t('docs.recognizeHint')} onclick={() => runBulk('recognize')}><Icon name="scan" size={16} /><span class="lbl">{t('docbulk.recognize')}</span></button>{/if}
-    {#if selectedDocs.length === 1 && (selectedDocs[0].level || 0) >= 2}<button data-prio="3" title={t('share.action')} onclick={() => (sharing = selectedDocs[0])}><Icon name="share" size={16} /><span class="lbl">{t('share.action')}</span></button>{/if}
+    {#if selectedDocs.length === 1 && canShareLinks() && (selectedDocs[0].level || 0) >= 2}<button data-prio="3" title={t('share.action')} onclick={() => (sharing = selectedDocs[0])}><Icon name="share" size={16} /><span class="lbl">{t('share.action')}</span></button>{/if}
     {#if canMail && selectedDocs.length}<button data-prio="3" title={t('docmail.send')} onclick={() => navigate(mailDocsPath(selectedDocs.map((d) => d.id)))}><Icon name="mail" size={16} /><span class="lbl">{t('docmail.send')}</span></button>{/if}
     {#if offline.supported}<button data-prio="5" title={t('offline.mark')} onclick={bulkOffline}><Icon name="download" size={16} /><span class="lbl">{t('offline.mark')}</span></button>{/if}
     <button data-prio="2" class="danger-text" title={t('docbulk.delete')} onclick={bulkDelete}><Icon name="trash" size={16} /><span class="lbl">{t('docbulk.delete')}</span></button>

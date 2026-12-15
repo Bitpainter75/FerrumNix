@@ -3,6 +3,7 @@
   // beim Speichern und Löschen, ob nur dieses Vorkommen, dieses und folgende oder alle gemeint
   // sind. Teilnehmer mit Vorschlägen aus den Kontakten; mit "Einladungen senden" gehen
   // Einladungen über ein Postfach des Mail-Clients (Änderungen und Absagen ebenso).
+  import { canShareLinks } from '../../lib/shares.js'
   import { onMount, untrack } from 'svelte'
   import Dialog from '../files/Dialog.svelte'
   import Icon from '../Icon.svelte'
@@ -153,7 +154,7 @@
           ? {
               accountId: Number(inviteAccount),
               send: true,
-              shareDoc: shareDoc && !!doc && !doc.missing,
+              shareDoc: shareDoc && canShareLinks() && !!doc && !doc.missing,
               linkBase: typeof location === 'undefined' ? '' : location.origin,
             }
           : null,
@@ -389,7 +390,7 @@
             {/if}
           </div>
           {#if sendInvites}<p class="dim small">{t('calendar.sendInvitesHint')}</p>{/if}
-          {#if sendInvites && doc && !doc.missing}
+          {#if sendInvites && canShareLinks() && doc && !doc.missing}
             <label class="check"><input type="checkbox" bind:checked={shareDoc} /> {t('calendar.inviteShareDoc')}</label>
             <p class="dim small">{t('calendar.inviteShareDocHint')}</p>
           {/if}

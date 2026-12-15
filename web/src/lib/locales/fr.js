@@ -438,6 +438,7 @@ export default {
   'share.delete': "Révoquer le lien",
   'share.deleteConfirm': "Révoquer ce lien ? Les personnes qui l'ont ne pourront plus l'ouvrir.",
   'share.none': "Vous n'avez encore rien partagé par lien. Utilisez \"Lien de partage\" dans le menu d'un fichier ou d'un dossier, ou pour un document dans Documents.",
+  'share.offHint': "Vos liens ne s'ouvrent pas tant que c'est le cas. Vous pouvez les révoquer ici.",
   'share.sharedBy': "Partagé par {name}",
   'share.protected': "Partage protégé",
   'share.enterPassword': "Ce partage est protégé. Veuillez saisir le mot de passe.",

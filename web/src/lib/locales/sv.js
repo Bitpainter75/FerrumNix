@@ -438,6 +438,7 @@ export default {
   'share.delete': "Återkalla länk",
   'share.deleteConfirm': "Återkalla den här länken? Den som har den kan inte längre öppna den.",
   'share.none': "Du har inte delat något via länk ännu. Använd \"Dela länk\" i menyn för en fil eller mapp, eller för ett dokument i Dokument.",
+  'share.offHint': "Dina länkar öppnas inte så länge det är så. Du kan återkalla dem här.",
   'share.sharedBy': "Delat av {name}",
   'share.protected': "Skyddad delning",
   'share.enterPassword': "Den här delningen är skyddad. Ange lösenordet.",

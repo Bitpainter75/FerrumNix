@@ -1,6 +1,11 @@
 // Freigabelinks: Verwaltung (angemeldet) und die öffentlichen Adressen einer Freigabe.
 import { api } from './api.js'
-import { publicOrigin } from './instance.svelte.js'
+import { instance, publicOrigin } from './instance.svelte.js'
+
+// canShareLinks: Freigabelinks sind in dieser Installation erlaubt (cfg.shares.enabled). Sonst
+// erscheint "Link teilen" nirgends. Liest reaktiven Zustand, wirkt also ohne Neuladen; Rechte
+// für Konten, Senden und veröffentlichte Wikis hängen nicht daran. Der Server prüft selbst.
+export const canShareLinks = () => instance.sharesEnabled !== false
 
 const q = (o) => new URLSearchParams(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)])))
 

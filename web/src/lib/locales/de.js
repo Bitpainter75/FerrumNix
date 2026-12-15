@@ -442,6 +442,7 @@ export default {
   'share.delete': 'Link zurückziehen',
   'share.deleteConfirm': 'Diesen Link zurückziehen? Wer ihn hat, kann ihn danach nicht mehr öffnen.',
   'share.none': 'Du hast noch nichts per Link geteilt. Nutze "Link teilen" im Menü einer Datei oder eines Ordners oder bei einem Dokument in der Sicht Dokumente.',
+  'share.offHint': "Deine Links öffnen sich nicht, solange das so ist. Du kannst sie hier zurückziehen.",
   'share.sharedBy': 'Geteilt von {name}',
   'share.protected': 'Geschützte Freigabe',
   'share.enterPassword': 'Diese Freigabe ist geschützt. Bitte gib das Kennwort ein.',

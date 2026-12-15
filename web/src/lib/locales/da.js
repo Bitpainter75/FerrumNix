@@ -438,6 +438,7 @@ export default {
   'share.delete': "Tilbagekald link",
   'share.deleteConfirm': "Tilbagekald dette link? Den, der har det, kan ikke længere åbne det.",
   'share.none': "Du har endnu ikke delt noget via link. Brug \"Delingslink\" i menuen for en fil eller mappe eller for et dokument i Dokumenter.",
+  'share.offHint': "Dine links åbner ikke, så længe det er sådan. Du kan trække dem tilbage her.",
   'share.sharedBy': "Delt af {name}",
   'share.protected': "Beskyttet deling",
   'share.enterPassword': "Denne deling er beskyttet. Indtast adgangskoden.",
