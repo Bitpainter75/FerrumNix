@@ -22,9 +22,10 @@ type photoMark struct {
 	Fav    bool
 	Rating int
 	Label  string
+	Hidden bool // in der Sicht Fotos ausgeblendet
 }
 
-func (k photoMark) empty() bool { return !k.Fav && k.Rating == 0 && k.Label == "" }
+func (k photoMark) empty() bool { return !k.Hidden && !k.Fav && k.Rating == 0 && k.Label == "" }
 
 // photoQuery sind Filter, Gruppierung und Sortierung einer Anfrage.
 type photoQuery struct {
@@ -40,6 +41,7 @@ type photoQuery struct {
 	FolderArea int64
 	Folder     string
 	Sub        bool
+	Hidden     bool   // nur Ausgeblendete (sonst fehlen sie)
 	Group      string // day, month, year, camera, type, folder
 	Sort       string // taken, name, size, rating, camera
 	Desc       bool
@@ -60,6 +62,7 @@ func parsePhotoQuery(q url.Values) photoQuery {
 		Kind:   q.Get("kind"),
 		Fav:    q.Get("fav") == "1",
 		Label:  strings.ToUpper(q.Get("label")),
+		Hidden: q.Get("hidden") == "1",
 		Folder: strings.Trim(q.Get("folder"), "/"),
 		Sub:    q.Get("sub") != "0",
 		Group:  q.Get("group"),
@@ -142,6 +145,9 @@ func filterPhotos(rows []photoRow, q photoQuery, names map[int64]string) []photo
 	out := rows[:0:0]
 	for _, r := range rows {
 		e := r.E
+		if r.Mark.Hidden != q.Hidden {
+			continue
+		}
 		if q.From != 0 && e.Taken < q.From || q.To != 0 && e.Taken >= q.To {
 			continue
 		}
@@ -368,12 +374,18 @@ type photoFacets struct {
 	Labeled   int            `json:"labeled"`
 	Total     int            `json:"total"`
 	Untagged  int            `json:"untagged"`
+	Hidden    int            `json:"hidden"`
 }
 
 func countPhotoFacets(rows []photoRow) photoFacets {
 	f := photoFacets{Keywords: map[int64]int{}, Kinds: map[string]int{}}
 	cams, types, years, labels := map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
 	for _, r := range rows {
+		// Ausgeblendete zählen nur für ihren eigenen Eintrag.
+		if r.Mark.Hidden {
+			f.Hidden++
+			continue
+		}
 		f.Total++
 		f.Kinds[r.E.Kind]++
 		if r.E.Camera != "" {
@@ -457,6 +469,9 @@ func photoFolders(rows []photoRow, roots []bookRoot) []photoFolder {
 		return f
 	}
 	for _, r := range rows {
+		if r.Mark.Hidden {
+			continue
+		}
 		e := r.E
 		get(e.Area, e.AreaName, e.Dir).Count++
 		for p := e.Dir; ; p = parentOf(p) {

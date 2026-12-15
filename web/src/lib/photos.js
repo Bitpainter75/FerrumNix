@@ -91,11 +91,12 @@ export function emptyPhotoState() {
     folderArea: 0,
     folder: '',
     sub: true,
+    hidden: false, // nur Ausgeblendete
   }
 }
 
 // filterKeys sind die Felder, die als Filter gelten (für "Filter aufheben" und die Hervorhebung).
-const filterKeys = ['from', 'to', 'camera', 'type', 'kind', 'fav', 'minRating', 'label', 'keyword', 'folderArea']
+const filterKeys = ['from', 'to', 'camera', 'type', 'kind', 'fav', 'minRating', 'label', 'keyword', 'folderArea', 'hidden']
 
 export function activeFilters(s) {
   const e = emptyPhotoState()
@@ -124,6 +125,7 @@ export function photoQuery(s, extra = {}) {
   if (s.camera) p.set('camera', s.camera)
   if (s.type) p.set('type', s.type)
   if (s.kind) p.set('kind', s.kind)
+  if (s.hidden) p.set('hidden', '1')
   if (s.fav) p.set('fav', '1')
   if (s.minRating) p.set('minRating', String(s.minRating))
   if (s.label) p.set('label', s.label)
@@ -141,7 +143,7 @@ export function photoQuery(s, extra = {}) {
 // im Browser wirkt. Sortierung und Ansicht merkt sich das Konto ohnehin (viewprefs).
 export function stateFromQuery(query, base = emptyPhotoState()) {
   const q = new URLSearchParams(query || '')
-  const s = { ...base, fav: false, minRating: 0, label: '', keyword: 0, folderArea: 0, folder: '', sub: true }
+  const s = { ...base, fav: false, minRating: 0, label: '', keyword: 0, folderArea: 0, folder: '', sub: true, hidden: q.get('hidden') === '1' }
   if (photoGroups.includes(q.get('view'))) s.group = q.get('view')
   if (q.get('fav') === '1') s.fav = true
   const r = Number(q.get('rated'))
@@ -161,6 +163,7 @@ export function pathFor(s, tab = '') {
   const q = new URLSearchParams()
   if (tab) q.set('tab', tab)
   if (s.group && s.group !== 'day') q.set('view', s.group)
+  if (s.hidden) q.set('hidden', '1')
   if (s.fav) q.set('fav', '1')
   if (s.minRating) q.set('rated', String(s.minRating))
   if (s.label) q.set('label', s.label)

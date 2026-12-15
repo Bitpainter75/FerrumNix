@@ -4,8 +4,9 @@
 
 - Books: comics as CBR (RAR) and CB7 (7-Zip) open in Books and in the file viewer like CBZ, with cover, details from ComicInfo.xml, reading position and offline reading. The file itself stays as it is. Comics with a wrong extension, such as a .cbr that is really a ZIP file, open as well. Password-protected archives do not open.
 - Books: comics whose pages end in capital letters (PAGE01.JPG) or whose file name ends in .CBZ open too.
-- Selecting several entries with Ctrl: if the mouse slipped a little during the click, the selection was lost (Documents) or the entry was not added (Files, Bookmarks, Mail). The entry now joins the selection. Ctrl+click on the gap between two entries no longer clears the selection either.
 - Photos: a Live Photo from an iPhone (a HEIC or JPEG and a short MOV with the same name in the same folder) is one entry with the badge "Live". "Live" in the large view plays its video. Favourite, stars, label, keywords and download apply to both files. An ordinary video that only happens to have the same name stays an entry of its own.
+- Photos: "Hide" in the selection bar, below the large picture and in the context menu takes photos out of the timeline and all other views of Photos. You find them under Discover, "Hidden", and can show them again there. This is only for your account and no protection: in Files and for other accounts the photo stays visible.
+- Selecting several entries with Ctrl: if the mouse slipped a little during the click, the selection was lost (Documents) or the entry was not added (Files, Bookmarks, Mail). The entry now joins the selection. Ctrl+click on the gap between two entries no longer clears the selection either.
 
 FerrumFix (the plugin for downloads):
 

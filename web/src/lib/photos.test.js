@@ -176,3 +176,15 @@ describe('entries of several files', () => {
     expect(hasCompanion({})).toBe(false)
   })
 })
+
+describe('hidden photos', () => {
+  it('are a filter of their own in query and address', () => {
+    const s = { ...emptyPhotoState(), hidden: true }
+    expect(photoQuery(s)).toContain('hidden=1')
+    expect(photoQuery(emptyPhotoState())).not.toContain('hidden')
+    expect(stateFromQuery(pathFor(s).split('?')[1]).hidden).toBe(true)
+    expect(stateFromQuery('', s).hidden).toBe(false)
+    expect(activeFilters(s)).toEqual(['hidden'])
+    expect(clearFilters(s).hidden).toBe(false)
+  })
+})

@@ -1889,4 +1889,9 @@ ALTER TABLE photo_meta ADD COLUMN live_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE photo_meta ADD COLUMN duration REAL NOT NULL DEFAULT 0;
 ALTER TABLE photo_meta ADD COLUMN live_read INTEGER NOT NULL DEFAULT 0;
 `,
+
+	// 55: Fotos ausblenden (Issue 27): privat je Konto wie Favorit und Sterne, nur in der Sicht Fotos.
+	`
+ALTER TABLE photo_marks ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
+`,
 }

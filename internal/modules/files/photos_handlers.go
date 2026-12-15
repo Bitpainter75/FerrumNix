@@ -77,6 +77,7 @@ type photoItem struct {
 	Fav      bool    `json:"fav,omitempty"`
 	Rating   int     `json:"rating,omitempty"`
 	Label    string  `json:"label,omitempty"`
+	Hidden   bool    `json:"hidden,omitempty"`
 	Pair     string  `json:"pair,omitempty"`     // Endung des Begleiters (etwa JPG)
 	PairPath string  `json:"pairPath,omitempty"` // Pfad des Begleiters
 	Live     string  `json:"live,omitempty"`     // Pfad des Videos eines Live Photos
@@ -86,12 +87,12 @@ type photoItem struct {
 func itemOf(r photoRow) photoItem {
 	e := r.E
 	return photoItem{Area: e.Area, Path: e.Path, Name: e.Name, Taken: e.Taken, Mtime: e.Mtime, Size: e.Size, W: e.W, H: e.H,
-		Kind: e.Kind, Fav: r.Mark.Fav, Rating: r.Mark.Rating, Label: r.Mark.Label, Pair: e.PairExt, PairPath: e.Pair, Live: e.Live, Kw: r.Kw}
+		Kind: e.Kind, Fav: r.Mark.Fav, Rating: r.Mark.Rating, Label: r.Mark.Label, Hidden: r.Mark.Hidden, Pair: e.PairExt, PairPath: e.Pair, Live: e.Live, Kw: r.Kw}
 }
 
 // photoMarks liest die Markierungen des Kontos.
 func (m *Module) photoMarks(ctx context.Context, uid int64) (map[string]photoMark, error) {
-	rows, err := m.db.QueryContext(ctx, `SELECT area_id, path, favorite, rating, label FROM photo_marks
+	rows, err := m.db.QueryContext(ctx, `SELECT area_id, path, favorite, rating, label, hidden FROM photo_marks
 		WHERE user_id = ? AND trash_id IS NULL`, uid)
 	if err != nil {
 		return nil, err
@@ -102,7 +103,7 @@ func (m *Module) photoMarks(ctx context.Context, uid int64) (map[string]photoMar
 		var a int64
 		var p string
 		var k photoMark
-		if err := rows.Scan(&a, &p, &k.Fav, &k.Rating, &k.Label); err != nil {
+		if err := rows.Scan(&a, &p, &k.Fav, &k.Rating, &k.Label, &k.Hidden); err != nil {
 			return nil, err
 		}
 		out[photoKey(a, p)] = k
@@ -261,7 +262,7 @@ func (m *Module) handlePhotoFacets(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"cameras": f.Cameras, "types": f.Types, "years": f.Years,
 		"labels": f.Labels, "kinds": f.Kinds, "favorites": f.Favorites, "rated": f.Rated, "labeled": f.Labeled,
-		"total": f.Total, "untagged": f.Untagged, "keywords": kws, "rootsSet": pv.rootsSet})
+		"total": f.Total, "untagged": f.Untagged, "hidden": f.Hidden, "keywords": kws, "rootsSet": pv.rootsSet})
 }
 
 // GET /photos/folders: Ordnerbaum der Fotoordner mit Zahlen.
@@ -333,7 +334,7 @@ func photoTargets(lib *photoLib, items []photoRef) ([]photoRef, []map[string]any
 	return out, errs
 }
 
-// POST /photos/marks {items, favorite?, rating?, label?}: setzt die übergebenen Werte, die übrigen
+// POST /photos/marks {items, favorite?, rating?, label?, hidden?}: setzt die übergebenen Werte, die übrigen
 // bleiben. Gilt für RAW und JPEG eines Paars und für Foto und Video eines Live Photos gleich.
 func (m *Module) handlePhotoMarks(w http.ResponseWriter, r *http.Request) {
 	var req struct {
@@ -341,6 +342,7 @@ func (m *Module) handlePhotoMarks(w http.ResponseWriter, r *http.Request) {
 		Favorite *bool      `json:"favorite"`
 		Rating   *int       `json:"rating"`
 		Label    *string    `json:"label"`
+		Hidden   *bool      `json:"hidden"`
 	}
 	if err := readBody(w, r, &req); err != nil {
 		m.fail(w, err)
@@ -397,14 +399,17 @@ func (m *Module) handlePhotoMarks(w http.ResponseWriter, r *http.Request) {
 		if req.Label != nil {
 			k.Label = *req.Label
 		}
+		if req.Hidden != nil {
+			k.Hidden = *req.Hidden
+		}
 		if k.empty() {
 			_, err = tx.ExecContext(ctx, "DELETE FROM photo_marks WHERE user_id = ? AND area_id = ? AND path = ? AND trash_id IS NULL",
 				v.User.ID, t.Area, t.Path)
 		} else {
-			_, err = tx.ExecContext(ctx, `INSERT INTO photo_marks(user_id, area_id, path, favorite, rating, label, updated_at)
-				VALUES(?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, area_id, path) WHERE trash_id IS NULL
+			_, err = tx.ExecContext(ctx, `INSERT INTO photo_marks(user_id, area_id, path, favorite, rating, label, hidden, updated_at)
+				VALUES(?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, area_id, path) WHERE trash_id IS NULL
 				DO UPDATE SET favorite = excluded.favorite, rating = excluded.rating, label = excluded.label,
-				updated_at = excluded.updated_at`, v.User.ID, t.Area, t.Path, k.Fav, k.Rating, k.Label, now)
+				hidden = excluded.hidden, updated_at = excluded.updated_at`, v.User.ID, t.Area, t.Path, k.Fav, k.Rating, k.Label, k.Hidden, now)
 		}
 		if err != nil {
 			m.fail(w, err)

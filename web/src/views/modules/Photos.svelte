@@ -131,11 +131,15 @@
 
   // --- Laden ---
 
-  async function load(keep = false) {
+  // around: Stelle, die sofort da sein soll (der Betrachter bleibt beim Neuladen dort offen).
+  async function load(keep = false, around = -1) {
     const n = ++run
     loading = true
     try {
       const res = await getPhotos(s, 0, pageSize)
+      if (n !== run) return
+      const page = Math.floor(Math.min(around, (res.total || 0) - 1) / pageSize)
+      const more = page > 0 ? await getPhotoItems(s, page * pageSize, pageSize) : null
       if (n !== run) return
       rootsSet = res.rootsSet !== false
       complete = res.complete !== false
@@ -146,8 +150,9 @@
       if (!(keep && JSON.stringify(next) === JSON.stringify(groups))) groups = next
       const list = new Array(total)
       ;(res.items || []).forEach((it, i) => (list[i] = it))
+      ;(more?.items || []).forEach((it, i) => (list[page * pageSize + i] = it))
       items = list
-      loaded = new Set([0])
+      loaded = new Set(more ? [0, page] : [0])
       error = ''
     } catch (err) {
       if (n === run) error = errorText(err)
@@ -286,7 +291,7 @@
   function setFilter(patch) {
     const next = { ...s, ...patch }
     // Filter aus der Adresse (Leiste) über navigate, die übrigen direkt.
-    const routed = ['fav', 'minRating', 'label', 'keyword', 'folderArea', 'folder']
+    const routed = ['fav', 'minRating', 'label', 'keyword', 'folderArea', 'folder', 'hidden']
     if (Object.keys(patch).some((k) => routed.includes(k))) {
       // Nicht vorher in s schreiben: sonst sieht der Abgleich mit der neuen Adresse keinen
       // Unterschied und lädt nicht (Fehler 2026-12-11: Filter "Nur Favoriten" wirkte nicht).
@@ -400,6 +405,23 @@
       error = errorText(err)
     }
   }
+
+  // Ausblenden bzw. wieder einblenden: der Eintrag verlässt die gerade gezeigte Liste. Im Betrachter
+  // rückt das nächste Foto nach.
+  async function setHidden(list, hidden) {
+    if (!list.length) return
+    try {
+      await markPhotos(list, { hidden })
+    } catch (err) {
+      error = errorText(err)
+      return
+    }
+    clearSelection()
+    await load(true, viewerIndex)
+    if (viewerIndex >= total) viewerIndex = total - 1
+  }
+
+  const hideLabel = () => t(s.hidden ? 'photos.unhide' : 'photos.hide')
 
   function toggleFav(index) {
     const it = items[index]
@@ -547,6 +569,7 @@
     if (one) entries.push({ icon: 'eye', label: t('photos.open'), action: () => openViewer(index) })
     entries.push({ icon: list.every((i) => i.fav) ? 'heart-fill' : 'heart', label: t('photos.favorite'), action: favSelection })
     entries.push({ icon: 'tag', label: t('photos.kw.title'), action: () => (kwDialog = true) })
+    entries.push({ icon: s.hidden ? 'eye' : 'eye-slash', label: hideLabel(), action: () => setHidden(list, !s.hidden) })
     entries.push({ icon: 'download', label: t('files.download'), action: () => download(list) })
     if (one) entries.push({ icon: 'folder', label: t('files.showInFolder'), action: () => showInFolder(it) })
     ctx = { x: e?.clientX ?? null, y: e?.clientY ?? null, title: one ? it.name : t('files.selected', { n: list.length }), items: entries }
@@ -638,6 +661,7 @@
       const f = folders.find((x) => x.area === s.folderArea && x.path === s.folder)
       return f ? folderLabel(f) : t('photos.view.folder')
     }
+    if (s.hidden) return t('photos.discover.hidden')
     if (s.fav) return t('photos.discover.fav')
     if (s.minRating) return t('photos.discover.rated')
     if (s.label) return s.label === 'any' ? t('photos.discover.labeled') : t('photos.label.' + (labelOf(s.label)?.id || ''))
@@ -681,6 +705,7 @@
       <button class="item" class:here={s.fav && here.length === 1} onclick={() => discover({ fav: true })}><Icon name="heart" size={18} /><span>{t('photos.discover.fav')}</span><span class="count">{facets?.favorites ?? ''}</span></button>
       <button class="item" class:here={s.minRating === 1 && here.length === 1} onclick={() => discover({ minRating: 1 })}><Icon name="star" size={18} /><span>{t('photos.discover.rated')}</span><span class="count">{facets?.rated ?? ''}</span></button>
       <button class="item" class:here={s.label === 'any' && here.length === 1} onclick={() => discover({ label: 'any' })}><Icon name="palette" size={18} /><span>{t('photos.discover.labeled')}</span><span class="count">{facets?.labeled ?? ''}</span></button>
+      <button class="item" class:here={s.hidden && here.length === 1} onclick={() => discover({ hidden: true })}><Icon name="eye-slash" size={18} /><span>{t('photos.discover.hidden')}</span><span class="count">{facets?.hidden ?? ''}</span></button>
       <div class="section">{t('photos.kw.title')}</div>
       {#each facets?.keywords || [] as k (k.id)}
         <button class="item" class:here={s.keyword === k.id} oncontextmenu={(e) => keywordMenu(e, k)} onclick={() => discover({ keyword: s.keyword === k.id ? 0 : k.id })}>
@@ -742,7 +767,7 @@
       {:else if !total}
         <div class="empty card">
           <Icon name="image" size={44} />
-          <p>{library ? t('photos.noneFiltered') : t('photos.none')}</p>
+          <p>{s.hidden && here.length === 1 && !s.q ? t('photos.hiddenNone') : library ? t('photos.noneFiltered') : t('photos.none')}</p>
           {#if filtersOn}<button onclick={resetFilters}>{t('photos.filter.clear')}</button>{/if}
         </div>
       {:else}
@@ -787,6 +812,7 @@
       </Menu>
     </span>
     <button data-prio="2" data-write title={t('photos.kw.title')} onclick={() => (kwDialog = true)}><Icon name="tag" size={16} /><span class="lbl">{t('photos.kw.title')}</span></button>
+    <button data-prio="2" data-write title={hideLabel()} onclick={() => setHidden(selectedList, !s.hidden)}><Icon name={s.hidden ? 'eye' : 'eye-slash'} size={16} /><span class="lbl">{hideLabel()}</span></button>
     <button data-prio="2" title={t('share.action')} onclick={() => shareLink(selectedList)}><Icon name="share" size={16} /><span class="lbl">{t('share.action')}</span></button>
     {#if canSend}<button data-prio="2" disabled={sending} title={t('photos.sendHint')} onclick={() => sendToApps(selectedList)}><Icon name="send" size={16} /><span class="lbl">{t('photos.send')}</span></button>{/if}
     <button data-prio="3" title={t('files.download')} onclick={() => download(selectedList)}><Icon name="download" size={16} /><span class="lbl">{t('files.download')}</span></button>
@@ -830,6 +856,7 @@
       <div class="vfootrow">
         <MarksBar item={it} info={viewerInfo || takenText(it.taken, lang) + ' · ' + formatBytes(it.size)} onchange={(c) => mark([it], c)} />
         <span class="vshare">
+          <button class="vbtn" data-write title={hideLabel()} aria-label={hideLabel()} onclick={() => setHidden([it], !s.hidden)}><Icon name={s.hidden ? 'eye' : 'eye-slash'} size={18} /></button>
           <button class="vbtn" title={t('share.action')} aria-label={t('share.action')} onclick={() => shareLink([it])}><Icon name="share" size={18} /></button>
           {#if canSend}<button class="vbtn" disabled={sending} title={t('photos.sendHint')} aria-label={t('photos.sendHint')} onclick={() => sendToApps([it])}><Icon name="send" size={18} /></button>{/if}
         </span>
