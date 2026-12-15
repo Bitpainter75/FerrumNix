@@ -27,6 +27,7 @@ FerrumFix (new plugin, a download manager, 0.1.0):
 - Interrupted downloads continue where they stopped, also after a restart; failed ones are retried.
 - ZIP, 7z and RAR archives, also split into parts and with a password, are extracted afterwards; a list of passwords is tried one after the other.
 - A tile in the overview and notifications when a package is done or failed.
+- The Real-Debrid token is entered on the settings page of Downloads: it is checked at Real-Debrid first, stored encrypted by FerrumNix and never shown again.
 
 ## 0.9.19
 
