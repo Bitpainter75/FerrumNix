@@ -12,6 +12,7 @@
 - Plugins: the pairing dialog and the handbook now say that the page of a plugin runs with the rights of the signed-in account. Only pair plugins from a source you trust.
 - Share links: when an administrator turns them off, "Share link" no longer appears anywhere: not in Files, Documents, Photos and the file viewer, nor as a checkbox for the document in invitations. My shares says that links are off; you can still see and revoke your links there.
 - Documents: the filters for correspondent, document type and tags now offer "Without correspondent", "Without document type" and "Without tags", in the inboxes, under All documents and in saved views. In an inbox, a suggestion counts as set, so these filters show the documents that still need your attention.
+- Documents: each document can carry a note of several lines, in the details panel and on the inbox card. A small icon in the table, on tiles and on cards shows that there is one, and search finds it. Everyone who can see the document sees the note; the file itself stays unchanged.
 
 FerrumFix (the plugin for downloads):
 

@@ -50,6 +50,8 @@ type Document struct {
 	OCRErrorDetail string `json:"ocrErrorDetail,omitempty"`
 	// Sender: Absenderadresse bei Dokumenten aus Mails (für "Regel aus diesem Dokument").
 	Sender string `json:"sender,omitempty"`
+	// Note: Notiz am Dokument (Issue 30).
+	Note string `json:"note,omitempty"`
 }
 
 // DuplicateRef verweist auf das vorhandene Dokument einer Dublette.
@@ -80,7 +82,7 @@ func (m *Module) toDocument(ctx context.Context, acc *docAcc, a Area, d docRow, 
 	doc := Document{
 		ID: d.ID, AreaID: a.ID, AreaName: a.Name, Path: d.Path, Name: lastSegment(d.Path), Size: size, Mtime: mtime,
 		Title: d.Title, CorrespondentID: d.CorrespondentID, DocTypeID: d.DocTypeID, Date: d.Date, TagIDs: tags,
-		Status: d.Status, InboxID: d.InboxID, OCR: d.OCR, OCRError: d.OCRError, OCRErrorDetail: d.OCRErrorDetail, AddedAt: d.AddedAt, FiledAt: d.FiledAt, Suggestion: sug, Sender: d.Sender,
+		Status: d.Status, InboxID: d.InboxID, OCR: d.OCR, OCRError: d.OCRError, OCRErrorDetail: d.OCRErrorDetail, AddedAt: d.AddedAt, FiledAt: d.FiledAt, Suggestion: sug, Sender: d.Sender, Note: d.Note,
 		Level: acc.level(ctx, d), StoragePathID: d.StoragePathID, PathManaged: d.PathManaged,
 	}
 	if d.DuplicateOf != 0 {
@@ -531,8 +533,9 @@ func (m *Module) findDocs(ctx context.Context, v *Viewer, f docFilter) (docResul
 		if fq == "" {
 			return res, nil
 		}
-		where = append(where, "(f.id IN (SELECT rowid FROM files_fts WHERE files_fts MATCH ?) OR d.title LIKE ? ESCAPE '\\')")
-		args = append(args, fq, "%"+likeEscape(text)+"%")
+		where = append(where, `(f.id IN (SELECT rowid FROM files_fts WHERE files_fts MATCH ?) OR d.title LIKE ? ESCAPE '\'
+			OR d.id IN (SELECT rowid FROM doc_notes_fts WHERE doc_notes_fts MATCH ?))`)
+		args = append(args, fq, "%"+likeEscape(text)+"%", fq)
 	}
 
 	order := docDateExpr
@@ -658,6 +661,15 @@ type docMetaReq struct {
 	// StoragePathID: Speicherpfad am Dokument; > 0 legt ein abgelegtes Dokument dort ab und lässt
 	// es nachziehen, 0 entfernt ihn und beendet das Nachziehen.
 	StoragePathID *int64 `json:"storagePathId"`
+	// Note: Notiz, leer entfernt sie.
+	Note *string `json:"note"`
+}
+
+// noteOnly: die Anfrage ändert nur die Notiz. Sie steht in keiner Vorlage, die Datei bleibt also,
+// wo sie ist, auch wenn ihr Ort gerade nicht zur Vorlage passt.
+func (r docMetaReq) noteOnly() bool {
+	return r.Note != nil && r.Title == nil && r.CorrespondentID == nil && r.DocTypeID == nil && r.Date == nil &&
+		r.TagIDs == nil && r.StoragePathID == nil
 }
 
 // applyMeta setzt die übergebenen Angaben eines Dokuments; fehlt der Eintrag, entsteht er als
@@ -670,6 +682,13 @@ func (m *Module) applyMeta(ctx context.Context, tx *sql.Tx, a Area, p string, re
 	}
 	if req.Date != nil && !validDocDate(*req.Date) {
 		return 0, errInvalidDate
+	}
+	if req.Note != nil {
+		n, err := cleanNote(*req.Note)
+		if err != nil {
+			return 0, err
+		}
+		req.Note = &n
 	}
 	// Innerhalb der Transaktion nur über tx fragen: SQLite hat nur eine Verbindung.
 	if req.CorrespondentID != nil && *req.CorrespondentID != 0 {
@@ -719,6 +738,11 @@ func (m *Module) applyMeta(ctx context.Context, tx *sql.Tx, a Area, p string, re
 	}
 	if req.TagIDs != nil {
 		if err := setDocTags(ctx, tx, id, *req.TagIDs, visible); err != nil {
+			return 0, err
+		}
+	}
+	if req.Note != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE documents SET note = ? WHERE id = ?", *req.Note, id); err != nil {
 			return 0, err
 		}
 	}
@@ -782,10 +806,12 @@ func (m *Module) handleDocSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Abgelegte Dokumente mit Vorlagen-Ort ziehen nach geänderten Angaben nach.
-	a, p, warn, err := m.refileQuiet(r.Context(), v, docID)
-	if err != nil {
-		m.fail(w, err)
-		return
+	a, p, warn := t.area, t.path, ""
+	if !req.noteOnly() {
+		if a, p, warn, err = m.refileQuiet(r.Context(), v, docID); err != nil {
+			m.fail(w, err)
+			return
+		}
 	}
 	// Geänderter Titel: Dokumente, deren Ort keine Vorlage bestimmt, heißen danach wie der Titel.
 	if req.Title != nil {
@@ -834,6 +860,8 @@ type docFileReq struct {
 	// keinen, gilt der einzige Speicherpfad des Kontos, wenn es genau einen gibt. TargetAreaID und TargetPath zählen nicht
 	// mehr.
 	StoragePathID *int64 `json:"storagePathId"`
+	// Note: Notiz; fehlt die Angabe, bleibt die des Dokuments.
+	Note *string `json:"note"`
 }
 
 // handleDocFile legt ein Dokument ab: Angaben setzen, nach dem Speicherpfad verschieben und
@@ -920,7 +948,7 @@ func (m *Module) fileDoc(ctx context.Context, v *Viewer, req docFileReq) (Area, 
 		tags = []int64{}
 	}
 	meta := docMetaReq{Title: &req.Title, CorrespondentID: &req.CorrespondentID, Date: &req.Date, TagIDs: &tags,
-		DocTypeID: req.DocTypeID}
+		DocTypeID: req.DocTypeID, Note: req.Note}
 	tx, err := m.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Area{}, "", err

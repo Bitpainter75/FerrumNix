@@ -3,12 +3,13 @@
   // Datei. Mit Schreibrecht änderbar; jede Änderung wird sofort gespeichert. Eine Datei ohne
   // Dokumenteintrag wird beim ersten Speichern zum Dokument.
   import DateInput from '../DateInput.svelte'
-  import { untrack } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import Icon from '../Icon.svelte'
   import TagPicker from './TagPicker.svelte'
   import CorrespondentPicker from './CorrespondentPicker.svelte'
   import DocTypePicker from './DocTypePicker.svelte'
   import OcrNotice from './OcrNotice.svelte'
+  import NoteField from './NoteField.svelte'
   import { manageRoute } from '../../lib/files.js'
   import { navigate } from '../../lib/router.svelte.js'
   import { getDoc, updateDoc, getDocById, updateDocById } from '../../lib/docs.js'
@@ -32,6 +33,7 @@
 
   let doc = $state(null)
   let title = $state('')
+  let note = $state('')
   let error = $state('')
   let saving = $state(false)
 
@@ -61,19 +63,33 @@
         if (key !== current()) return
         doc = d
         title = d.title || ''
+        note = d.note || ''
       })
       .catch(() => {
         // Ohne Sicht Dokumente auf dem Server bleibt der Abschnitt einfach weg.
       })
   })
 
-  async function save(fields) {
+  // Gespeichert wird nacheinander, damit keine Antwort eine spätere Eingabe zurücksetzt. Ziel ist
+  // immer das hier geladene Dokument, nie die Prop id: sie zeigt beim Wechsel der Auswahl schon
+  // auf das nächste.
+  let chain = Promise.resolve()
+  function save(fields) {
+    chain = chain.then(() => store(fields))
+    return chain
+  }
+
+  async function store(fields) {
     if (!canWrite) return
     saving = true
     error = ''
+    const before = doc
+    const sent = { title, note }
     try {
-      doc = id ? await updateDocById(id, fields) : await updateDoc(doc.areaId ?? area, doc.path ?? path, fields)
-      title = doc.title || ''
+      doc = doc.id ? await updateDocById(doc.id, fields) : await updateDoc(doc.areaId ?? area, doc.path ?? path, fields)
+      // Felder folgen dem Server, außer es steht inzwischen eine noch nicht gespeicherte Eingabe da.
+      if (title === sent.title && ('title' in fields || title === (before.title || ''))) title = doc.title || ''
+      if (note === sent.note && ('note' in fields || note === (before.note || ''))) note = doc.note || ''
       onchanged?.(doc)
     } catch (err) {
       error = errorText(err)
@@ -99,8 +115,19 @@
   })
 
   function saveTitle() {
-    if (doc && title !== (doc.title || '')) save({ title })
+    if (doc && title !== (doc.title || '')) return save({ title })
   }
+
+  let sentNote = null
+  function saveNote() {
+    if (!doc || note.trim() === (doc.note || '') || note === sentNote) return
+    sentNote = note
+    return save({ note }).then(() => (sentNote = null))
+  }
+  // Wechselt die Auswahl, solange der Cursor noch in der Notiz steht, geht sie nicht verloren.
+  onDestroy(() => {
+    if (canWrite) saveNote()
+  })
 </script>
 
 {#if collapsed}
@@ -140,6 +167,7 @@
       <span class="lbl">{t('docs.tags')}</span>
       <TagPicker value={doc.tagIds} disabled={!canWrite} onchange={(ids) => save({ tagIds: ids })} />
     </div>
+    <div class="field"><NoteField bind:value={note} disabled={!canWrite} oncommit={saveNote} /></div>
     {#if docData.storagePaths.length}
       <label>{t('storage.ofDocument')}
         <select value={doc.storagePathId || 0} disabled={!canWrite} onchange={(e) => save({ storagePathId: Number(e.currentTarget.value) })}>

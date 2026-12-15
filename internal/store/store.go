@@ -1904,4 +1904,18 @@ ALTER TABLE documents ADD COLUMN file_date TEXT NOT NULL DEFAULT '';
 ALTER TABLE documents ADD COLUMN sug_date_file INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE doc_origins ADD COLUMN file_date TEXT NOT NULL DEFAULT '';
 `,
+
+	// 57: Notiz an einem Dokument (Issue 30), reiner Text. Eigener Suchindex statt files_fts: die
+	// Notiz folgt der Zugriffsregel der Sicht Dokumente, nicht dem Ordnerrecht an der Datei.
+	`
+ALTER TABLE documents ADD COLUMN note TEXT NOT NULL DEFAULT '';
+CREATE VIRTUAL TABLE doc_notes_fts USING fts5(note, tokenize = 'unicode61 remove_diacritics 2');
+CREATE TRIGGER doc_notes_update AFTER UPDATE OF note ON documents WHEN old.note <> new.note BEGIN
+	DELETE FROM doc_notes_fts WHERE rowid = old.id;
+	INSERT INTO doc_notes_fts(rowid, note) SELECT new.id, new.note WHERE new.note <> '';
+END;
+CREATE TRIGGER doc_notes_delete AFTER DELETE ON documents WHEN old.note <> '' BEGIN
+	DELETE FROM doc_notes_fts WHERE rowid = old.id;
+END;
+`,
 }

@@ -373,6 +373,63 @@ func (m *Module) readableDocs(ctx context.Context, v *Viewer) (map[docKey]int64,
 	return out, nil
 }
 
+// noteHits findet Dokumente über ihre Notiz. readable sind die Dokumente, die das Konto nach der
+// Zugriffsregel lesen darf; das Ordnerrecht an der Datei genügt hier nicht.
+func (m *Module) noteHits(ctx context.Context, readable map[docKey]int64, query string, areaID int64, limit int, sf SearchFilter) ([]SearchHit, error) {
+	fq := ftsQuery(query)
+	if fq == "" || len(readable) == 0 {
+		return nil, nil
+	}
+	sqlq := `SELECT nd.id, a.name, a.kind, f.area_id, f.path, f.name, f.size, f.mtime, snippet(doc_notes_fts, 0, ?, ?, '...', 16)
+		FROM doc_notes_fts JOIN documents nd ON nd.id = doc_notes_fts.rowid AND nd.trash_id IS NULL
+		JOIN files f ON f.area_id = nd.area_id AND f.path = nd.path
+		JOIN areas a ON a.id = f.area_id
+		WHERE doc_notes_fts MATCH ?`
+	args := []any{markStart, markEnd, fq}
+	if areaID != 0 {
+		sqlq += " AND f.area_id = ?"
+		args = append(args, areaID)
+	}
+	cond, more := sf.sql()
+	rows, err := m.db.QueryContext(ctx, sqlq+cond+" ORDER BY bm25(doc_notes_fts), nd.id DESC", append(args, more...)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []SearchHit
+	for rows.Next() && len(out) < limit {
+		var h SearchHit
+		if err := rows.Scan(&h.DocID, &h.AreaName, &h.AreaKind, &h.AreaID, &h.Path, &h.Name, &h.Size, &h.Mtime, &h.Snippet); err != nil {
+			return nil, err
+		}
+		if readable[docKey{h.AreaID, h.Path}] == h.DocID {
+			out = append(out, h)
+		}
+	}
+	return out, rows.Err()
+}
+
+// mergeNoteHits hängt Treffer aus Notizen an die der Dateien an, ohne Doppelte. Ist die Liste
+// schon voll, bekommen sie höchstens ein Viertel der Plätze.
+func mergeNoteHits(hits, notes []SearchHit, limit int) []SearchHit {
+	seen := map[docKey]bool{}
+	for _, h := range hits {
+		seen[docKey{h.AreaID, h.Path}] = true
+	}
+	var add []SearchHit
+	for _, n := range notes {
+		if !seen[docKey{n.AreaID, n.Path}] {
+			add = append(add, n)
+		}
+	}
+	if room := limit - len(hits); len(add) > room {
+		keep := max(room, min(len(add), limit/4))
+		add = add[:keep]
+		hits = hits[:min(len(hits), limit-keep)]
+	}
+	return append(hits, add...)
+}
+
 // --- Rechte verwalten (nur Administratoren) ---
 
 // DocGrant ist ein Recht an einer Kategorie, für ein Konto oder eine Gruppe.

@@ -287,6 +287,20 @@ export function docTitle(doc) {
   return i > 0 ? name.slice(0, i) : name
 }
 
+// Notiz an einem Dokument: Höchstlänge wie auf dem Server (maxDocNote), Höhe des Felds nach den
+// Zeilen (lange Zeilen brechen um, grob 45 Zeichen) und der Anfang für den Tooltip.
+export const docNoteMax = 4000
+
+export function noteRows(note, focused = false) {
+  const lines = (note || '').split('\n').reduce((n, l) => n + 1 + Math.floor(l.length / 45), 0)
+  return Math.min(10, Math.max(focused ? 3 : 1, lines))
+}
+
+export function noteTip(note, max = 200) {
+  const s = (note || '').trim()
+  return s.length > max ? s.slice(0, max).trimEnd() + '...' : s
+}
+
 // byId baut aus einer Liste eine Nachschlagetabelle nach id.
 export function byId(list) {
   return Object.fromEntries((list || []).map((x) => [x.id, x]))

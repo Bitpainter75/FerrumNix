@@ -6,6 +6,7 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/Bitpainter75/FerrumNix/internal/naming"
@@ -19,6 +20,7 @@ var (
 	errInvalidColor  = apiError{400, "invalid_color"}
 	errInvalidLabel  = apiError{400, "invalid_name"}
 	errInvalidDate   = apiError{400, "invalid_date"}
+	errNoteTooLong   = apiError{400, "note_too_long"}
 	errInvalidTag    = apiError{400, "invalid_tag"}
 	errInvalidCorr   = apiError{400, "invalid_correspondent"}
 	errInboxExists   = apiError{409, "inbox_exists"}
@@ -107,6 +109,30 @@ type docRow struct {
 	OCRErrorDetail string
 	// FileDate: eigenes Datum der Datei beim Eingang (JJJJ-MM-TT, leer oder "-" unbekannt).
 	FileDate string
+	// Note: Notiz (Issue 30), für alle mit Zugriff auf das Dokument dieselbe.
+	Note string
+}
+
+// maxDocNote: so viele Zeichen fasst die Notiz eines Dokuments (wie docNoteMax in lib/docs.js).
+const maxDocNote = 4000
+
+// cleanNote vereinheitlicht Zeilenumbrüche und nimmt Leerraum am Rand und Steuerzeichen weg.
+func cleanNote(s string) (string, error) {
+	s = strings.ReplaceAll(strings.ToValidUTF8(s, ""), "\r\n", "\n")
+	s = strings.Map(func(r rune) rune {
+		if r == '\r' {
+			return '\n'
+		}
+		if r != '\n' && r != '\t' && unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s)
+	s = strings.TrimSpace(s)
+	if utf8.RuneCountInString(s) > maxDocNote {
+		return "", errNoteTooLong
+	}
+	return s, nil
 }
 
 // validLabel prüft Namen von Schlagworten, Korrespondenten, Eingängen und Regeln.
@@ -284,7 +310,7 @@ const docColumns = `d.id, d.area_id, d.path, d.title, ifnull(d.correspondent_id,
 	d.sug_date, d.sug_target_area_id, d.sug_target_path, d.sug_rule_ids, d.sender, ifnull(d.storage_path_id, 0),
 	d.path_managed, d.original_name, d.checksum, ifnull(d.duplicate_of, 0), d.sug_storage_path_id,
 	ifnull(d.doc_type_id, 0), ifnull(d.sug_doc_type_id, 0), ifnull(d.owner_id, 0), d.ocr_error, d.ocr_error_detail,
-	d.file_date, d.sug_date_file`
+	d.file_date, d.sug_date_file, d.note`
 
 // scanDoc liest eine Zeile mit docColumns; extra sind weitere Spalten dahinter.
 func scanDoc(row interface{ Scan(...any) error }, extra ...any) (docRow, error) {
@@ -294,7 +320,7 @@ func scanDoc(row interface{ Scan(...any) error }, extra ...any) (docRow, error) 
 		&d.AddedAt, &d.FiledAt, &d.Sug.Title, &d.Sug.CorrespondentID, &sugTags, &d.Sug.Date, &d.Sug.TargetAreaID,
 		&d.Sug.TargetPath, &sugRules, &d.Sender, &d.StoragePathID, &d.PathManaged, &d.OriginalName, &d.Checksum,
 		&d.DuplicateOf, &d.Sug.StoragePathID, &d.DocTypeID, &d.Sug.DocTypeID, &d.OwnerID, &d.OCRError, &d.OCRErrorDetail,
-		&d.FileDate, &d.Sug.DateFromFile}
+		&d.FileDate, &d.Sug.DateFromFile, &d.Note}
 	err := row.Scan(append(dest, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return docRow{}, errNotADocument

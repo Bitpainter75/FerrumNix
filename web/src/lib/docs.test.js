@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fillTemplate, formatDocDate, docTitle, nextTagColor, tagPalette, textOn, emptyRule, byId, notificationText, ocrReasonText, bulkDocs, BULK_MAX, docEditKind, docViewerItem } from './docs.js'
+import { fillTemplate, formatDocDate, docTitle, nextTagColor, tagPalette, textOn, emptyRule, byId, notificationText, ocrReasonText, bulkDocs, BULK_MAX, docEditKind, docViewerItem, noteRows, noteTip } from './docs.js'
 
 describe('fillTemplate', () => {
   const values = { correspondent: 'Stadtwerke', date: '2026-03-14', title: 'Rechnung März', filename: 'scan.pdf' }
@@ -140,5 +140,20 @@ describe('docEditKind', () => {
     expect(it.docId).toBe(7)
     expect(it.canEditDoc).toBe(true)
     expect(docViewerItem({ id: 7, level: 1, areaId: 3, path: 'x/a.pdf' }).canEditDoc).toBe(false)
+  })
+})
+
+describe('note', () => {
+  it('grows with its lines up to a limit', () => {
+    expect(noteRows('')).toBe(1)
+    expect(noteRows('', true)).toBe(3)
+    expect(noteRows('a\nb\nc\nd')).toBe(4)
+    expect(noteRows('x'.repeat(100))).toBe(3)
+    expect(noteRows('a\n'.repeat(50))).toBe(10)
+  })
+  it('shortens the tooltip', () => {
+    expect(noteTip(' kurz ')).toBe('kurz')
+    expect(noteTip('x'.repeat(300))).toHaveLength(203)
+    expect(noteTip(undefined)).toBe('')
   })
 })

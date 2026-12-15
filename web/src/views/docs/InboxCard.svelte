@@ -12,10 +12,12 @@
   import CorrespondentPicker from './CorrespondentPicker.svelte'
   import DocTypePicker from './DocTypePicker.svelte'
   import OcrNotice from './OcrNotice.svelte'
+  import NoteField from './NoteField.svelte'
+  import NoteMark from './NoteMark.svelte'
   import PdfEditor from '../files/PdfEditor.svelte'
   import ImageEditor from '../files/ImageEditor.svelte'
   import { pdfTools } from '../../lib/pdf.js'
-  import { fileDoc, previewDocTarget, docTitle, formatDocDate, bulkDocs, docThumbUrl, docThumbSrcset, docEditKind } from '../../lib/docs.js'
+  import { fileDoc, updateDocById, previewDocTarget, docTitle, formatDocDate, bulkDocs, docThumbUrl, docThumbSrcset, docEditKind } from '../../lib/docs.js'
   import { docData } from '../../lib/docstore.svelte.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
   import { thumbUrl, thumbSrcset, hasThumb } from '../../lib/files.js'
@@ -56,6 +58,22 @@
   let date = $state(init.date)
   let tagIds = $state(init.tagIds)
   let storage = $state(init.storage)
+
+  // Die Notiz speichert gleich beim Verlassen des Felds, nicht erst beim Ablegen: sie ist auch für
+  // Dokumente da, die vorerst liegen bleiben. savedNote ist der gespeicherte Stand.
+  let note = $state(untrack(() => doc.note || ''))
+  let savedNote = $state(untrack(() => doc.note || ''))
+  async function saveNote() {
+    if (!doc.id || note.trim() === savedNote) return
+    error = ''
+    try {
+      const d = await updateDocById(doc.id, { note })
+      savedNote = d.note || ''
+      window.dispatchEvent(new CustomEvent('fnx-doc-updated', { detail: { id: d.id, note: savedNote } }))
+    } catch (err) {
+      error = errorText(err)
+    }
+  }
 
   let busy = $state(false)
   let error = $state('')
@@ -138,6 +156,7 @@
         docTypeId,
         date,
         tagIds,
+        note: note.trim() === savedNote ? undefined : note,
         storagePathId: storage === 'auto' ? undefined : Number(storage),
       })
       onfiled?.(filed)
@@ -244,6 +263,7 @@
   <div class="form">
     <div class="head">
       <span class="dim small file">{doc.name}</span>
+      <NoteMark note={savedNote} />
       {#if suggested}<span class="badge">{t('docs.suggested')}</span>{/if}
       {#if doc.duplicateOf}<span class="badge dup">{t('docs.duplicate')}</span>{/if}
     </div>
@@ -278,6 +298,7 @@
       <span class="lbl">{t('docs.tags')}</span>
       <TagPicker value={tagIds} disabled={!canWrite} onchange={(ids) => (tagIds = ids)} />
     </div>
+    <NoteField bind:value={note} disabled={!canWrite} oncommit={saveNote} />
     <label class="storage" class:missing={!effectiveSP}>
       <span class="lbl">{t('storage.ofDocument')}</span>
       <select bind:value={storage} disabled={!canWrite}>

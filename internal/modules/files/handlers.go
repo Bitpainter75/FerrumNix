@@ -1444,6 +1444,14 @@ func (m *Module) handleSearch(w http.ResponseWriter, r *http.Request) {
 	for i := range hits {
 		hits[i].DocID = readable[docKey{hits[i].AreaID, hits[i].Path}]
 	}
+	if docsOn {
+		notes, err := m.noteHits(r.Context(), readable, q.Get("q"), queryArea(r), limit, sf)
+		if err != nil {
+			m.fail(w, err)
+			return
+		}
+		hits = mergeNoteHits(hits, notes, limit)
+	}
 	writeJSON(w, http.StatusOK, hits)
 }
 

@@ -17,6 +17,7 @@
   import TagChips from './TagChips.svelte'
   import TagPicker from './TagPicker.svelte'
   import InboxCard from './InboxCard.svelte'
+  import NoteMark from './NoteMark.svelte'
   import BulkDialog from './BulkDialog.svelte'
   import ShareDialog from '../files/ShareDialog.svelte'
   import { canShareLinks } from '../../lib/shares.js'
@@ -812,6 +813,7 @@
                 {#if d.status === 'inbox'}<span class="badge">{t('docs.statusInbox')}</span>{/if}
                 {#if d.duplicateOf}<span class="badge dup" title={t('docs.duplicateOf', { name: d.duplicateOf.title || d.duplicateOf.path })}>{t('docs.duplicate')}</span>{/if}
                 {#if d.ocr === 'failed'}<span class="badge dup" title={ocrReasonText(d, t) || t('docs.ocrFailed')}>{t('docs.ocrFailedShort')}</span>{/if}
+                <NoteMark note={d.note} />
                 <span class="m dim">{metaLine(d)}</span>
               </td>
               <td class="correspondent">{correspondentName[d.correspondentId] ?? ''}</td>
@@ -884,7 +886,7 @@
         {/if}
         <button class="info" onclick={(e) => clickDoc(e, d, list)} ondblclick={() => onopen?.(d, list)}>
           <span class="t">{docTitle(d)}</span>
-          <span class="m dim">{metaLine(d)}</span>
+          <span class="m dim">{metaLine(d)}{#if d.note}{' '}<NoteMark note={d.note} />{/if}</span>
         </button>
         {#if d.tagIds?.length}<div class="chips"><TagChips ids={d.tagIds} small /></div>{/if}
       </div>
