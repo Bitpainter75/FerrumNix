@@ -19,7 +19,7 @@
   import { appUpdate } from '../lib/appupdate.svelte.js'
   import { navigate } from '../lib/router.svelte.js'
   import { askConfirm, askText, askChoice } from '../lib/ask.svelte.js'
-  import { pluginApi, pluginPath, textIn } from '../lib/plugins.js'
+  import { pluginApi, pluginPath, pluginTitle, textIn } from '../lib/plugins.js'
 
   let { me, onLogout, id, rest = '' } = $props()
 
@@ -30,7 +30,8 @@
 
   let entry = $derived((nav.plugins || []).find((p) => p.id === id) || null)
   let lang = $derived(currentLanguage())
-  let title = $derived(entry ? textIn(entry.name, lang) || id : id)
+  // Wie in der Navigation (Patrick, 2026-12-15: "Downloads", "Server" statt der Namen der Plugins).
+  let title = $derived(entry ? pluginTitle(entry, lang) : id)
 
   $effect(() => {
     if (nav.plugins === null) ensureNav()

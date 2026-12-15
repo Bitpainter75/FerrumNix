@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { textIn, pluginPath, railPluginEntries, pluginNoteText, rightsOf } from './plugins.js'
+import { textIn, pluginPath, pluginTitle, railPluginEntries, pluginNoteText, rightsOf } from './plugins.js'
 import { pluginTiles, availableTiles, isPluginTile, keepHidden } from './overview.js'
 import { sparkPath, stateClass } from './pluginview.js'
 import { parseRoute } from './routes.js'
@@ -81,5 +81,14 @@ describe('plugin tiles', () => {
     expect(sparkPath([0, 50, 100], 100)).toBe('M0.00 30.00 L50.00 15.00 L100.00 0.00')
     expect(stateClass('error')).toBe('error')
     expect(stateClass('<b>')).toBe('')
+  })
+})
+
+describe('pluginTitle', () => {
+  it('nimmt den Eintrag der Navigation, sonst den Namen', () => {
+    expect(pluginTitle({ id: 'linux', name: { en: 'FerrumTix' }, nav: [{ label: { en: 'Servers', de: 'Server' } }] }, 'de')).toBe('Server')
+    expect(pluginTitle({ id: 'linux', name: { en: 'FerrumTix' }, nav: [] }, 'de')).toBe('FerrumTix')
+    expect(pluginTitle({ id: 'x' }, 'de')).toBe('x')
+    expect(pluginTitle(null, 'de')).toBe('')
   })
 })

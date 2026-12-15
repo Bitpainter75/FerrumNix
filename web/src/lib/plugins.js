@@ -24,6 +24,13 @@ export function textIn(text, lang) {
 
 // railPluginEntries macht aus der Liste des Servers (GET /api/plugins) Einträge der Symbolleiste.
 // Die Beschriftung ist schon übersetzt (t() gibt unbekannte Schlüssel unverändert zurück).
+// pluginTitle ist die Bezeichnung eines Plugins in Navigation und Kopf seiner Seite: die seines
+// Eintrags in der Navigation (etwa "Server"), sonst sein Name.
+export function pluginTitle(p, lang) {
+  if (!p) return ''
+  return textIn(p.nav?.[0]?.label, lang) || textIn(p.name, lang) || p.id
+}
+
 export function railPluginEntries(plugins, lang) {
   if (!Array.isArray(plugins)) return []
   return plugins
@@ -31,7 +38,7 @@ export function railPluginEntries(plugins, lang) {
     .map((p) => ({
       id: 'x:' + p.id,
       icon: p.icon || p.nav[0].icon || 'server',
-      label: textIn(p.nav[0].label, lang) || textIn(p.name, lang) || p.id,
+      label: pluginTitle(p, lang),
       path: pluginPath(p.id, p.nav[0].path),
       plugin: true,
     }))

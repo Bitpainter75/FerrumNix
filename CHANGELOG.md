@@ -10,15 +10,18 @@
 - Share links: each visitor can run two ZIP downloads per link at the same time, so that a large folder cannot tie up the server.
 - Plugins: the rights of a plugin now say clearly that where it connects to is its own statement; FerrumNix does not enforce it.
 - Passwords: "Group" and the trash icon of an entry looked like plain text next to the other buttons. They are proper buttons now.
+- Plugins: the page of a plugin is titled like its entry in the navigation.
 
 FerrumTix (the plugin for servers):
 
+- In FerrumNix the plugin is now called "Servers" ("Server" in German), in the navigation, on its page and under Settings, Plugins. FerrumTix remains the name of the container image.
 - A server that accepts the connection and then stops answering no longer holds up the monitoring of all others.
 - After ten wrong pairing codes the plugin accepts none for a minute.
 - Plugin interface documentation: corrected who decides where the notifications of a plugin go. Each account chooses that for itself.
 
 FerrumFix (new plugin, a download manager, 0.1.0):
 
+- In FerrumNix it appears as "Downloads"; FerrumFix is the name of the container image.
 - Packages of links: paste any text, the links in it are loaded into a folder of their own. Several at the same time, with a speed limit, pause and resume.
 - Links of hosters supported by Real-Debrid are loaded through your account (API token stored encrypted by FerrumNix), other links directly.
 - Interrupted downloads continue where they stopped, also after a restart; failed ones are retried.
