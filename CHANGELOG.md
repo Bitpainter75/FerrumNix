@@ -4,6 +4,7 @@
 
 FerrumFix (the plugin for downloads):
 
+- Handbook: a chapter of its own, "Downloads"; F1 on the downloads page opens it.
 - Each attempt at a hoster service, each download and each extraction now leaves a line in the diagnostic log of FerrumNix with the service, the result, an error code and the duration, never with an address or a file name. This helps to find out why a download fails.
 
 ## 0.9.20

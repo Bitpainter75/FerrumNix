@@ -56,6 +56,7 @@ describe('help', () => {
     expect(at('/m/plugins')).toBe('/help/de/16-plugins.html')
     expect(at('/x/other/page')).toBe('/help/de/16-plugins.html')
     expect(at('/x/linux/hosts/nas')).toBe('/help/de/17-ferrumtix.html')
+    expect(at('/x/ferrumfix/done')).toBe('/help/de/18-downloads.html')
     expect(at('/nowhere/at/all')).toBe('/help/de/')
   })
 

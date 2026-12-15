@@ -88,7 +88,7 @@ export function helpUrl(lang, page = '') {
 // enabled: die eingeschalteten Bereiche des Kontos; für einen abgeschalteten Bereich führt die
 // Hilfe zum Willkommen statt zu dessen Kapitel.
 // Eigene Kapitel einzelner Plugins; "linux" ist die ID von FerrumTix.
-const pluginChapters = { linux: '17-ferrumtix.html' }
+const pluginChapters = { linux: '17-ferrumtix.html', ferrumfix: '18-downloads.html' }
 
 export function helpUrlForRoute(lang, route, enabled = null) {
   const sec = routeSection(route)
