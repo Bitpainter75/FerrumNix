@@ -5,7 +5,7 @@
   // Ansicht Dokumente: eine Tabelle über alle Dokumente, die das Konto sehen darf, mit Filtern
   // und Sortierung; im Eingangs-Modus (inbox gesetzt) stattdessen je Dokument eine Karte zum
   // Prüfen und Ablegen. Auf dem Handy werden die Zeilen zu Karten.
-  import { onMount, untrack } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import SelectDot from '../SelectDot.svelte'
   import { offline, isMarked as offlineMarked, mark as offlineMark, unmark as offlineUnmark } from '../../lib/offlinestore.svelte.js'
   import { offlineView } from '../../lib/offline.js'
@@ -44,6 +44,7 @@
   import ContextMenu from '../files/ContextMenu.svelte'
   import { hasSection } from '../../lib/navstate.svelte.js'
   import { calendarLink } from '../../lib/calendar.js'
+  import { nextInInbox } from '../../lib/inboxfiling.js'
   import { jumpKeys, navIndex, navKeys, rangeKeys, revealItem } from '../../lib/gridnav.js'
 
   // view: Nummer einer gespeicherten Ansicht; onview(id) öffnet eine (null: alle Dokumente).
@@ -122,6 +123,8 @@
     // Auswahl und Leiste stehen bleiben (ein Neuladen leerte die Auswahl).
     const updated = (e) => patchDoc(e.detail)
     window.addEventListener('fnx-doc-updated', updated)
+    const filedHere = (e) => filedFromPanel(e.detail.id, e.detail.doc)
+    window.addEventListener('fnx-doc-filed', filedHere)
     // Auf einen Korrespondenten, ein Schlagwort oder einen Typ der linken Leiste gezogene
     // Dokumente (die Auswahl) bekommen ihn über die Massenbearbeitung.
     const offDrop = setDocDropHandler((kind, id) => {
@@ -132,6 +135,7 @@
       offDrop()
       window.removeEventListener('fnx-docs-changed', changed)
       window.removeEventListener('fnx-doc-updated', updated)
+      window.removeEventListener('fnx-doc-filed', filedHere)
     }
   })
 
@@ -433,6 +437,26 @@
     total = Math.max(0, total - 1)
     reloadInboxes()
     load(true)
+  }
+
+  // Aus der Detailleiste abgelegt: das nächste Dokument im Eingang wählen, damit man ihn
+  // nacheinander abarbeitet. Ohne Neuladen, so bleiben Filter und Lage der Liste.
+  async function filedFromPanel(id, doc) {
+    const next = nextInInbox(items, id)
+    const gone = !!inbox || status === 'inbox'
+    if (gone) {
+      items = items.filter((d) => d.id !== id)
+      total = Math.max(0, total - 1)
+      reloadFacets()
+    } else {
+      patchDoc({ ...doc, id })
+    }
+    selected = new Set(next ? [next.id] : gone ? [] : [id])
+    anchor = next?.id ?? null
+    navId = anchor ?? navId
+    reloadInboxes()
+    await tick()
+    if (next) document.querySelector(`[data-doc-key="${next.id}"]`)?.scrollIntoView({ block: 'nearest' })
   }
 
   function place(d) {

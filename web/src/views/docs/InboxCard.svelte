@@ -5,19 +5,22 @@
   // Ein Dokument im Eingang: Vorschaubild, daneben der Vorschlag aus Regeln und Datumserkennung,
   // alles direkt änderbar. "Ablegen" übernimmt die Angaben und verschiebt die Datei in den
   // Zielordner; "Später" lässt sie für diesmal liegen.
-  import { autoStoragePath, storagePathName, targetPreviewRequest, targetKey, targetDisplay } from '../../lib/storagepaths.js'
+  import { autoStoragePath } from '../../lib/storagepaths.js'
+  import { inboxDraft, filingBody } from '../../lib/inboxfiling.js'
   import { untrack } from 'svelte'
   import Icon from '../Icon.svelte'
   import TagPicker from './TagPicker.svelte'
   import CorrespondentPicker from './CorrespondentPicker.svelte'
   import DocTypePicker from './DocTypePicker.svelte'
   import OcrNotice from './OcrNotice.svelte'
+  import FileTarget from './FileTarget.svelte'
+  import StoragePathSelect from './StoragePathSelect.svelte'
   import NoteField from './NoteField.svelte'
   import NoteMark from './NoteMark.svelte'
   import PdfEditor from '../files/PdfEditor.svelte'
   import ImageEditor from '../files/ImageEditor.svelte'
   import { pdfTools } from '../../lib/pdf.js'
-  import { fileDoc, updateDocById, previewDocTarget, docTitle, formatDocDate, bulkDocs, docThumbUrl, docThumbSrcset, docEditKind } from '../../lib/docs.js'
+  import { fileDoc, updateDocById, docTitle, formatDocDate, bulkDocs, docThumbUrl, docThumbSrcset, docEditKind } from '../../lib/docs.js'
   import { docData } from '../../lib/docstore.svelte.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
   import { thumbUrl, thumbSrcset, hasThumb } from '../../lib/files.js'
@@ -39,19 +42,7 @@
 
   // Startwerte: was am Dokument schon gesetzt ist, sonst der Vorschlag. Danach gehört der Stand
   // der Karte; ein neu geladenes Dokument erzeugt eine neue Karte.
-  const init = untrack(() => {
-    const s = doc.suggestion || {}
-    return {
-      title: doc.title || s.title || '',
-      correspondentId: doc.correspondentId || s.correspondentId || 0,
-      docTypeId: doc.docTypeId || s.docTypeId || 0,
-      date: doc.date || s.date || '',
-      tagIds: doc.tagIds?.length ? doc.tagIds : s.tagIds || [],
-      // Speicherpfad: auto (am Dokument, aus Regel, Korrespondent oder Schlagwort) oder eine
-      // Nummer. Abgelegt wird nur über einen Speicherpfad; er bestimmt Ordner und Dateinamen.
-      storage: doc.storagePathId || s.storagePathId || 'auto',
-    }
-  })
+  const init = untrack(() => inboxDraft(doc))
   let title = $state(init.title)
   let correspondentId = $state(init.correspondentId)
   let docTypeId = $state(init.docTypeId)
@@ -85,35 +76,6 @@
   let effectiveSP = $derived(storage === 'auto' ? autoSP : Number(storage) || 0)
   let canWrite = $derived(doc.level >= 2)
 
-  // Wohin das Dokument beim Ablegen geht: der Server rechnet mit den Angaben der Karte (auch
-  // ungespeicherten), kurz nach jeder Änderung. Während er rechnet, bleibt der letzte Stand
-  // stehen; ohne Speicherpfad gibt es keine Zeile.
-  let target = $state(null)
-  let targetReq = $derived(
-    targetPreviewRequest(doc, { title, correspondentId, docTypeId, date, tagIds, storagePathId: effectiveSP }),
-  )
-  let targetSeq = 0
-  $effect(() => {
-    const req = targetReq
-    const key = targetKey(req)
-    const seq = ++targetSeq
-    if (!req || offline.active) {
-      target = null
-      return
-    }
-    if (target?.key === key) return
-    const timer = setTimeout(async () => {
-      try {
-        const res = await previewDocTarget(req)
-        if (seq === targetSeq) target = res?.path ? { ...res, key } : null
-      } catch {
-        if (seq === targetSeq) target = null
-      }
-    }, 300)
-    return () => clearTimeout(timer)
-  })
-  let targetParts = $derived(target ? targetDisplay(target.path) : null)
-  let targetArea = $derived(target ? areaLabel((areas || []).find((a) => a.id === target.areaId)) || target.area : '')
   // PDF (wenn der Server die Werkzeuge hat) bzw. Bild bearbeiten, über das Recht am Dokument.
   let pdfOk = $state(false)
   let editingPages = $state(false)
@@ -148,17 +110,7 @@
     busy = true
     error = ''
     try {
-      const filed = await fileDoc({
-        area: doc.areaId,
-        path: doc.path,
-        title,
-        correspondentId,
-        docTypeId,
-        date,
-        tagIds,
-        note: note.trim() === savedNote ? undefined : note,
-        storagePathId: storage === 'auto' ? undefined : Number(storage),
-      })
+      const filed = await fileDoc(filingBody(doc, { title, correspondentId, docTypeId, date, tagIds, storage, note: note.trim() === savedNote ? undefined : note }))
       onfiled?.(filed)
     } catch (err) {
       error = errorText(err)
@@ -299,24 +251,8 @@
       <TagPicker value={tagIds} disabled={!canWrite} onchange={(ids) => (tagIds = ids)} />
     </div>
     <NoteField bind:value={note} disabled={!canWrite} oncommit={saveNote} />
-    <label class="storage" class:missing={!effectiveSP}>
-      <span class="lbl">{t('storage.ofDocument')}</span>
-      <select bind:value={storage} disabled={!canWrite}>
-        {#if autoSP}
-          <option value="auto">{t('storage.autoNamed', { name: storagePathName(docData.storagePaths, autoSP) })}</option>
-        {:else}
-          <option value="auto" disabled>{t('storage.choose')}</option>
-        {/if}
-        {#each docData.storagePaths as sp (sp.id)}<option value={sp.id}>{sp.name}</option>{/each}
-      </select>
-    </label>
-    {#if effectiveSP && target}
-      <p class="target small" aria-live="polite">
-        <span class="dim">{t('storage.willFileTo')}</span>
-        <span class="where"><span class="tarea">{targetArea}</span> / <span class="mono">{#if targetParts.dir}{targetParts.dir}/{/if}<strong>{targetParts.file}</strong></span></span>
-        {#if target.taken}<span class="dim">{t('storage.nameTaken')}</span>{/if}
-      </p>
-    {/if}
+    <StoragePathSelect bind:value={storage} autoId={autoSP} disabled={!canWrite} />
+    <FileTarget {doc} {areas} fields={{ title, correspondentId, docTypeId, date, tagIds }} storagePathId={effectiveSP} />
     {#if !effectiveSP && canWrite}<p class="dim small">{docData.storagePaths.length ? t('storage.requiredHint') : t('storage.noneYetHint')}</p>{/if}
     {#if doc.ocr === 'waiting' && canWrite}<p class="dim small">{t('docs.ocrWaitingHint')}</p>{/if}
     {#if date && doc.suggestion?.date === date}<p class="dim small">{t(doc.suggestion.dateFromFile ? 'docs.dateFromFile' : 'docs.dateDetected', { date: formatDocDate(date) })}</p>{/if}
@@ -560,38 +496,4 @@
     margin-right: auto;
   }
 
-  .storage {
-    display: flex;
-    flex-direction: column;
-    margin: 0;
-  }
-
-  /* Ziel des Ablegens: ruhig, Pfad in Mono, lange Pfade brechen um. */
-  .target {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 6px;
-    margin: -4px 0 0;
-    line-height: 1.45;
-    min-width: 0;
-  }
-
-  .target .where {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .target .mono {
-    font-family: var(--font-mono);
-    font-size: 0.95em;
-  }
-
-  .target strong {
-    font-weight: 600;
-  }
-
-  /* Ohne Speicherpfad kein Ablegen: das Feld zeigt es. */
-  .storage.missing select {
-    border-color: var(--danger);
-  }
 </style>

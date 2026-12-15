@@ -10,18 +10,23 @@
   import DocTypePicker from './DocTypePicker.svelte'
   import OcrNotice from './OcrNotice.svelte'
   import NoteField from './NoteField.svelte'
+  import StoragePathSelect from './StoragePathSelect.svelte'
+  import TagChips from './TagChips.svelte'
+  import { openTagSuggestion } from '../../lib/inboxfiling.js'
+  import { autoStoragePath, storagePathName } from '../../lib/storagepaths.js'
   import { manageRoute } from '../../lib/files.js'
   import { navigate } from '../../lib/router.svelte.js'
-  import { getDoc, updateDoc, getDocById, updateDocById } from '../../lib/docs.js'
-  import { docData, ensureDocData } from '../../lib/docstore.svelte.js'
+  import { getDoc, updateDoc, getDocById, updateDocById, formatDocDate } from '../../lib/docs.js'
+  import { docData, ensureDocData, skippedTagSuggestions } from '../../lib/docstore.svelte.js'
   import { t, errorText } from '../../lib/i18n.js'
 
   // isAdmin: Administratoren sehen, über welche Kategorien sie Zugriff auf das Dokument vergeben
   // können (Rechte gibt es in der Sicht Dokumente nur an Kategorien, nicht am Dokument).
   // id: Nummer des Dokuments (Detailleiste der Sicht Dokumente); dann gilt sie statt Bereich und
   // Pfad, weil ein Recht nur an einer Kategorie kein Ordnerrecht gibt. onchanged(doc) meldet
-  // jeden gespeicherten Stand; heading: false lässt die Überschrift weg.
-  let { area = 0, path = '', id = 0, isAdmin = false, onchanged, heading = true, optIn = false, shown = $bindable(false) } = $props()
+  // jeden gespeicherten Stand; heading: false lässt die Überschrift weg. filing: die Leiste kann
+  // ein Dokument im Eingang ablegen (FilingBar), dann stehen hier auch die Vorschläge dazu.
+  let { area = 0, path = '', id = 0, isAdmin = false, onchanged, heading = true, optIn = false, filing = false, shown = $bindable(false) } = $props()
   // optIn (Issue 11): bei gewöhnlichen Fotos, Videos und Tondateien stehen die Dokumentfelder erst
   // nach "Als Dokument behandeln" da; Dateien, die schon ein Dokument sind, zeigen sie immer.
   let expanded = $state(false)
@@ -124,6 +129,30 @@
     sentNote = note
     return save({ note }).then(() => (sentNote = null))
   }
+  // flush sichert offene Eingaben (Titel, Notiz) und wartet auf laufende Speicherungen. Liefert den
+  // gespeicherten Stand, null, wenn zuletzt etwas scheiterte.
+  export async function flush() {
+    await chain
+    await saveTitle()
+    await saveNote()
+    await chain
+    return error ? null : doc
+  }
+
+  // Vorschläge für ein Dokument im Eingang. Titel, Korrespondent, Datum und Typ stehen schon in den
+  // Feldern; offen sind nur Schlagworte und Speicherpfad.
+  let inInbox = $derived(filing && doc?.status === 'inbox' && canWrite)
+  let tagSug = $derived(inInbox ? openTagSuggestion(doc, skippedTagSuggestions.has(doc.id)) : { ids: [], auto: false })
+  let sugKnown = $derived(tagSug.ids.filter((x) => docData.tags.some((y) => y.id === x)))
+  function setTags(ids) {
+    // Von Hand geleert heißt: keine, auch nicht die vorgeschlagenen. Kommt eins dazu, solange der
+    // Vorschlag von selbst gilt, bleibt er dabei (wie auf der Eingangskarte).
+    if (inInbox && !ids.length) skippedTagSuggestions.add(doc.id)
+    save({ tagIds: tagSug.auto && ids.length ? [...new Set([...tagSug.ids, ...ids])] : ids })
+  }
+  let autoSP = $derived(inInbox ? autoStoragePath({ ...doc, storagePathId: 0 }, doc.correspondentId, tagSug.auto ? tagSug.ids : doc.tagIds, docData, doc.docTypeId) : 0)
+  let sugSP = $derived(inInbox && doc.suggestion?.storagePathId !== doc.storagePathId ? storagePathName(docData.storagePaths, doc.suggestion?.storagePathId) : '')
+
   // Wechselt die Auswahl, solange der Cursor noch in der Notiz steht, geht sie nicht verloren.
   onDestroy(() => {
     if (canWrite) saveNote()
@@ -163,12 +192,34 @@
     <label>{t('docs.date')}
       <DateInput value={doc.date} disabled={!canWrite} onchange={(v) => save({ date: v })} />
     </label>
+    {#if inInbox && doc.date && doc.suggestion?.date === doc.date}<p class="dim small under">{t(doc.suggestion.dateFromFile ? 'docs.dateFromFile' : 'docs.dateDetected', { date: formatDocDate(doc.date) })}</p>{/if}
     <div class="field">
       <span class="lbl">{t('docs.tags')}</span>
-      <TagPicker value={doc.tagIds} disabled={!canWrite} onchange={(ids) => save({ tagIds: ids })} />
+      <TagPicker value={doc.tagIds} disabled={!canWrite} onchange={setTags} />
+      {#if sugKnown.length}
+        <div class="sug">
+          <span>{t('docs.suggested')}:</span>
+          <TagChips ids={sugKnown} small />
+          <span class="sug-do">
+            <button class="link" data-write onclick={() => save({ tagIds: [...(doc.tagIds || []), ...sugKnown] })}><Icon name="check" size={14} />{t('docs.takeSuggestion')}</button>
+            <button class="link" onclick={() => skippedTagSuggestions.add(doc.id)}><Icon name="close" size={14} />{t('docs.dropSuggestion')}</button>
+          </span>
+          {#if tagSug.auto}<p class="small">{t('docs.suggestedTagsHint')}</p>{/if}
+        </div>
+      {/if}
     </div>
     <div class="field"><NoteField bind:value={note} disabled={!canWrite} oncommit={saveNote} /></div>
-    {#if docData.storagePaths.length}
+    {#if inInbox && docData.storagePaths.length}
+      <div class="field">
+        <StoragePathSelect value={doc.storagePathId || 'auto'} autoId={autoSP} onchange={(v) => save({ storagePathId: v === 'auto' ? 0 : Number(v) })} />
+        {#if sugSP}
+          <div class="sug">
+            <span>{t('docs.suggested')}: <strong>{sugSP}</strong></span>
+            <button class="link" data-write onclick={() => save({ storagePathId: doc.suggestion.storagePathId })}><Icon name="check" size={14} />{t('docs.takeSuggestion')}</button>
+          </div>
+        {/if}
+      </div>
+    {:else if docData.storagePaths.length}
       <label>{t('storage.ofDocument')}
         <select value={doc.storagePathId || 0} disabled={!canWrite} onchange={(e) => save({ storagePathId: Number(e.currentTarget.value) })}>
           <option value={0}>{t('storage.noneChosen')}</option>
@@ -278,6 +329,38 @@
   .small {
     font-size: 0.8rem;
     margin: 0;
+  }
+
+  .under {
+    margin: -6px 0 10px;
+  }
+
+  /* Vorschlag unter dem Feld: gestrichelt, weil noch nicht gesetzt. */
+  .sug {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+    padding: 6px 8px;
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+    font-size: 0.8rem;
+  }
+
+  .sug strong {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .sug-do {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .sug p {
+    flex-basis: 100%;
   }
 
   .links {

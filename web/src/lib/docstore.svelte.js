@@ -3,6 +3,11 @@
 import { listTags, listCorrespondents, listInboxes, createTag, createCorrespondent, nextTagColor, docFacets, listStoragePaths, listDocTypes, createDocType } from './docs.js'
 import { listViews } from './docviews.js'
 import { hasSection } from './navstate.svelte.js'
+import { SvelteSet } from 'svelte/reactivity'
+
+// skippedTagSuggestions: Dokumente, deren vorgeschlagene Schlagworte in der Detailleiste verworfen
+// wurden (bis zum Neuladen der Seite; am Dokument selbst ändert das nichts).
+export const skippedTagSuggestions = new SvelteSet()
 
 // facets: Zahl der lesbaren Dokumente je Schlagwort, Korrespondent und Dokumententyp ({tags:
 // {id: n}, correspondents: {id: n}, types: {id: n}}) für die linke Leiste.

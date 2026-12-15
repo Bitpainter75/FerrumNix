@@ -2066,6 +2066,7 @@
         onopen={(d) => openDoc(d, docSel.list.some((x) => x.id === d.id) ? docSel.list : [d])}
         ongoto={go}
         onchanged={docUpdated}
+        onfiled={(id, doc) => window.dispatchEvent(new CustomEvent('fnx-doc-filed', { detail: { id, doc } }))}
         editKind={(d) => docEditKind(d, pdfOk)}
         onedit={editDocFile}
       />

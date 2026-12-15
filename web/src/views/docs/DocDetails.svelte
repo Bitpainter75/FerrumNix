@@ -9,6 +9,7 @@
   import Icon from '../Icon.svelte'
   import Resizer from '../Resizer.svelte'
   import DocMeta from './DocMeta.svelte'
+  import FilingBar from './FilingBar.svelte'
   import { panelStyle } from '../../lib/panels.svelte.js'
   import { offline, isMarked, mark, unmark } from '../../lib/offlinestore.svelte.js'
   import { docTitle, docThumbUrl, docThumbSrcset, docFileUrl, bulkDocs } from '../../lib/docs.js'
@@ -29,11 +30,15 @@
   // docs: die ausgewählten Dokumente (Einträge der Liste); areas für den Namen des Bereichs.
   // onopen(doc) zeigt ein Dokument im Betrachter, ongoto(area, dir) öffnet den Ordner,
   // onchanged(doc) meldet einen gespeicherten Stand.
+  // onfiled(id, doc): aus der Leiste abgelegt; die Liste wählt dann das nächste Dokument.
   // editKind(doc) nennt den passenden Editor ('pdf', 'image' oder null), onedit(doc) öffnet ihn.
-  let { docs = [], areas = [], isAdmin = false, onclose, onopen, ongoto, onchanged, editKind = null, onedit = null } = $props()
+  let { docs = [], areas = [], isAdmin = false, onclose, onopen, ongoto, onchanged, onfiled = null, editKind = null, onedit = null } = $props()
 
   let doc = $derived(docs.length === 1 ? docs[0] : null)
   let ek = $derived(doc ? editKind?.(doc) : null)
+  // Dokument im Eingang, das sich von hier ablegen lässt (Issue 33: in den Kacheln fehlte das).
+  let meta = $state(null)
+  let canFile = $derived(!!onfiled && !!doc?.id && doc.status === 'inbox' && (doc.level || 0) >= 2)
   let sharing = $state(null)
   let canMail = $state(false)
   onMount(async () => {
@@ -173,7 +178,7 @@
       </dl>
 
       {#if doc.id}
-        {#key doc.id}<DocMeta id={doc.id} {isAdmin} {onchanged} />{/key}
+        {#key doc.id}<DocMeta bind:this={meta} id={doc.id} {isAdmin} {onchanged} filing={canFile} />{/key}
       {/if}
 
       <div class="more">
@@ -198,6 +203,7 @@
       {#if ruleError}<p class="error small pad">{ruleError}</p>{/if}
     {/if}
   </div>
+  {#if canFile}<FilingBar {doc} {areas} flush={() => meta?.flush()} {onfiled} oncompare={() => (comparing = true)} />{/if}
 </aside>
 
 {#if comparing && doc?.duplicateOf}
