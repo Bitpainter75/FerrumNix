@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+FerrumFix (the plugin for downloads):
+
+- Each attempt at a hoster service, each download and each extraction now leaves a line in the diagnostic log of FerrumNix with the service, the result, an error code and the duration, never with an address or a file name. This helps to find out why a download fails.
+
 ## 0.9.20
 
 - Plugins: the list of allowed networks can be changed from anywhere again, for example to add another network while you are away. FerrumNix now always asks for a fresh code from your authenticator app before it changes the list. Everything else on the Plugins page still only changes from the allowed networks.
