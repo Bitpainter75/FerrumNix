@@ -535,7 +535,7 @@ func orient(src image.Image, o int) image.Image {
 	return dst
 }
 
-// bookThumb macht aus dem Cover eines EPUB oder CBZ ein Vorschaubild.
+// bookThumb macht aus dem Cover eines E-Books oder Comics ein Vorschaubild.
 func bookThumb(f *os.File, kind, name string, edge int) ([]byte, error) {
 	st, err := f.Stat()
 	if err != nil {

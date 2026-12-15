@@ -54,6 +54,8 @@ type Module struct {
 	pdfToPPM    string
 	// Hilfsprogramme für Vorschaubilder von Videos und HEIF (thumbformats.go), mit eigener Grenze.
 	toolSem chan struct{}
+	// Umpacken von Comics (comic.go), eines zur Zeit.
+	comicSem chan struct{}
 	// renderPage zeichnet die erste Seite einer Office- oder Textdatei (eurooffice.Render),
 	// renderReady sagt, ob das geht; in Tests ersetzbar.
 	renderPage  func(ctx context.Context, f *os.File, ext string, edge int) ([]byte, error)
@@ -165,6 +167,7 @@ func New(db *sql.DB, dataDir string, log *slog.Logger) *Module {
 		thumbSem: make(chan struct{}, 2),
 		warmSem:  make(chan struct{}, 2),
 		flights:  map[string]*thumbFlight{},
+		comicSem: make(chan struct{}, 1),
 
 		shareLimiter:      auth.NewLimiter(10, 15*time.Minute),
 		shareTokenLimiter: auth.NewLimiter(50, 15*time.Minute),
@@ -239,7 +242,8 @@ func (m *Module) Jobs() []jobs.Job {
 			Interval: 24 * time.Hour,
 			Run: func(ctx context.Context) (string, error) {
 				n, err := m.cleanThumbs(m.now().Add(-ThumbRetention))
-				return fmt.Sprintf("%d thumbnails removed", n), err
+				n += m.cleanComics(m.now().Add(-comicRetention), maxComicCache, "")
+				return fmt.Sprintf("%d thumbnails and comics removed", n), err
 			},
 		},
 	}, append(m.photoJobs(), m.photoThumbJob())...)

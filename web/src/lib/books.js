@@ -16,18 +16,18 @@ export function bookTileWidth(size) {
 }
 
 // Endungen, die der Leser öffnet.
-export const bookExtensions = ['epub', 'mobi', 'azw3', 'azw', 'cbz', 'fb2']
+export const bookExtensions = ['epub', 'mobi', 'azw3', 'azw', 'cbz', 'cbr', 'cb7', 'fb2']
 
 export function isBookName(name) {
   const i = (name || '').lastIndexOf('.')
   return i > 0 && bookExtensions.includes(name.slice(i + 1).toLowerCase())
 }
 
-// Bücher mit Cover-Vorschau (EPUB, CBZ, MOBI, AZW3 und PDF mit der ersten Seite).
+// Bücher mit Cover-Vorschau (EPUB, CBZ, CBR, CB7, MOBI, AZW3 und PDF mit der ersten Seite).
 export function hasCoverThumb(name) {
   const i = (name || '').lastIndexOf('.')
   const ext = i > 0 ? name.slice(i + 1).toLowerCase() : ''
-  return ['epub', 'cbz', 'pdf', 'mobi', 'azw3', 'azw'].includes(ext)
+  return ['epub', 'cbz', 'cbr', 'cb7', 'pdf', 'mobi', 'azw3', 'azw'].includes(ext)
 }
 
 // Bücherordner des Kontos (wie die Musikordner).

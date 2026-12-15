@@ -32,7 +32,7 @@ const kinds = {
   // E-Books öffnet der Leser (files/BookReader.svelte).
   // Gespeicherte Mails zeigt der Leser des Mail-Clients (mail/EmlView.svelte).
   mail: ['eml'],
-  book: ['epub', 'mobi', 'azw3', 'azw', 'cbz', 'fb2'],
+  book: ['epub', 'mobi', 'azw3', 'azw', 'cbz', 'cbr', 'cb7', 'fb2'],
 }
 
 const byExt = new Map()
@@ -253,7 +253,7 @@ export function snippetParts(snippet) {
 // Datei selbst (als <img> laufen nie Skripte).
 const thumbExts = new Set([
   'jpg', 'jpeg', 'jpe', 'jfif', 'jps', 'png', 'apng', 'gif', 'webp', 'bmp', 'pdf',
-  'epub', 'cbz', 'mobi', 'azw3', 'azw',
+  'epub', 'cbz', 'cbr', 'cb7', 'mobi', 'azw3', 'azw',
   'mp4', 'm4v', 'mov', 'mkv', 'webm', 'avi', '3gp', 'mts', 'm2ts', 'wmv', 'flv', 'mpg', 'mpeg',
   'heic', 'heif', 'hif', 'avif', 'tif', 'tiff', 'ico', 'cur',
   'mp3', 'm4a', 'm4b', 'flac', 'ogg', 'oga', 'opus',
@@ -274,6 +274,13 @@ const extOf = (name) => {
 
 export function hasThumb(name) {
   return thumbExts.has(extOf(name))
+}
+
+// Comics als RAR oder 7z liest der Browser nicht selbst: der Server liefert sie als CBZ umgepackt.
+export const needsComicRepack = (name) => ['cbr', 'cb7'].includes(extOf(name))
+
+export function comicUrl(area, path) {
+  return `/api/m/files/books/comic?${new URLSearchParams({ area: String(area), path })}`
 }
 
 export const isSvg = (name) => extOf(name) === 'svg'

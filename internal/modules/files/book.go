@@ -8,7 +8,6 @@ import (
 	"errors"
 	"io"
 	"path"
-	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -16,7 +15,7 @@ import (
 
 // E-Books: Angaben aus der Datei (Titel, Autor, Serie, Sprache, Cover) für die Bibliothek und
 // die Vorschaubilder. Gelesen wird nur, was ohne Entpacken des ganzen Buchs geht: bei EPUB das
-// OPF im ZIP, bei CBZ das Inhaltsverzeichnis und ComicInfo.xml, bei MOBI und AZW3 der Kopf.
+// OPF im ZIP, bei Comics (CBZ, CBR, CB7, siehe comic.go) das Inhaltsverzeichnis und ComicInfo.xml, bei MOBI und AZW3 der Kopf.
 // Angezeigt werden die Bücher im Browser (foliate-js); der Server liest nur Angaben.
 
 // bookExts sind die Endungen, die als Buch gelten.
@@ -26,6 +25,8 @@ var bookExts = map[string]string{
 	".azw3": "mobi",
 	".azw":  "mobi",
 	".cbz":  "cbz",
+	".cbr":  "cbr",
+	".cb7":  "cb7",
 	".fb2":  "fb2",
 }
 
@@ -60,8 +61,8 @@ func readBookMeta(r io.ReaderAt, size int64, kind, name string) (bookMeta, error
 	switch kind {
 	case "epub":
 		m, err = readEPUBMeta(r, size)
-	case "cbz":
-		m, err = readCBZMeta(r, size)
+	case "cbz", "cbr", "cb7":
+		m, err = readComicMeta(r, size)
 	case "mobi":
 		m, err = readMOBIMeta(r, size)
 	default:
@@ -291,23 +292,15 @@ func readCBZMeta(r io.ReaderAt, size int64) (bookMeta, error) {
 	if err != nil {
 		return m, errNotBook
 	}
-	var images []string
+	var names []string
 	for _, f := range zr.File {
-		if !f.FileInfo().IsDir() && isImageName(f.Name) && !strings.HasPrefix(path.Base(f.Name), ".") &&
-			!strings.HasPrefix(f.Name, "__MACOSX/") {
-			images = append(images, f.Name)
+		if !f.FileInfo().IsDir() {
+			names = append(names, f.Name)
 		}
 	}
-	// Erstes Bild in natürlicher Reihenfolge, wie Leser für Comics sie zeigen.
-	sort.Slice(images, func(i, j int) bool { return naturalLess(images[i], images[j]) })
-	if len(images) > 0 {
-		m.Cover = images[0]
-	}
+	m.Cover = comicCoverName(names)
 	if raw, err := zipText(zr, "ComicInfo.xml"); err == nil {
-		var ci comicInfo
-		if xml.Unmarshal(raw, &ci) == nil {
-			m.Title, m.Series, m.SeriesIndex, m.Author, m.Language = ci.Title, ci.Series, ci.Number, ci.Writer, ci.Lang
-		}
+		m.applyComicInfo(raw)
 	}
 	return m, nil
 }
@@ -431,7 +424,7 @@ func isCoverImage(b []byte) bool {
 	return bytes.HasPrefix(b, []byte{0xFF, 0xD8, 0xFF}) || bytes.HasPrefix(b, []byte("\x89PNG")) || bytes.HasPrefix(b, []byte("GIF8"))
 }
 
-// readBookCover liest das Coverbild aus EPUB, CBZ oder MOBI.
+// readBookCover liest das Coverbild aus EPUB, CBZ, CBR, CB7 oder MOBI.
 func readBookCover(r io.ReaderAt, size int64, cover string) ([]byte, error) {
 	if cover == "" {
 		return nil, errNoThumb
@@ -446,6 +439,9 @@ func readBookCover(r io.ReaderAt, size int64, cover string) ([]byte, error) {
 			return nil, errNoThumb
 		}
 		return data, nil
+	}
+	if f := comicFormat(r); f == "rar" || f == "7z" {
+		return readComicCover(r, size, cover)
 	}
 	zr, err := zip.NewReader(r, size)
 	if err != nil {

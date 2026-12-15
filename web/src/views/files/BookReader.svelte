@@ -1,5 +1,5 @@
 <script>
-  // E-Book-Leser für EPUB, MOBI, AZW3, FB2 und CBZ mit foliate-js (erst beim Öffnen geladen).
+  // E-Book-Leser für EPUB, MOBI, AZW3, FB2 und Comics (CBZ, CBR, CB7) mit foliate-js (erst beim Öffnen geladen).
   // Lesestand, Lesezeichen, Markierungen und die Einstellungen (Schrift, Thema, Blättern) gehören
   // dem Konto und liegen auf dem Server; der Browser hält von den Einstellungen eine Kopie, damit
   // sie sofort gelten. Buchseiten laufen in
@@ -11,7 +11,7 @@
   import ContextMenu from './ContextMenu.svelte'
   import { longpress } from './press.js'
   import { t, errorText } from '../../lib/i18n.js'
-  import { fileUrl } from '../../lib/files.js'
+  import { fileUrl, comicUrl, needsComicRepack } from '../../lib/files.js'
   import { loadReader, secureBook } from '../../lib/bookreader.js'
   import {
     createAnnotation,
@@ -160,17 +160,29 @@
     writeOrQueue('PUT', '/m/files/books/progress', { area, path, location: loc, fraction: frac }).catch(() => {})
   }, 3000)
 
+  // loadFile holt das Buch. CBR und CB7 kommen vom Server als CBZ umgepackt, ebenso ein CBZ, das in
+  // Wahrheit ein RAR oder 7z ist (kein ZIP am Anfang).
+  async function loadFile() {
+    const fetchBlob = async (url) => {
+      const res = await offlineFetch(url)
+      if (!res.ok) throw new Error(res.status === 404 ? 'not_found' : 'load_failed')
+      return res.blob()
+    }
+    if (needsComicRepack(name)) return new File([await fetchBlob(comicUrl(area, path))], name + '.cbz')
+    let blob = await fetchBlob(fileUrl(area, path))
+    if (/\.cbz$/i.test(name) && (await blob.slice(0, 2).text()) !== 'PK') blob = await fetchBlob(comicUrl(area, path))
+    return new File([blob], name.replace(/\.cbz$/i, '.cbz'))
+  }
+
   onMount(async () => {
     loadAccountSettings()
     try {
       const lib = await loadReader()
       Overlayer = lib.Overlayer
-      const res = await offlineFetch(fileUrl(area, path))
-      if (!res.ok) throw new Error(res.status === 404 ? 'not_found' : 'load_failed')
-      const file = new File([await res.blob()], name)
+      const file = await loadFile()
       const book = await lib.makeBook(file)
       secureBook(book)
-      title = formatContributor(book.metadata?.title) || name
+      title = needsComicRepack(name) ? name : formatContributor(book.metadata?.title) || name
       author = formatContributor(book.metadata?.author)
       toc = tocFlat(book.toc)
 

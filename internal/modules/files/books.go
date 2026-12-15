@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -87,6 +88,7 @@ func (m *Module) routesBooks(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /books/roots", m.handleBookRootsPut)
 	mux.HandleFunc("GET /books/reader", m.handleReaderSettingsGet)
 	mux.HandleFunc("PUT /books/reader", m.handleReaderSettingsPut)
+	mux.HandleFunc("GET /books/comic", m.handleComic)
 	mux.HandleFunc("GET /books/progress", m.handleBookProgressGet)
 	mux.HandleFunc("PUT /books/progress", m.handleBookProgressPut)
 	mux.HandleFunc("GET /books/annotations", m.handleAnnotations)
@@ -217,8 +219,13 @@ func (m *Module) library(ctx context.Context, v *Viewer) ([]Book, error) {
 	}
 	// Fehlende oder veraltete Angaben aus den Dateien lesen und zwischenspeichern. Erst nach dem
 	// Schließen der Ergebnismenge (nur eine Verbindung).
+	comicStart := time.Now()
 	for _, i := range stale {
 		b := &books[i]
+		if (b.Kind == "cbr" || b.Kind == "cb7") && time.Since(comicStart) > comicMetaBudget {
+			b.Title, b.HasCover = strings.TrimSuffix(b.Name, path.Ext(b.Name)), true
+			continue
+		}
 		meta := m.readMetaFromDisk(byID[b.AreaID], b.Path, b.Kind, b.Name)
 		b.Title, b.Author, b.Series, b.SeriesIndex, b.Language = meta.Title, meta.Author, meta.Series, meta.SeriesIndex, meta.Language
 		b.HasCover = meta.Cover != "" || (b.Kind == "pdf" && m.pdfToPPM != "")

@@ -17,7 +17,8 @@ import {
   colorValue,
   wheelStep,
 } from './books.js'
-import { fileKind } from './files.js'
+import { fileKind, hasThumb, needsComicRepack, comicUrl } from './files.js'
+import { plan } from './offline.js'
 import { parseRoute } from './routes.js'
 
 describe('book files', () => {
@@ -192,5 +193,25 @@ describe('libraryOfflineItem', () => {
     const epub = libraryOfflineItem({ kind: 'epub', areaId: 2, path: 'B/a.epub', name: 'a.epub', mtime: 5, size: 9 })
     expect(epub.kind).toBe('book')
     expect(epub.extraUrls.length).toBe(3)
+  })
+})
+
+describe('comics as CBR and CB7', () => {
+  it('count as books with cover and come repacked from the server', () => {
+    for (const n of ['a.cbr', 'B.CB7']) {
+      expect(isBookName(n)).toBe(true)
+      expect(fileKind(n)).toBe('book')
+      expect(hasCoverThumb(n)).toBe(true)
+      expect(hasThumb(n)).toBe(true)
+      expect(needsComicRepack(n)).toBe(true)
+    }
+    expect(needsComicRepack('a.cbz')).toBe(false)
+    expect(comicUrl(3, 'Comics/a b.cbr')).toBe('/api/m/files/books/comic?area=3&path=Comics%2Fa+b.cbr')
+  })
+
+  it('are stored offline in the form the reader opens', async () => {
+    const p = await plan(bookOfflineItem(3, 'a.cbr', 'a.cbr', 1, 2))
+    expect(p.files[0].urls[0]).toBe(comicUrl(3, 'a.cbr'))
+    expect((await plan(bookOfflineItem(3, 'a.cbz', 'a.cbz', 1, 2))).files[0].urls[0]).toMatch(/\/file\?/)
   })
 })

@@ -32,7 +32,7 @@ const (
 	srcNone    thumbSource = iota
 	srcImage               // JPEG, PNG, GIF, WebP, BMP über die Bildpakete von Go
 	srcPDF                 // erste Seite über pdftoppm
-	srcBook                // Cover aus EPUB, CBZ, MOBI, AZW3
+	srcBook                // Cover aus EPUB, CBZ, CBR, CB7, MOBI, AZW3
 	srcRaw                 // eingebettetes JPEG einer Kamera-RAW (raw.go)
 	srcVideo               // Standbild bei 10 Prozent der Dauer über ffmpeg
 	srcHEIF                // HEIC, HEIF, AVIF über heif-thumbnailer (libheif)
@@ -48,7 +48,7 @@ const (
 var thumbSourceByExt = map[string]thumbSource{
 	".jpg": srcImage, ".jpeg": srcImage, ".png": srcImage, ".gif": srcImage, ".webp": srcImage, ".bmp": srcImage,
 	".pdf":  srcPDF,
-	".epub": srcBook, ".cbz": srcBook, ".mobi": srcBook, ".azw3": srcBook, ".azw": srcBook,
+	".epub": srcBook, ".cbz": srcBook, ".cbr": srcBook, ".cb7": srcBook, ".mobi": srcBook, ".azw3": srcBook, ".azw": srcBook,
 	".mp4": srcVideo, ".m4v": srcVideo, ".mov": srcVideo, ".mkv": srcVideo, ".webm": srcVideo,
 	".avi": srcVideo, ".3gp": srcVideo, ".mts": srcVideo, ".m2ts": srcVideo, ".wmv": srcVideo,
 	".flv": srcVideo, ".mpg": srcVideo, ".mpeg": srcVideo,

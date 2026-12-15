@@ -58,7 +58,7 @@ import {
   pickFiles,
   staleUrls,
 } from './offlinecore.js'
-import { fileUrl, thumbUrl, hasThumb, fileKind, joinPath, needsPreview, previewUrl, isSvg } from './files.js'
+import { fileUrl, comicUrl, needsComicRepack, thumbUrl, hasThumb, fileKind, joinPath, needsPreview, previewUrl, isSvg } from './files.js'
 import { attachedMedia, flattenTree } from './wiki.js'
 import { stateOf } from './docviews.js'
 import { docFileUrl, docThumbUrl, docInfoUrl, docUrls } from './docs.js'
@@ -175,7 +175,8 @@ async function storeBlob(cache, url, signal) {
 }
 
 function fileUrls(area, path, name) {
-  const urls = [fileUrl(area, path), `/api/m/files/info?${new URLSearchParams({ area: String(area), path })}`]
+  // Comics als CBR und CB7 in der Form, die der Leser öffnet.
+  const urls = [needsComicRepack(name || path) ? comicUrl(area, path) : fileUrl(area, path), `/api/m/files/info?${new URLSearchParams({ area: String(area), path })}`]
   const k = fileKind(name || path)
   if (k === 'markdown' || k === 'text') urls.push(`/api/m/files/text?${new URLSearchParams({ area: String(area), path })}`)
   if (hasThumb(name || path) && !isSvg(name || path)) urls.push(thumbUrl(area, path, 256), thumbUrl(area, path, 512))

@@ -68,7 +68,7 @@ var longJobs = map[string]bool{
 var longSegments = map[string]bool{"upload": true, "file": true, "zip": true, "zipmulti": true, "archive": true,
 	"pdf": true, "pdfpage": true, "thumb": true, "export": true, "import": true, "restore": true, "fetch": true,
 	"check": true, "keyexport": true, "test": true, "diag": true, "extract": true, "stream": true, "tags": true,
-	"preview": true, "attachments": true}
+	"preview": true, "attachments": true, "comic": true}
 
 // Config ist der gültige Stand der Einstellungen.
 type Config struct {

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Books: comics as CBR (RAR) and CB7 (7-Zip) open in Books and in the file viewer like CBZ, with cover, details from ComicInfo.xml, reading position and offline reading. The file itself stays as it is. Comics with a wrong extension, such as a .cbr that is really a ZIP file, open as well. Password-protected archives do not open.
+- Books: comics whose pages end in capital letters (PAGE01.JPG) or whose file name ends in .CBZ open too.
+
 FerrumFix (the plugin for downloads):
 
 - "Add links" is an entry of its own on the left.
