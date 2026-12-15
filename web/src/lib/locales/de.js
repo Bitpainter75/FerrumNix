@@ -4157,6 +4157,7 @@ export default {
   'plugins.audit': "Protokoll",
   'plugins.addIntro': "Starte zuerst den Container des Plugins. Gib seine Adresse im internen Netz ein; FerrumNix zeigt dann Name und Rechte und fragt nach dem Kopplungscode aus dem Log des Plugins.",
   'plugins.url': "Adresse des Plugins",
+  'plugins.trustHint': "Die Seite eines Plugins läuft im Browser mit den Rechten des angemeldeten Kontos: Sein Code kann dort alles, was du selbst in FerrumNix darfst. Kopple nur Plugins, deren Herkunft du vertraust.",
   'plugins.code': "Kopplungscode",
   'plugins.codeHint': "Das Plugin schreibt den Code beim Start in sein Log. Er gilt 15 Minuten.",
   'plugins.pair': "Koppeln",

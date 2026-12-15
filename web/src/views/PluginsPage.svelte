@@ -322,6 +322,7 @@
           <ul class="rights">
             {#each rightsOf(adding.preview, lang) as r, i (i)}<li>{t(r.key, r.params)}</li>{/each}
           </ul>
+          {#if adding.preview.ui}<p class="warn-text bk-small">{t('plugins.trustHint')}</p>{/if}
         </div>
         <label>{t('plugins.code')}<input bind:value={adding.code} class="bk-mono" autocomplete="off" inputmode="numeric" /></label>
         <p class="dim bk-small">{t('plugins.codeHint')}</p>

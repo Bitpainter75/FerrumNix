@@ -4158,6 +4158,7 @@ export default {
   'plugins.audit': "Log",
   'plugins.addIntro': "Start the plugin container first. Enter its address in the internal network; FerrumNix then shows name and rights, and asks for the pairing code from the plugin log.",
   'plugins.url': "Address of the plugin",
+  'plugins.trustHint': "The page of a plugin runs in the browser with the rights of the signed-in account: its code can do everything there that you can do in FerrumNix yourself. Only pair plugins from a source you trust.",
   'plugins.code': "Pairing code",
   'plugins.codeHint': "The plugin writes the code into its log at start. It is valid for 15 minutes.",
   'plugins.pair': "Pair",
