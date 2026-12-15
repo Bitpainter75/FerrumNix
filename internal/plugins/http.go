@@ -93,6 +93,8 @@ type Entry struct {
 	Element   string     `json:"element,omitempty"`
 	Reachable bool       `json:"reachable"`
 	Blocked   bool       `json:"blocked"`
+	// Pending: eine neue Fassung wartet auf Zustimmung (nur für Administratoren).
+	Pending bool `json:"pending,omitempty"`
 }
 
 // UserHandler liefert GET /api/plugins: die Plugins, die das Konto sieht. Ohne gekoppelte
@@ -111,7 +113,8 @@ func (m *Manager) UserHandler() http.Handler {
 				continue
 			}
 			e := Entry{ID: p.ID, Name: p.Manifest.Name, Icon: p.Manifest.Icon, Version: p.Manifest.Version,
-				Nav: p.Manifest.Nav, Tiles: []TileData{}, Reachable: st.Reachable, Blocked: !m.networkOK(r.Context(), p)}
+				Nav: p.Manifest.Nav, Tiles: []TileData{}, Reachable: st.Reachable, Blocked: !m.networkOK(r.Context(), p),
+				Pending: u.IsAdmin && p.Pending != nil}
 			if e.Nav == nil {
 				e.Nav = []NavEntry{}
 			}

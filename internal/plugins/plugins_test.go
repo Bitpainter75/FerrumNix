@@ -433,6 +433,21 @@ func TestPairProxyAndBackChannel(t *testing.T) {
 	if p.Manifest.Version != "0.1.0" || p.Pending == nil {
 		t.Fatalf("more rights applied without approval: %s %v", p.Manifest.Version, p.Pending)
 	}
+	if _, list, _ := e.notes.List(ctx, e.admin.ID, 10); len(list) == 0 || !strings.Contains(list[0].Body, "0.2.0") {
+		t.Fatalf("no notification about the pending version: %+v", list)
+	}
+	// Nur einmal je Fassung.
+	e.m.Tick(ctx)
+	_, list, _ = e.notes.List(ctx, e.admin.ID, 20)
+	seen := 0
+	for _, n := range list {
+		if strings.Contains(n.Body, "0.2.0") {
+			seen++
+		}
+	}
+	if seen != 1 {
+		t.Fatalf("pending notifications %d", seen)
+	}
 	if err := e.m.Approve(ctx, "linux"); err != nil {
 		t.Fatal(err)
 	}

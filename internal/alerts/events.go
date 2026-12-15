@@ -57,6 +57,7 @@ var CoreEvents = []Event{
 	{Key: "diag_hang", Group: "system", Level: LevelFailure, Admin: true},
 	{Key: "plugins_unreachable", Group: "system", Level: LevelWarning, Admin: true},
 	{Key: "plugins_networks", Group: "system", Level: LevelWarning, Admin: true},
+	{Key: "plugins_pending", Group: "system", Level: LevelInfo, Admin: true},
 }
 
 // visibleTo sagt, ob das Ereignis für das Konto überhaupt vorkommen kann.

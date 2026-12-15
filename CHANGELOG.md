@@ -12,6 +12,7 @@
 - Passwords: "Group" and the trash icon of an entry looked like plain text next to the other buttons. They are proper buttons now.
 - Plugins: the page of a plugin is titled like its entry in the navigation.
 - Plugins: a plugin with several entries in its navigation gets a list of them on the left of its page, like the pages of your account.
+- Plugins: when a new version of a plugin asks for more rights, administrators get a notification in the bell, and the page of the plugin says that it waits for approval. Before, this only showed under Settings, Plugins, and the plugin kept running in its previous version without a word.
 
 FerrumTix (the plugin for servers):
 

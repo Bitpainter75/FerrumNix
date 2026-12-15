@@ -309,7 +309,7 @@ func TestCoreEventsMatchKinds(t *testing.T) {
 			}
 		}
 	}
-	if found != 2 {
+	if found != 3 {
 		t.Errorf("found %d events of the plugin administration", found)
 	}
 }

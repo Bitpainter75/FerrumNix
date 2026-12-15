@@ -150,6 +150,9 @@
   {:else if !entry.module}
     <p class="dim">{t('plugins.noUi')}</p>
   {/if}
+  {#if entry?.pending}
+    <div class="card note"><Icon name="info" size={20} /><p>{t('plugins.pendingHere')} <a href="/m/plugins" onclick={(e) => { e.preventDefault(); navigate('/m/plugins') }}>{t('plugins.pendingOpen')}</a></p></div>
+  {/if}
   {#if error}<p class="error">{error}</p>{/if}
   <div class="plugin-host" bind:this={host} class:hidden={!entry || entry.blocked || !entry.module}></div>
 </AppFrame>

@@ -568,6 +568,7 @@ func (m *Manager) markSeen(ctx context.Context, id string, man Manifest, raw []b
 	changed := man.ID == p.Manifest.ID && !manifestEqual(man, p.Manifest)
 	var pending string
 	update := false
+	name := p.Manifest.Name
 	if changed {
 		if p.Manifest.MoreRights(man) {
 			if p.Pending == nil || !manifestEqual(*p.Pending, man) {
@@ -586,6 +587,12 @@ func (m *Manager) markSeen(ctx context.Context, id string, man Manifest, raw []b
 		m.o.DB.ExecContext(ctx, `UPDATE plugins SET manifest = ?, pending_manifest = '', last_seen = ?, last_error = '' WHERE id = ?`, string(raw), now.Unix(), id)
 	case pending != "":
 		m.o.DB.ExecContext(ctx, `UPDATE plugins SET pending_manifest = ?, last_seen = ?, last_error = '' WHERE id = ?`, pending, now.Unix(), id)
+		// Einmal je neuer Fassung Bescheid geben; sonst fällt sie erst unter Einstellungen, Plugins auf.
+		m.o.Log.Info("plugin version waits for approval", "plugin", id, "version", man.Version)
+		m.notifyAdmins(ctx, "plugins_pending", id, name, Text{
+			"en": "{plugin} " + man.Version + " waits for your approval",
+			"de": "{plugin} " + man.Version + " wartet auf deine Zustimmung",
+		}, "/m/plugins")
 	default:
 		m.o.DB.ExecContext(ctx, `UPDATE plugins SET last_seen = ?, last_error = '' WHERE id = ?`, now.Unix(), id)
 	}
