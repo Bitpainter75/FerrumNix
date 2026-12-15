@@ -4028,6 +4028,8 @@ export default {
   'photos.view.folder': "By folder",
   'photos.discover': "Discover",
   'photos.discover.all': "All photos",
+  'photos.discover.today': "On this day",
+  'photos.todayNone': "No photos from this calendar day yet, in any year.",
   'photos.discover.fav': "Favourites",
   'photos.discover.rated': "Rated",
   'photos.discover.labeled': "With colour label",

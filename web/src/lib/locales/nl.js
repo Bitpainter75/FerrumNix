@@ -3926,6 +3926,8 @@ export default {
   'photos.view.folder': "Per map",
   'photos.discover': "Ontdekken",
   'photos.discover.all': "Alle foto's",
+  'photos.discover.today': "Op deze dag",
+  'photos.todayNone': "Nog geen foto's van deze kalenderdag, in geen enkel jaar.",
   'photos.discover.fav': "Favorieten",
   'photos.discover.rated': "Beoordeeld",
   'photos.discover.labeled': "Met kleurlabel",

@@ -247,14 +247,14 @@ func (m *Module) handlePhotoItems(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"total": len(rows), "offset": offset, "items": pageOf(rows, offset, limit)})
 }
 
-// GET /photos/facets: Zahlen über die ganze Bibliothek für Leiste und Filter.
+// GET /photos/facets?days=: Zahlen über die ganze Bibliothek für Leiste und Filter.
 func (m *Module) handlePhotoFacets(w http.ResponseWriter, r *http.Request) {
 	_, pv, err := m.loadPhotoView(r)
 	if err != nil {
 		m.fail(w, err)
 		return
 	}
-	f := countPhotoFacets(pv.rows)
+	f := countPhotoFacets(pv.rows, photoDays(r.URL.Query().Get("days")))
 	kws := make([]photoKeyword, len(pv.keywords))
 	for i, k := range pv.keywords {
 		k.Count = f.Keywords[k.ID]
@@ -262,7 +262,7 @@ func (m *Module) handlePhotoFacets(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"cameras": f.Cameras, "types": f.Types, "years": f.Years,
 		"labels": f.Labels, "kinds": f.Kinds, "favorites": f.Favorites, "rated": f.Rated, "labeled": f.Labeled,
-		"total": f.Total, "untagged": f.Untagged, "hidden": f.Hidden, "keywords": kws, "rootsSet": pv.rootsSet})
+		"total": f.Total, "untagged": f.Untagged, "hidden": f.Hidden, "today": f.Today, "keywords": kws, "rootsSet": pv.rootsSet})
 }
 
 // GET /photos/folders: Ordnerbaum der Fotoordner mit Zahlen.
@@ -448,7 +448,7 @@ func (m *Module) handlePhotoKeywords(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, err)
 		return
 	}
-	f := countPhotoFacets(pv.rows)
+	f := countPhotoFacets(pv.rows, nil)
 	for i := range pv.keywords {
 		pv.keywords[i].Count = f.Keywords[pv.keywords[i].ID]
 	}

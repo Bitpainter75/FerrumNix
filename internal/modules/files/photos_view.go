@@ -41,9 +41,10 @@ type photoQuery struct {
 	FolderArea int64
 	Folder     string
 	Sub        bool
-	Hidden     bool   // nur Ausgeblendete (sonst fehlen sie)
-	Group      string // day, month, year, camera, type, folder
-	Sort       string // taken, name, size, rating, camera
+	Hidden     bool     // nur Ausgeblendete (sonst fehlen sie)
+	Days       []string // Kalendertage MM-TT in jedem Jahr ("An diesem Tag"), leer: alle
+	Group      string   // day, month, year, camera, type, folder
+	Sort       string   // taken, name, size, rating, camera
 	Desc       bool
 }
 
@@ -67,6 +68,7 @@ func parsePhotoQuery(q url.Values) photoQuery {
 		Sub:    q.Get("sub") != "0",
 		Group:  q.Get("group"),
 		Sort:   q.Get("sort"),
+		Days:   photoDays(q.Get("days")),
 	}
 	if pq.Label == "ANY" || pq.Label == "NONE" {
 		pq.Label = strings.ToLower(pq.Label)
@@ -106,6 +108,24 @@ func parsePhotoQuery(q url.Values) photoQuery {
 		pq.Desc = pq.Sort == "taken" || pq.Sort == "rating" || pq.Sort == "size"
 	}
 	return pq
+}
+
+// photoDays liest Kalendertage "12-15" oder "02-28,02-29" (der Browser nennt den heutigen Tag, weil
+// der Server in einer anderen Zeitzone laufen kann). Ungültiges fällt weg.
+func photoDays(s string) []string {
+	var out []string
+	for _, d := range strings.SplitN(s, ",", 3) {
+		// 2000 ist ein Schaltjahr, der 29. Februar also gültig.
+		if _, err := time.Parse("2006-01-02", "2000-"+d); err == nil && len(out) < 2 {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// onPhotoDays: die Aufnahmezeit fällt in irgendeinem Jahr auf einen der Tage.
+func onPhotoDays(taken int64, days []string) bool {
+	return slices.Contains(days, time.Unix(taken, 0).UTC().Format("01-02"))
 }
 
 // photoRow ist ein Eintrag mit den eigenen Markierungen, wie ihn die Sicht zeigt.
@@ -149,6 +169,9 @@ func filterPhotos(rows []photoRow, q photoQuery, names map[int64]string) []photo
 			continue
 		}
 		if q.From != 0 && e.Taken < q.From || q.To != 0 && e.Taken >= q.To {
+			continue
+		}
+		if len(q.Days) > 0 && !onPhotoDays(e.Taken, q.Days) {
 			continue
 		}
 		// Kamera "-" heißt: ohne Angabe zur Kamera.
@@ -375,9 +398,10 @@ type photoFacets struct {
 	Total     int            `json:"total"`
 	Untagged  int            `json:"untagged"`
 	Hidden    int            `json:"hidden"`
+	Today     int            `json:"today"`
 }
 
-func countPhotoFacets(rows []photoRow) photoFacets {
+func countPhotoFacets(rows []photoRow, days []string) photoFacets {
 	f := photoFacets{Keywords: map[int64]int{}, Kinds: map[string]int{}}
 	cams, types, years, labels := map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
 	for _, r := range rows {
@@ -387,6 +411,9 @@ func countPhotoFacets(rows []photoRow) photoFacets {
 			continue
 		}
 		f.Total++
+		if len(days) > 0 && onPhotoDays(r.E.Taken, days) {
+			f.Today++
+		}
 		f.Kinds[r.E.Kind]++
 		if r.E.Camera != "" {
 			cams[r.E.Camera]++

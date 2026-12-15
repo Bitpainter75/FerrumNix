@@ -337,7 +337,7 @@ func TestPhotoSortAndGroup(t *testing.T) {
 	if g := group("folderArea=1&folder=y&sub=0"); len(g) != 2 {
 		t.Fatalf("folder filter: %+v", g)
 	}
-	f := countPhotoFacets(rows)
+	f := countPhotoFacets(rows, nil)
 	if f.Total != 4 || f.Favorites != 1 || len(f.Cameras) != 2 || f.Keywords[7] != 1 || f.Untagged != 3 {
 		t.Fatalf("facets: %+v", f)
 	}

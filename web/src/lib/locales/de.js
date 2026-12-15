@@ -4027,6 +4027,8 @@ export default {
   'photos.view.folder': "Nach Ordner",
   'photos.discover': "Entdecken",
   'photos.discover.all': "Alle Fotos",
+  'photos.discover.today': "An diesem Tag",
+  'photos.todayNone': "Noch kein Foto von diesem Kalendertag, in keinem Jahr.",
   'photos.discover.fav': "Favoriten",
   'photos.discover.rated': "Bewertet",
   'photos.discover.labeled': "Mit Farbetikett",

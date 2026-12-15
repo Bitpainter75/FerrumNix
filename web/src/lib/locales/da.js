@@ -3926,6 +3926,8 @@ export default {
   'photos.view.folder': "Pr. mappe",
   'photos.discover': "Opdag",
   'photos.discover.all': "Alle fotos",
+  'photos.discover.today': "På denne dag",
+  'photos.todayNone': "Ingen fotos fra denne kalenderdag, uanset år.",
   'photos.discover.fav': "Favoritter",
   'photos.discover.rated': "Bedømt",
   'photos.discover.labeled': "Med farvemærke",

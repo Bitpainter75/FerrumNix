@@ -3926,6 +3926,8 @@ export default {
   'photos.view.folder': "Por pasta",
   'photos.discover': "Descobrir",
   'photos.discover.all': "Todas as fotos",
+  'photos.discover.today': "Neste dia",
+  'photos.todayNone': "Nenhuma foto deste dia do calendário, em nenhum ano.",
   'photos.discover.fav': "Favoritos",
   'photos.discover.rated': "Avaliadas",
   'photos.discover.labeled': "Com etiqueta de cor",

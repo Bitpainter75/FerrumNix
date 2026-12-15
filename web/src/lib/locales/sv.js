@@ -3926,6 +3926,8 @@ export default {
   'photos.view.folder': "Per mapp",
   'photos.discover': "Upptäck",
   'photos.discover.all': "Alla foton",
+  'photos.discover.today': "Den här dagen",
+  'photos.todayNone': "Inga foton från den här kalenderdagen, oavsett år.",
   'photos.discover.fav': "Favoriter",
   'photos.discover.rated': "Betygsatta",
   'photos.discover.labeled': "Med färgetikett",

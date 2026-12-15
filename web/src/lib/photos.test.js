@@ -20,6 +20,7 @@ import {
   applyMark,
   photoQuery,
   emptyPhotoState,
+  onThisDay,
   stateFromQuery,
   pathFor,
   activeFilters,
@@ -174,6 +175,26 @@ describe('entries of several files', () => {
     expect(hasCompanion({ live: 'a/x.mov' })).toBe(true)
     expect(hasCompanion({ pairPath: 'a/x.jpg' })).toBe(true)
     expect(hasCompanion({})).toBe(false)
+  })
+})
+
+describe('on this day', () => {
+  it('names the local calendar day, with 29 February on the 28th of other years', () => {
+    expect(onThisDay(new Date(2025, 11, 5, 0, 10))).toBe('12-05')
+    expect(onThisDay(new Date(2025, 11, 5, 23, 50))).toBe('12-05')
+    expect(onThisDay(new Date(2025, 1, 28))).toBe('02-28,02-29')
+    expect(onThisDay(new Date(2028, 1, 28))).toBe('02-28')
+    expect(onThisDay(new Date(2028, 1, 29))).toBe('02-29')
+  })
+  it('is a filter with its own address', () => {
+    const s = { ...emptyPhotoState(), today: true }
+    expect(new URLSearchParams(photoQuery(s)).get('days')).toBe(onThisDay())
+    expect(photoQuery(emptyPhotoState())).not.toContain('days')
+    expect(pathFor(s)).toBe('/photos?today=1')
+    expect(stateFromQuery('today=1').today).toBe(true)
+    expect(stateFromQuery('', s).today).toBe(false)
+    expect(activeFilters(s)).toEqual(['today'])
+    expect(clearFilters(s).today).toBe(false)
   })
 })
 

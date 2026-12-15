@@ -67,6 +67,7 @@
     takenText,
     tileBadge,
     hasCompanion,
+    onThisDay,
   } from '../../lib/photos.js'
 
   let { me, onLogout, query = '' } = $props()
@@ -211,9 +212,17 @@
     return () => clearInterval(timer)
   })
 
+  let day = onThisDay()
+
   // Einlesen der Angaben (Datum aus EXIF usw.): Fortschritt zeigen und am Ende neu laden.
   async function pollMeta() {
     if (document.hidden || rootsPage) return
+    // Über Mitternacht offen: "An diesem Tag" und seine Zahl gelten für den neuen Tag.
+    if (day !== onThisDay()) {
+      day = onThisDay()
+      if (s.today) load()
+      else loadFacets()
+    }
     try {
       const st = await getPhotoMetaStatus()
       const was = meta
@@ -291,7 +300,7 @@
   function setFilter(patch) {
     const next = { ...s, ...patch }
     // Filter aus der Adresse (Leiste) über navigate, die übrigen direkt.
-    const routed = ['fav', 'minRating', 'label', 'keyword', 'folderArea', 'folder', 'hidden']
+    const routed = ['fav', 'minRating', 'label', 'keyword', 'folderArea', 'folder', 'hidden', 'today']
     if (Object.keys(patch).some((k) => routed.includes(k))) {
       // Nicht vorher in s schreiben: sonst sieht der Abgleich mit der neuen Adresse keinen
       // Unterschied und lädt nicht (Fehler 2026-12-11: Filter "Nur Favoriten" wirkte nicht).
@@ -627,6 +636,7 @@
     if (filtersOn) out.push({ icon: 'close', label: t('photos.filter.clear'), action: resetFilters }, { divider: true })
     out.push({ icon: 'heart', label: t('photos.filter.fav'), active: s.fav, action: () => setFilter({ fav: !s.fav }) })
     out.push({ section: t('photos.filter.date') })
+    out.push({ icon: 'history', label: t('photos.discover.today'), active: s.today, action: () => setFilter({ today: !s.today }) })
     for (const [y] of (f.years || []).slice(0, 12)) {
       const on = s.from === `${y}-01-01` && s.to === `${y}-12-31`
       out.push({ icon: 'calendar', label: y, active: on, action: () => setFilter(on ? { from: '', to: '' } : { from: `${y}-01-01`, to: `${y}-12-31` }) })
@@ -662,6 +672,7 @@
       return f ? folderLabel(f) : t('photos.view.folder')
     }
     if (s.hidden) return t('photos.discover.hidden')
+    if (s.today) return t('photos.discover.today') + ', ' + new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'long' }).format(new Date())
     if (s.fav) return t('photos.discover.fav')
     if (s.minRating) return t('photos.discover.rated')
     if (s.label) return s.label === 'any' ? t('photos.discover.labeled') : t('photos.label.' + (labelOf(s.label)?.id || ''))
@@ -702,6 +713,7 @@
       {/each}
       <div class="section">{t('photos.discover')}</div>
       <button class="item" class:here={!here.length && !rootsPage} onclick={() => discover({})}><Icon name="image" size={18} /><span>{t('photos.discover.all')}</span><span class="count">{facets?.total ?? ''}</span></button>
+      <button class="item" class:here={s.today && here.length === 1} onclick={() => discover({ today: true })}><Icon name="history" size={18} /><span>{t('photos.discover.today')}</span><span class="count">{facets?.today ?? ''}</span></button>
       <button class="item" class:here={s.fav && here.length === 1} onclick={() => discover({ fav: true })}><Icon name="heart" size={18} /><span>{t('photos.discover.fav')}</span><span class="count">{facets?.favorites ?? ''}</span></button>
       <button class="item" class:here={s.minRating === 1 && here.length === 1} onclick={() => discover({ minRating: 1 })}><Icon name="star" size={18} /><span>{t('photos.discover.rated')}</span><span class="count">{facets?.rated ?? ''}</span></button>
       <button class="item" class:here={s.label === 'any' && here.length === 1} onclick={() => discover({ label: 'any' })}><Icon name="palette" size={18} /><span>{t('photos.discover.labeled')}</span><span class="count">{facets?.labeled ?? ''}</span></button>
@@ -767,7 +779,7 @@
       {:else if !total}
         <div class="empty card">
           <Icon name="image" size={44} />
-          <p>{s.hidden && here.length === 1 && !s.q ? t('photos.hiddenNone') : library ? t('photos.noneFiltered') : t('photos.none')}</p>
+          <p>{s.hidden && here.length === 1 && !s.q ? t('photos.hiddenNone') : s.today && here.length === 1 && !s.q ? t('photos.todayNone') : library ? t('photos.noneFiltered') : t('photos.none')}</p>
           {#if filtersOn}<button onclick={resetFilters}>{t('photos.filter.clear')}</button>{/if}
         </div>
       {:else}

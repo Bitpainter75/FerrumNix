@@ -44,7 +44,7 @@ export const putPhotoRoots = (roots, hidden) =>
   })
 export const getPhotos = (state, offset = 0, limit = 300) => get(`${base}${photoQuery(state, { offset, limit })}`)
 export const getPhotoItems = (state, offset, limit) => get(`${base}/items${photoQuery(state, { offset, limit })}`)
-export const getPhotoFacets = () => get(`${base}/facets`)
+export const getPhotoFacets = () => get(`${base}/facets?days=${onThisDay()}`)
 export const getPhotoFolders = () => get(`${base}/folders`)
 export const getPhotoItem = (area, path) => get(`${base}/item?${new URLSearchParams({ area: String(area), path })}`)
 export const getPhotoMetaStatus = () => get(`${base}/meta-status`)
@@ -92,11 +92,21 @@ export function emptyPhotoState() {
     folder: '',
     sub: true,
     hidden: false, // nur Ausgeblendete
+    today: false, // An diesem Tag: der heutige Kalendertag in jedem Jahr
   }
 }
 
+// onThisDay: der Kalendertag (MM-TT, Ortszeit des Geräts) für "An diesem Tag". Ohne 29. Februar im
+// laufenden Jahr gehören dessen Fotos zum 28., sonst kämen sie nur alle vier Jahre vor.
+export function onThisDay(d = new Date()) {
+  const two = (n) => String(n).padStart(2, '0')
+  const day = two(d.getMonth() + 1) + '-' + two(d.getDate())
+  const leap = new Date(d.getFullYear(), 1, 29).getMonth() === 1
+  return day === '02-28' && !leap ? '02-28,02-29' : day
+}
+
 // filterKeys sind die Felder, die als Filter gelten (für "Filter aufheben" und die Hervorhebung).
-const filterKeys = ['from', 'to', 'camera', 'type', 'kind', 'fav', 'minRating', 'label', 'keyword', 'folderArea', 'hidden']
+const filterKeys = ['from', 'to', 'camera', 'type', 'kind', 'fav', 'minRating', 'label', 'keyword', 'folderArea', 'hidden', 'today']
 
 export function activeFilters(s) {
   const e = emptyPhotoState()
@@ -126,6 +136,7 @@ export function photoQuery(s, extra = {}) {
   if (s.type) p.set('type', s.type)
   if (s.kind) p.set('kind', s.kind)
   if (s.hidden) p.set('hidden', '1')
+  if (s.today) p.set('days', onThisDay())
   if (s.fav) p.set('fav', '1')
   if (s.minRating) p.set('minRating', String(s.minRating))
   if (s.label) p.set('label', s.label)
@@ -143,7 +154,7 @@ export function photoQuery(s, extra = {}) {
 // im Browser wirkt. Sortierung und Ansicht merkt sich das Konto ohnehin (viewprefs).
 export function stateFromQuery(query, base = emptyPhotoState()) {
   const q = new URLSearchParams(query || '')
-  const s = { ...base, fav: false, minRating: 0, label: '', keyword: 0, folderArea: 0, folder: '', sub: true, hidden: q.get('hidden') === '1' }
+  const s = { ...base, fav: false, minRating: 0, label: '', keyword: 0, folderArea: 0, folder: '', sub: true, hidden: q.get('hidden') === '1', today: q.get('today') === '1' }
   if (photoGroups.includes(q.get('view'))) s.group = q.get('view')
   if (q.get('fav') === '1') s.fav = true
   const r = Number(q.get('rated'))
@@ -164,6 +175,7 @@ export function pathFor(s, tab = '') {
   if (tab) q.set('tab', tab)
   if (s.group && s.group !== 'day') q.set('view', s.group)
   if (s.hidden) q.set('hidden', '1')
+  if (s.today) q.set('today', '1')
   if (s.fav) q.set('fav', '1')
   if (s.minRating) q.set('rated', String(s.minRating))
   if (s.label) q.set('label', s.label)
