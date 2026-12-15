@@ -1200,6 +1200,12 @@
       display: block;
     }
 
+    /* Kennzeichen so breit wie ihr Text, nicht über die ganze Zeile gezogen. */
+    td.title .badge {
+      align-self: flex-start;
+      margin-left: 0;
+    }
+
     td.tags {
       grid-column: 1 / -1;
       grid-row: 2;
