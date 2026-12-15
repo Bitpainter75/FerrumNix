@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
+	"slices"
 )
 
 // Zahlen für die linke Leiste und Massenbearbeitung der Sicht Dokumente.
@@ -129,6 +130,12 @@ type docBulkReq struct {
 	Date            string  `json:"date"`
 	// DocTypeID für "setDocType" (0 entfernt ihn).
 	DocTypeID int64 `json:"docTypeId"`
+	// "changeTags": Schlagworte in einem Schritt hinzufügen und entfernen, damit ein Dokument mit
+	// Speicherpfad nur einmal nachzieht. TakeSuggested nennt Dokumente im Eingang ohne gesetzte
+	// Schlagworte, die zuerst die vorgeschlagenen bekommen (sonst gälten sie danach nicht mehr).
+	AddTagIDs     []int64 `json:"addTagIds"`
+	RemoveTagIDs  []int64 `json:"removeTagIds"`
+	TakeSuggested []int64 `json:"takeSuggested"`
 	// Ablegen: immer über einen Speicherpfad (StoragePathID, sonst der des Dokuments bzw. die
 	// Vorgabe); mit UseSuggestion füllt der Vorschlag leere Angaben. TargetAreaID und TargetPath
 	// zählen nicht mehr.
@@ -162,7 +169,7 @@ func (m *Module) handleDocBulk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch req.Action {
-	case "addTags", "removeTags", "setCorrespondent", "setDocType", "setDate", "setStoragePath", "file", "delete", "reprocess", "recognize":
+	case "addTags", "removeTags", "changeTags", "setCorrespondent", "setDocType", "setDate", "setStoragePath", "file", "delete", "reprocess", "recognize":
 	default:
 		m.fail(w, errBadRequest)
 		return
@@ -181,6 +188,17 @@ func (m *Module) handleDocBulk(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, id := range req.TagIDs {
+			if !visible[id] {
+				m.fail(w, errInvalidTag)
+				return
+			}
+		}
+	case "changeTags":
+		if len(req.AddTagIDs)+len(req.RemoveTagIDs)+len(req.TakeSuggested) == 0 {
+			m.fail(w, errBadRequest)
+			return
+		}
+		for _, id := range slices.Concat(req.AddTagIDs, req.RemoveTagIDs) {
 			if !visible[id] {
 				m.fail(w, errInvalidTag)
 				return
@@ -331,6 +349,20 @@ func (m *Module) bulkOne(ctx context.Context, v *Viewer, acc *docAcc, id int64, 
 			return err
 		}
 		next := applyTagChange(cur, req.TagIDs, req.Action == "addTags")
+		meta.TagIDs = &next
+	case "changeTags":
+		cur, err := m.docTags(ctx, d.ID, visible)
+		if err != nil {
+			return err
+		}
+		next := cur
+		if len(cur) == 0 && slices.Contains(req.TakeSuggested, d.ID) && d.Status == "inbox" {
+			next = filterIDs(d.Sug.TagIDs, visible)
+		}
+		next = applyTagChange(applyTagChange(next, req.RemoveTagIDs, false), req.AddTagIDs, true)
+		if slices.Equal(cur, next) {
+			return nil
+		}
 		meta.TagIDs = &next
 	case "setCorrespondent":
 		meta.CorrespondentID = &req.CorrespondentID

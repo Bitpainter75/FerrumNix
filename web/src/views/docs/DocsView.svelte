@@ -30,7 +30,8 @@
   import { createView, updateView, deleteView, viewBody, stateOf, sameState } from '../../lib/docviews.js'
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
   import { listDocs, docTitle, formatDocDate, bulkDocs, docThumbUrl, docThumbSrcset, ocrReasonText, docFileUrl } from '../../lib/docs.js'
-  import { docData, ensureDocData, reloadInboxes, reloadViews, reloadFacets } from '../../lib/docstore.svelte.js'
+  import { docData, skippedTagSuggestions, ensureDocData, reloadInboxes, reloadViews, reloadFacets } from '../../lib/docstore.svelte.js'
+  import { emptied } from '../../lib/docbulk.js'
   import { parentPath, thumbUrl, thumbSrcset, hasThumb, manageRoute } from '../../lib/files.js'
   import { sizesOf, edgeMax } from '../../lib/srcset.js'
   import { iconFor } from '../files/icons.js'
@@ -50,7 +51,8 @@
   // view: Nummer einer gespeicherten Ansicht; onview(id) öffnet eine (null: alle Dokumente).
   // presetTag, presetCorrespondent und presetType kommen aus der linken Leiste (Adresse mit tag=,
   // correspondent= bzw. type=) und setzen beim Öffnen genau diesen Filter.
-  // onselection({docs, list, enabled}) meldet die Auswahl für die Detailleiste (Files.svelte);
+  // onselection({docs, list, enabled, bulk}) meldet die Auswahl für die Detailleiste (Files.svelte);
+  // bulk(mode) öffnet von dort den Dialog der Massenbearbeitung;
   // enabled ist falsch, wo nichts auswählbar ist (Eingang als Karten). detailsOn und
   // ontoggledetails steuern den Knopf der Detailleiste.
   // ontools(besitzer, snippet): am Rechner ab 1100 px stehen die Werkzeuge (Aktualisieren,
@@ -377,7 +379,7 @@
       const f = inbox
         ? { tag: tagFilter, correspondent, type: docType, q: query.trim() }
         : { tag: tagFilter, correspondent, type: docType, q: query.trim(), range, from, to, duplicates, ocrFailed }
-      const res = await listDocs({
+      const params = {
         status: inbox ? 'inbox' : status,
         inbox: inbox || undefined,
         tag: f.tag || [],
@@ -393,8 +395,17 @@
         desc,
         limit: pageSize,
         offset: reset ? 0 : items.length,
-      })
-      items = reset ? res.items : [...items, ...res.items]
+      }
+      const res = await listDocs(params)
+      // Beim Behalten der Auswahl so weit nachladen, wie die Liste schon reichte: sonst fielen
+      // gewählte Dokumente hinter der ersten Seite aus der Auswahl.
+      let next = res.items
+      while (prev?.size && next.length < Math.min(items.length, res.total)) {
+        const more = await listDocs({ ...params, offset: next.length })
+        if (!more.items.length) break
+        next = [...next, ...more.items]
+      }
+      items = reset ? next : [...items, ...next]
       total = res.total
       if (reset) {
         later = new Set()
@@ -549,7 +560,7 @@
 
   // Auswahl an die Detailleiste melden; ohne Auswahlmöglichkeit (Eingang als Karten) keine Leiste.
   $effect(() => {
-    onselection?.({ docs: selectedDocs, list: items, enabled: !inbox || layout === 'tiles' })
+    onselection?.({ docs: selectedDocs, list: items, enabled: !inbox || layout === 'tiles', bulk: (mode) => (bulkMode = mode) })
   })
   $effect(() => () => onselection?.(null))
 
@@ -564,8 +575,10 @@
 
   async function runBulk(action, fields = {}) {
     bulkMode = null
+    const cleared = action === 'changeTags' && !fields.addTagIds.length ? emptied(selectedDocs, fields.removeTagIds) : []
     try {
       const res = await bulkDocs([...selected], action, fields)
+      for (const id of cleared) skippedTagSuggestions.add(id)
       let msg = res.errors?.length
         ? t('docbulk.partial', { done: res.done, failed: res.errors.length })
         : t('docbulk.done', { n: res.done })
@@ -635,8 +648,7 @@
       out.push({ divider: true })
     }
     if (anyInbox) out.push({ icon: 'check', label: t('docbulk.file'), action: () => (bulkMode = 'file') })
-    out.push({ icon: 'tag', label: t('docbulk.addTags'), action: () => (bulkMode = 'addTags') })
-    out.push({ icon: 'broom', label: t('docbulk.removeTags'), action: () => (bulkMode = 'removeTags') })
+    out.push({ icon: 'tag', label: t('docbulk.addTags'), action: () => (bulkMode = 'changeTags') })
     out.push({ icon: 'users', label: t('docbulk.correspondent'), action: () => (bulkMode = 'setCorrespondent') })
     if (docData.types.length) out.push({ icon: 'file', label: t('docbulk.docType'), action: () => (bulkMode = 'setDocType') })
     out.push({ icon: 'calendar', label: t('docbulk.date'), action: () => (bulkMode = 'setDate') })
@@ -867,8 +879,7 @@
     {#if selectedDocs.length === 1}
       <button data-prio="1" title={t('files.open')} onclick={() => onopen?.(selectedDocs[0], items)}><Icon name="eye" size={16} /><span class="lbl">{t('files.open')}</span></button>
     {/if}
-    <button data-prio="2" title={t('docbulk.addTags')} onclick={() => (bulkMode = 'addTags')}><Icon name="tag" size={16} /><span class="lbl">{t('docbulk.addTags')}</span></button>
-    <button data-prio="4" title={t('docbulk.removeTags')} onclick={() => (bulkMode = 'removeTags')}><Icon name="broom" size={16} /><span class="lbl">{t('docbulk.removeTags')}</span></button>
+    <button data-prio="2" title={t('docbulk.addTags')} onclick={() => (bulkMode = 'changeTags')}><Icon name="tag" size={16} /><span class="lbl">{t('docbulk.addTags')}</span></button>
     <button data-prio="2" title={t('docbulk.correspondent')} onclick={() => (bulkMode = 'setCorrespondent')}><Icon name="users" size={16} /><span class="lbl">{t('docbulk.correspondent')}</span></button>
     {#if docData.types.length}<button data-prio="3" title={t('docbulk.docType')} onclick={() => (bulkMode = 'setDocType')}><Icon name="file" size={16} /><span class="lbl">{t('docbulk.docType')}</span></button>{/if}
     <button data-prio="3" title={t('docbulk.date')} onclick={() => (bulkMode = 'setDate')}><Icon name="calendar" size={16} /><span class="lbl">{t('docbulk.date')}</span></button>
@@ -927,7 +938,7 @@
 {/if}
 
 {#if bulkMode}
-  <BulkDialog mode={bulkMode} count={selected.size} sample={selectedDocs.find((d) => d.status === 'inbox')} {areas} onclose={() => (bulkMode = null)} onapply={(fields) => runBulk(bulkMode, fields)} />
+  <BulkDialog mode={bulkMode} docs={selectedDocs} sample={selectedDocs.find((d) => d.status === 'inbox')} {areas} onclose={() => (bulkMode = null)} onapply={(fields) => runBulk(bulkMode, fields)} />
 {/if}
 
 <style>

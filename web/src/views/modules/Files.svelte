@@ -2060,6 +2060,7 @@
     {:else if docDetailsShown}
       <DocDetails
         docs={docSel.docs}
+        onbulk={docSel.bulk}
         {areas}
         isAdmin={me.isAdmin}
         onclose={toggleDocDetails}

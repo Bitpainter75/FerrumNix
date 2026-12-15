@@ -119,8 +119,11 @@
     return out
   })
 
+  let sentTitle = null
   function saveTitle() {
-    if (doc && title !== (doc.title || '')) return save({ title })
+    if (!doc || title === (doc.title || '') || title === sentTitle) return
+    sentTitle = title
+    return save({ title }).then(() => (sentTitle = null))
   }
 
   let sentNote = null
@@ -153,9 +156,12 @@
   let autoSP = $derived(inInbox ? autoStoragePath({ ...doc, storagePathId: 0 }, doc.correspondentId, tagSug.auto ? tagSug.ids : doc.tagIds, docData, doc.docTypeId) : 0)
   let sugSP = $derived(inInbox && doc.suggestion?.storagePathId !== doc.storagePathId ? storagePathName(docData.storagePaths, doc.suggestion?.storagePathId) : '')
 
-  // Wechselt die Auswahl, solange der Cursor noch in der Notiz steht, geht sie nicht verloren.
+  // Wechselt die Auswahl, solange der Cursor noch in Titel oder Notiz steht, geht die
+  // Eingabe nicht verloren.
   onDestroy(() => {
-    if (canWrite) saveNote()
+    if (!canWrite) return
+    saveTitle()
+    saveNote()
   })
 </script>
 

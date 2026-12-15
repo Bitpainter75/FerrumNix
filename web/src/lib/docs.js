@@ -49,7 +49,7 @@ export function ocrReasonText(doc, tr) {
 }
 // Zahlen je Schlagwort, Korrespondent und Dokumententyp für die linke Leiste.
 export const docFacets = () => api('GET', '/m/files/docs/facets')
-// bulkDocs: action addTags, removeTags (tagIds), setCorrespondent (correspondentId), setDocType
+// bulkDocs: action addTags, removeTags (tagIds), changeTags (addTagIds, removeTagIds, takeSuggested), setCorrespondent (correspondentId), setDocType
 // (docTypeId), setDate
 // (date), file (useSuggestion oder targetAreaId und targetPath), delete. Antwort {done, errors}.
 // Der Server nimmt höchstens BULK_MAX Dokumente je Anfrage (maxBulkDocs); größere Auswahlen gehen

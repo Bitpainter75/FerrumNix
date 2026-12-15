@@ -10,6 +10,7 @@
   import Resizer from '../Resizer.svelte'
   import DocMeta from './DocMeta.svelte'
   import FilingBar from './FilingBar.svelte'
+  import BulkSummary from './BulkSummary.svelte'
   import { panelStyle } from '../../lib/panels.svelte.js'
   import { offline, isMarked, mark, unmark } from '../../lib/offlinestore.svelte.js'
   import { docTitle, docThumbUrl, docThumbSrcset, docFileUrl, bulkDocs } from '../../lib/docs.js'
@@ -32,7 +33,8 @@
   // onchanged(doc) meldet einen gespeicherten Stand.
   // onfiled(id, doc): aus der Leiste abgelegt; die Liste wählt dann das nächste Dokument.
   // editKind(doc) nennt den passenden Editor ('pdf', 'image' oder null), onedit(doc) öffnet ihn.
-  let { docs = [], areas = [], isAdmin = false, onclose, onopen, ongoto, onchanged, onfiled = null, editKind = null, onedit = null } = $props()
+  // onbulk(mode) öffnet bei mehreren den Dialog der Massenbearbeitung.
+  let { docs = [], areas = [], isAdmin = false, onclose, onopen, ongoto, onchanged, onfiled = null, editKind = null, onedit = null, onbulk = null } = $props()
 
   let doc = $derived(docs.length === 1 ? docs[0] : null)
   let ek = $derived(doc ? editKind?.(doc) : null)
@@ -139,7 +141,7 @@
     </header>
 
     {#if docs.length > 1}
-      <p class="dim pad">{t('docdetails.manyHint')}</p>
+      <BulkSummary {docs} onedit={onbulk} />
       {#if canMail}
         <div class="more pad">
           <button data-write onclick={() => navigate(mailDocsPath(docs.map((d) => d.id)))}><Icon name="mail" size={16} />{t('docmail.send')}</button>

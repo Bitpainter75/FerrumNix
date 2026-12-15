@@ -14,6 +14,8 @@
 - Documents: the filters for correspondent, document type and tags now offer "Without correspondent", "Without document type" and "Without tags", in the inboxes, under All documents and in saved views. In an inbox, a suggestion counts as set, so these filters show the documents that still need your attention.
 - Documents: each document can carry a note of several lines, in the details panel and on the inbox card. A small icon in the table, on tiles and on cards shows that there is one, and search finds it. Everyone who can see the document sees the note; the file itself stays unchanged.
 - Documents: you can file from the tiles of an inbox now. With one document selected, the details panel shows where it will go, the suggested tags and storage path to take over, and "File"; after filing, the next document is selected. A duplicate offers "Compare" instead. The cards stay as they are.
+- Documents: with several documents selected, you now see what they already have. "Tags" in the selection bar is one dialog for adding and removing: each tag shows whether it is on all or on some of the documents, and only what you change is saved. Correspondent, document type, date and storage path open with the common value, or say "Different" and list the values. The detail panel sums up the selection and leads to each of these dialogs. Suggestions in the inbox are shown separately and can be applied along with new tags.
+- Documents: after a change to more than 200 selected documents, all of them stay selected.
 
 FerrumFix (the plugin for downloads):
 
