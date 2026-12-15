@@ -47,9 +47,11 @@ type Suggestion struct {
 	CorrespondentID int64   `json:"correspondentId"`
 	TagIDs          []int64 `json:"tagIds"`
 	Date            string  `json:"date"`
-	TargetAreaID    int64   `json:"targetAreaId"`
-	TargetPath      string  `json:"targetPath"`
-	RuleIDs         []int64 `json:"ruleIds"`
+	// DateFromFile: Date ist das eigene Datum der Datei, im Dokument stand keins (Issue 35).
+	DateFromFile bool    `json:"dateFromFile,omitempty"`
+	TargetAreaID int64   `json:"targetAreaId"`
+	TargetPath   string  `json:"targetPath"`
+	RuleIDs      []int64 `json:"ruleIds"`
 	// StoragePathID: vorgeschlagener Speicherpfad aus der Regel (0: keiner).
 	StoragePathID int64 `json:"storagePathId"`
 	// DocTypeID: vorgeschlagener Dokumententyp aus der Regel (0: keiner).

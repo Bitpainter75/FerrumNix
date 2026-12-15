@@ -556,7 +556,13 @@ func (m *Module) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.reindex(t.area, written)
-	m.noteInboxOrigin(r.Context(), t.area.ID, written, v.User.ID)
+	// modified: Änderungszeit der Datei auf dem Gerät (Unix-Sekunden). Nur der Eingang nutzt sie,
+	// die Datei in der Ablage trägt wie bisher die Zeit des Hochladens.
+	var fileDate string
+	if n, err := strconv.ParseInt(q.Get("modified"), 10, 64); err == nil && n > 0 {
+		fileDate = dayOf(time.Unix(n, 0), m.now())
+	}
+	m.noteInboxOrigin(r.Context(), t.area.ID, written, v.User.ID, fileDate)
 	m.kickIfInbox(r.Context(), t.area.ID, parentOf(written))
 	writeJSON(w, http.StatusCreated, map[string]string{"path": written})
 }

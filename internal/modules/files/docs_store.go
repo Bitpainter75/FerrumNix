@@ -105,6 +105,8 @@ type docRow struct {
 	// OCRErrorDetail: gekürzte Zeile aus der Ausgabe von ocrmypdf ohne Pfade.
 	OCRError       string
 	OCRErrorDetail string
+	// FileDate: eigenes Datum der Datei beim Eingang (JJJJ-MM-TT, leer oder "-" unbekannt).
+	FileDate string
 }
 
 // validLabel prüft Namen von Schlagworten, Korrespondenten, Eingängen und Regeln.
@@ -281,7 +283,8 @@ const docColumns = `d.id, d.area_id, d.path, d.title, ifnull(d.correspondent_id,
 	ifnull(d.inbox_id, 0), d.ocr_state, d.added_at, d.filed_at, d.sug_title, d.sug_correspondent_id, d.sug_tag_ids,
 	d.sug_date, d.sug_target_area_id, d.sug_target_path, d.sug_rule_ids, d.sender, ifnull(d.storage_path_id, 0),
 	d.path_managed, d.original_name, d.checksum, ifnull(d.duplicate_of, 0), d.sug_storage_path_id,
-	ifnull(d.doc_type_id, 0), ifnull(d.sug_doc_type_id, 0), ifnull(d.owner_id, 0), d.ocr_error, d.ocr_error_detail`
+	ifnull(d.doc_type_id, 0), ifnull(d.sug_doc_type_id, 0), ifnull(d.owner_id, 0), d.ocr_error, d.ocr_error_detail,
+	d.file_date, d.sug_date_file`
 
 // scanDoc liest eine Zeile mit docColumns; extra sind weitere Spalten dahinter.
 func scanDoc(row interface{ Scan(...any) error }, extra ...any) (docRow, error) {
@@ -290,7 +293,8 @@ func scanDoc(row interface{ Scan(...any) error }, extra ...any) (docRow, error) 
 	dest := []any{&d.ID, &d.AreaID, &d.Path, &d.Title, &d.CorrespondentID, &d.Date, &d.Status, &d.InboxID, &d.OCR,
 		&d.AddedAt, &d.FiledAt, &d.Sug.Title, &d.Sug.CorrespondentID, &sugTags, &d.Sug.Date, &d.Sug.TargetAreaID,
 		&d.Sug.TargetPath, &sugRules, &d.Sender, &d.StoragePathID, &d.PathManaged, &d.OriginalName, &d.Checksum,
-		&d.DuplicateOf, &d.Sug.StoragePathID, &d.DocTypeID, &d.Sug.DocTypeID, &d.OwnerID, &d.OCRError, &d.OCRErrorDetail}
+		&d.DuplicateOf, &d.Sug.StoragePathID, &d.DocTypeID, &d.Sug.DocTypeID, &d.OwnerID, &d.OCRError, &d.OCRErrorDetail,
+		&d.FileDate, &d.Sug.DateFromFile}
 	err := row.Scan(append(dest, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return docRow{}, errNotADocument

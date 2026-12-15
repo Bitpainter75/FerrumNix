@@ -92,16 +92,18 @@ func (m *Module) kickDocs() {
 
 // noteInboxOrigin merkt sich, welches Konto eine Datei in einen Eingang gebracht hat; der
 // Eingangslauf macht es zum Besitzer des Dokuments (documents.owner_id). Nur wenn der Ordner
-// der Datei ein Eingang ist.
-func (m *Module) noteInboxOrigin(ctx context.Context, areaID int64, p string, userID int64) {
+// der Datei ein Eingang ist. fileDate ist das eigene Datum der Datei (dayOf), wenn es bekannt ist:
+// auf der Platte steht nach dem Hochladen nur dessen Zeitpunkt.
+func (m *Module) noteInboxOrigin(ctx context.Context, areaID int64, p string, userID int64, fileDate string) {
 	if userID == 0 {
 		return
 	}
 	if _, err := m.inboxContaining(ctx, areaID, parentOf(p)); err != nil {
 		return
 	}
-	if _, err := m.db.ExecContext(ctx, `INSERT INTO doc_origins(area_id, path, sender, created_at, owner_id) VALUES(?, ?, '', ?, ?)
-		ON CONFLICT(area_id, path) DO UPDATE SET owner_id = excluded.owner_id`, areaID, p, m.now().Unix(), userID); err != nil {
+	if _, err := m.db.ExecContext(ctx, `INSERT INTO doc_origins(area_id, path, sender, created_at, owner_id, file_date) VALUES(?, ?, '', ?, ?, ?)
+		ON CONFLICT(area_id, path) DO UPDATE SET owner_id = excluded.owner_id, file_date = excluded.file_date`,
+		areaID, p, m.now().Unix(), userID, fileDate); err != nil {
 		m.log.Warn("doc origin", "error", err)
 	}
 }
@@ -244,17 +246,23 @@ func (m *Module) collectInbox(ctx context.Context, in Inbox) error {
 		// Besitzer (wer das Dokument hereingebracht hat): beim persönlichen Eingang dessen
 		// Besitzer, sonst das Konto, das die Datei gebracht hat (doc_origins), soweit bekannt.
 		res, err := m.db.ExecContext(ctx, `INSERT INTO documents(area_id, path, status, inbox_id, ocr_state, added_at, sender,
-				original_name, owner_id)
+				original_name, owner_id, file_date)
 			SELECT ?, ?, 'inbox', ?, 'pending', ?,
 				ifnull((SELECT sender FROM doc_origins WHERE area_id = ? AND path = ?), ''), ?,
-				ifnull(?, (SELECT owner_id FROM doc_origins WHERE area_id = ? AND path = ?))
+				ifnull(?, (SELECT owner_id FROM doc_origins WHERE area_id = ? AND path = ?)),
+				ifnull((SELECT file_date FROM doc_origins WHERE area_id = ? AND path = ?), '')
 			WHERE NOT EXISTS (SELECT 1 FROM documents WHERE trash_id IS NULL AND area_id = ? AND path = ?)`,
-			a.ID, p, in.ID, m.now().Unix(), a.ID, p, name, nullID(in.ownerID), a.ID, p, a.ID, p)
+			a.ID, p, in.ID, m.now().Unix(), a.ID, p, name, nullID(in.ownerID), a.ID, p, a.ID, p, a.ID, p)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n > 0 {
 			if id, err := res.LastInsertId(); err == nil {
+				// Datum der Datei: vom Hochladen bzw. aus der Mail gemerkt, sonst ihre Änderungszeit.
+				if _, err := m.db.ExecContext(ctx, "UPDATE documents SET file_date = ? WHERE id = ? AND file_date = ''",
+					m.fileDateOf(root, p, m.now()), id); err != nil {
+					return err
+				}
 				m.presetFromPath(ctx, id, in.Path, p, in.ownerID)
 			}
 		}
@@ -273,6 +281,9 @@ func (m *Module) collectInbox(ctx context.Context, in Inbox) error {
 	// fallen weg, statt als Karte ohne Datei stehenzubleiben (Issue 15). Nur wenn die Platte
 	// sicher sagt, dass es die Datei nicht gibt.
 	if err := m.dropOrphanInboxDocs(ctx, root, in); err != nil {
+		return err
+	}
+	if err := m.backfillFileDates(ctx, root, in); err != nil {
 		return err
 	}
 	// Gemerkte Absender sind übernommen; was nach einer Woche nicht Dokument wurde (Anhänge, die
@@ -382,6 +393,11 @@ func (m *Module) processDoc(ctx context.Context, d docRow) error {
 		hintCorr, year = folderHints(inboxPath, p, m.now())
 	}
 	date := pickDocDate(text, baseTitle(lastSegment(p)), year, m.now(), m.dateOptions(ctx, ownerID))
+	fromFile := false
+	if date == "" {
+		date = knownFileDate(d.FileDate)
+		fromFile = date != ""
+	}
 	rules, err := m.rulesFor(ctx, ownerID)
 	if err != nil {
 		return err
@@ -427,10 +443,10 @@ func (m *Module) processDoc(ctx context.Context, d docRow) error {
 	if _, err := m.db.ExecContext(ctx, `UPDATE documents SET path = ?, ocr_state = ?, ocr_error = ?, ocr_error_detail = ?,
 		sug_title = ?, sug_correspondent_id = ?,
 		sug_tag_ids = ?, sug_date = ?, sug_target_area_id = ?, sug_target_path = ?, sug_rule_ids = ?, sug_storage_path_id = ?,
-		sug_doc_type_id = ?
+		sug_doc_type_id = ?, sug_date_file = ?
 		WHERE id = ?`,
 		p, state, ocrCode, ocrDetail, sug.Title, sug.CorrespondentID, joinIDs(sug.TagIDs), sug.Date, sug.TargetAreaID, sug.TargetPath,
-		joinIDs(sug.RuleIDs), sug.StoragePathID, nullID(sug.DocTypeID), d.ID); err != nil {
+		joinIDs(sug.RuleIDs), sug.StoragePathID, nullID(sug.DocTypeID), fromFile, d.ID); err != nil {
 		return err
 	}
 	m.reindex(a, p)
@@ -910,7 +926,8 @@ func yearFolder(s string, now time.Time) (int, bool) {
 // pickDocDate bestimmt das Dokumentdatum (Patrick, 2026-12-10): zuerst aus dem Text des
 // Dokuments, dann aus dem Dateinamen. Ein Jahresordner sichert ab: dann zählen nur Daten in
 // diesem Jahr (ein Geburtsdatum oder ein altes Vertragsdatum im Text fällt so weg), und findet
-// sich keins, gilt der 1. Januar des Ordnerjahrs.
+// sich keins, gilt der 1. Januar des Ordnerjahrs. Liefert auch das nichts, nehmen die Aufrufer das
+// eigene Datum der Datei (documents.file_date, Issue 35).
 func pickDocDate(text, name string, year int, now time.Time, opt dateOptions) string {
 	opt.Year = year
 	if d := detectDate(text, now, opt); d != "" {
@@ -923,6 +940,69 @@ func pickDocDate(text, name string, year int, now time.Time, opt dateOptions) st
 		return fmt.Sprintf("%04d-01-01", year)
 	}
 	return ""
+}
+
+// dayOf ist der Kalendertag eines Zeitpunkts in der Zeitzone des Servers, wenn er als Datum einer
+// Datei taugt (ab 1990 wie detectDate, nicht nach heute), sonst "".
+func dayOf(t, now time.Time) string {
+	day := t.In(time.Local).Format("2006-01-02")
+	if t.Unix() <= 0 || day < "1990-01-01" || day > now.In(time.Local).Format("2006-01-02") {
+		return ""
+	}
+	return day
+}
+
+// knownFileDate macht aus documents.file_date ein Datum ("" wenn unbekannt).
+func knownFileDate(s string) string {
+	if s == "-" {
+		return ""
+	}
+	return s
+}
+
+// fileDateOf ist das Datum der Datei p nach ihrer Änderungszeit, "-" ohne brauchbares. notAfter:
+// wurde sie später noch geändert (etwa durch die Texterkennung), ist die Zeit nicht mehr ihre eigene.
+func (m *Module) fileDateOf(root *os.Root, p string, notAfter time.Time) string {
+	st, err := root.Lstat(p)
+	if err != nil || st.ModTime().Truncate(time.Second).After(notAfter) {
+		return "-"
+	}
+	if day := dayOf(st.ModTime(), m.now()); day != "" {
+		return day
+	}
+	return "-"
+}
+
+// backfillFileDates bestimmt das Datum der Datei für Dokumente, die schon vor Migration 56 in
+// diesem Eingang lagen. Ihr Dokumentdatum ändert sich dadurch nicht, erst beim erneuten
+// Verarbeiten oder in der Vorlage beim Ablegen.
+func (m *Module) backfillFileDates(ctx context.Context, root *os.Root, in Inbox) error {
+	rows, err := m.db.QueryContext(ctx, `SELECT id, path, added_at FROM documents
+		WHERE trash_id IS NULL AND status = 'inbox' AND inbox_id = ? AND area_id = ? AND file_date = ''`, in.ID, in.AreaID)
+	if err != nil {
+		return err
+	}
+	type entry struct {
+		id, added int64
+		path      string
+	}
+	var list []entry
+	for rows.Next() {
+		var e entry
+		if err := rows.Scan(&e.id, &e.path, &e.added); err != nil {
+			rows.Close()
+			return err
+		}
+		list = append(list, e)
+	}
+	rows.Close()
+	for _, e := range list {
+		if _, err := m.db.ExecContext(ctx, "UPDATE documents SET file_date = ? WHERE id = ?",
+			m.fileDateOf(root, e.path, time.Unix(e.added, 0)), e.id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ensureCorrespondent liefert den gemeinsamen Korrespondenten dieses Namens (ohne Groß/Klein)
@@ -1002,6 +1082,15 @@ func (m *Module) presetFromPath(ctx context.Context, id int64, inboxPath, p stri
 	// Text gibt es noch nicht: Datum aus dem Dateinamen, sonst aus dem Jahresordner; der
 	// Eingangslauf nimmt danach zuerst das Datum aus dem Text.
 	date := pickDocDate("", title, year, m.now(), m.dateOptions(ctx, ownerID))
+	// Ohne beides das Datum der Datei.
+	fromFile := false
+	if date == "" {
+		var s string
+		if m.db.QueryRowContext(ctx, "SELECT file_date FROM documents WHERE id = ?", id).Scan(&s) == nil {
+			date = knownFileDate(s)
+			fromFile = date != ""
+		}
+	}
 	var corrID int64
 	if corrName != "" {
 		if c, err := m.ensureCorrespondent(ctx, corrName); err == nil {
@@ -1009,8 +1098,8 @@ func (m *Module) presetFromPath(ctx context.Context, id int64, inboxPath, p stri
 		}
 	}
 	if _, err := m.db.ExecContext(ctx, `UPDATE documents SET title = ?, sug_title = ?, correspondent_id = ?,
-		sug_correspondent_id = ?, doc_date = ?, sug_date = ? WHERE id = ?`,
-		title, title, nullID(corrID), corrID, date, date, id); err != nil {
+		sug_correspondent_id = ?, doc_date = ?, sug_date = ?, sug_date_file = ? WHERE id = ?`,
+		title, title, nullID(corrID), corrID, date, date, fromFile, id); err != nil {
 		m.log.Warn("inbox preset", "document", id, "error", err)
 	}
 }

@@ -76,7 +76,7 @@ func (m *Module) WriteFileAs(ctx context.Context, u auth.User, areaID int64, dir
 		return "", err
 	}
 	m.reindex(t.area, parentOf(written))
-	m.noteInboxOrigin(ctx, t.area.ID, written, u.ID)
+	m.noteInboxOrigin(ctx, t.area.ID, written, u.ID, "")
 	m.kickIfInbox(ctx, t.area.ID, parentOf(written))
 	return written, nil
 }

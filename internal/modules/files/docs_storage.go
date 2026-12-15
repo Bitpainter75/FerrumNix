@@ -92,7 +92,7 @@ func validateTemplate(tpl string) error {
 type docValues struct {
 	Correspondent string
 	Title         string
-	Created       string // YYYY-MM-DD (Dokumentdatum, sonst Eingangsdatum)
+	Created       string // YYYY-MM-DD (Dokumentdatum, sonst Datum der Datei, sonst Eingangsdatum)
 	Added         time.Time
 	Tags          []string // Namen, unsortiert
 	Owner         string
@@ -428,7 +428,13 @@ func (info docInfo) values() docValues {
 			tags = append(tags, n)
 		}
 	}
-	return docValues{Correspondent: info.corrName, Title: title, Created: d.Date, Added: time.Unix(d.AddedAt, 0),
+	// Ohne Dokumentdatum gilt das der Datei (Issue 35), erst ohne dieses der Eingang. Dokumente, die
+	// vorher abgelegt wurden, haben keins und bleiben beim Nachziehen deshalb an ihrem Ort.
+	created := d.Date
+	if created == "" {
+		created = knownFileDate(d.FileDate)
+	}
+	return docValues{Correspondent: info.corrName, Title: title, Created: created, Added: time.Unix(d.AddedAt, 0),
 		Tags: tags, Owner: info.owner, OriginalName: baseTitle(orig), Filename: baseTitle(lastSegment(d.Path)),
 		DocType: info.typeName}
 }

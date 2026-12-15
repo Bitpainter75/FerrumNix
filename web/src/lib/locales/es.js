@@ -484,6 +484,7 @@ export default {
   'docs.chooseTarget': "Elige una carpeta en la que archivar",
   'docs.useFolder': "Usar esta carpeta",
   'docs.dateDetected': "Fecha sugerida: {date}",
+  'docs.dateFromFile': "No se encontró ninguna fecha en el documento, tomada del archivo: {date}",
   'docs.file': "Archivar",
   'docs.later': "Más tarde",
   'docs.reprocess': "Reintentar",

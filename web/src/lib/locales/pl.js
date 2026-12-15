@@ -484,6 +484,7 @@ export default {
   'docs.chooseTarget': "Wybierz folder, do którego odłożyć",
   'docs.useFolder': "Użyj tego folderu",
   'docs.dateDetected': "Proponowana data: {date}",
+  'docs.dateFromFile': "Nie znaleziono daty w dokumencie, przyjęto datę pliku: {date}",
   'docs.file': "Odłóż",
   'docs.later': "Później",
   'docs.reprocess': "Spróbuj ponownie",

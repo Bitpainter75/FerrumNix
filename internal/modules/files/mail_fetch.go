@@ -501,12 +501,13 @@ func (m *Module) rememberMail(ctx context.Context, mailboxID int64, validity uin
 // Absenderadresse; sie wird je Datei in doc_origins gemerkt, damit der Eingangslauf sie dem
 // Dokument mitgibt (Regelbedingung "Absender ist").
 func (m *Module) storeMail(ctx context.Context, raw []byte, mb Mailbox, inbox Inbox, area Area, sender string) ([]string, error) {
-	return m.storeMailIn(ctx, raw, mb.LoadRemoteImages, mb.ownerID, area, inbox.Path, sender)
+	return m.storeMailIn(ctx, raw, mb.LoadRemoteImages, mb.ownerID, area, inbox.Path, sender, mailDay(raw, m.now()))
 }
 
 // storeMailIn wandelt eine Mail um und schreibt PDF und Anhänge in den Ordner dir des Bereichs
-// (auch für .eml-Dateien im Eingang, docs_eml.go). ownerID wird Besitzer der Dokumente.
-func (m *Module) storeMailIn(ctx context.Context, raw []byte, loadRemote bool, ownerID int64, area Area, dir, sender string) ([]string, error) {
+// (auch für .eml-Dateien im Eingang, docs_eml.go). ownerID wird Besitzer der Dokumente, fileDate
+// (Tag der Mail) ihr Datum, wenn sich im Dokument keins findet.
+func (m *Module) storeMailIn(ctx context.Context, raw []byte, loadRemote bool, ownerID int64, area Area, dir, sender, fileDate string) ([]string, error) {
 	tmp, err := os.MkdirTemp(m.mailTempDir(), "mail-")
 	if err != nil {
 		return nil, err
@@ -538,8 +539,8 @@ func (m *Module) storeMailIn(ctx context.Context, raw []byte, loadRemote bool, o
 		}
 		written = append(written, p)
 		// Absender für die Regel "Absender ist", Besitzer des Postfachs als Besitzer des Dokuments.
-		if _, err := m.db.ExecContext(ctx, `INSERT OR REPLACE INTO doc_origins(area_id, path, sender, created_at, owner_id)
-			VALUES(?, ?, ?, ?, ?)`, area.ID, p, sender, m.now().Unix(), nullID(ownerID)); err != nil {
+		if _, err := m.db.ExecContext(ctx, `INSERT OR REPLACE INTO doc_origins(area_id, path, sender, created_at, owner_id, file_date)
+			VALUES(?, ?, ?, ?, ?, ?)`, area.ID, p, sender, m.now().Unix(), nullID(ownerID), fileDate); err != nil {
 			return written, err
 		}
 	}

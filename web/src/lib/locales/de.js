@@ -488,6 +488,7 @@ export default {
   'docs.chooseTarget': "Ordner zum Ablegen wählen",
   'docs.useFolder': "Diesen Ordner nehmen",
   'docs.dateDetected': "Vorgeschlagenes Datum: {date}",
+  'docs.dateFromFile': "Kein Datum im Dokument gefunden, übernommen von der Datei: {date}",
   'docs.file': "Ablegen",
   'docs.later': "Später",
   'docs.reprocess': "Erneut versuchen",

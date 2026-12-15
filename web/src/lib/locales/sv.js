@@ -484,6 +484,7 @@ export default {
   'docs.chooseTarget': "Välj en mapp att arkivera i",
   'docs.useFolder': "Använd den här mappen",
   'docs.dateDetected': "Föreslaget datum: {date}",
+  'docs.dateFromFile': "Inget datum hittades i dokumentet, hämtat från filen: {date}",
   'docs.file': "Arkivera",
   'docs.later': "Senare",
   'docs.reprocess': "Försök igen",

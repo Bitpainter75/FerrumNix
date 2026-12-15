@@ -1894,4 +1894,14 @@ ALTER TABLE photo_meta ADD COLUMN live_read INTEGER NOT NULL DEFAULT 0;
 	`
 ALTER TABLE photo_marks ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
 `,
+
+	// 56: eigenes Datum der Datei (Issue 35) als Rückfall für das Dokumentdatum: JJJJ-MM-TT, leer
+	// noch nicht bestimmt (bei Dokumenten von vorher auch nach dem Ablegen), "-" nicht zu
+	// ermitteln. doc_origins trägt es vom Hochladen bzw. aus der Mail bis zum Eingangslauf.
+	// sug_date_file: das vorgeschlagene Datum stammt von der Datei, nicht aus dem Dokument.
+	`
+ALTER TABLE documents ADD COLUMN file_date TEXT NOT NULL DEFAULT '';
+ALTER TABLE documents ADD COLUMN sug_date_file INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE doc_origins ADD COLUMN file_date TEXT NOT NULL DEFAULT '';
+`,
 }

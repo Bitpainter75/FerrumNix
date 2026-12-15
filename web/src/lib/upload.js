@@ -6,6 +6,8 @@ import { ApiError } from './api.js'
 export function uploadFile({ area, dir, name, file, overwrite = false, conflict = '', newName = '', signal, onProgress }) {
   return new Promise((resolve, reject) => {
     const q = new URLSearchParams({ area: String(area), path: dir, name })
+    // Änderungszeit auf dem Gerät: im Eingang das Datum, wenn im Dokument keins steht.
+    if (file?.lastModified > 0) q.set('modified', String(Math.floor(file.lastModified / 1000)))
     if (overwrite) q.set('overwrite', '1')
     if (conflict) q.set('conflict', conflict)
     if (newName) q.set('newName', newName)

@@ -298,7 +298,7 @@
     {/if}
     {#if !effectiveSP && canWrite}<p class="dim small">{docData.storagePaths.length ? t('storage.requiredHint') : t('storage.noneYetHint')}</p>{/if}
     {#if doc.ocr === 'waiting' && canWrite}<p class="dim small">{t('docs.ocrWaitingHint')}</p>{/if}
-    {#if date && doc.suggestion?.date === date}<p class="dim small">{t('docs.dateDetected', { date: formatDocDate(date) })}</p>{/if}
+    {#if date && doc.suggestion?.date === date}<p class="dim small">{t(doc.suggestion.dateFromFile ? 'docs.dateFromFile' : 'docs.dateDetected', { date: formatDocDate(date) })}</p>{/if}
     {#if error}<p class="error small">{error}</p>{/if}
     <div class="actions">
       {#if editKind}<button onclick={() => (editingPages = true)}><Icon name={editKind === 'pdf' ? 'pages' : 'crop'} size={16} /> {t(editKind === 'pdf' ? 'pdf.edit' : 'image.edit')}</button>{/if}

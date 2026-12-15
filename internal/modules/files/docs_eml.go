@@ -77,6 +77,14 @@ func (m *Module) convertInboxEMLs(ctx context.Context, root *os.Root, a Area, in
 		if err != nil {
 			continue
 		}
+		// Datum der Dateien: das der Mail; ohne Kopf Date das der .eml selbst.
+		date := mailDay(raw, m.now())
+		if date == "" {
+			_ = m.db.QueryRowContext(ctx, "SELECT file_date FROM doc_origins WHERE area_id = ? AND path = ?", a.ID, p).Scan(&date)
+		}
+		if date == "" {
+			date = knownFileDate(m.fileDateOf(root, p, m.now()))
+		}
 		owner := in.ownerID
 		if owner == 0 {
 			var o int64
@@ -84,7 +92,7 @@ func (m *Module) convertInboxEMLs(ctx context.Context, root *os.Root, a Area, in
 				owner = o
 			}
 		}
-		written, err := m.storeMailIn(ctx, raw, false, owner, a, parentOf(p), emlSender(raw))
+		written, err := m.storeMailIn(ctx, raw, false, owner, a, parentOf(p), emlSender(raw), date)
 		if errors.Is(err, errNoMail2PDF) {
 			// Ohne Umwandlung bleibt jede .eml liegen; nichts weiter zu versuchen.
 			return done
@@ -149,6 +157,19 @@ func (m *Module) emlKnownFailed(ctx context.Context, key string) bool {
 	m.emlFailed[key] = true
 	m.emlMu.Unlock()
 	return true
+}
+
+// mailDay ist der Tag aus dem Kopf Date einer Mail ("" ohne brauchbaren).
+func mailDay(raw []byte, now time.Time) string {
+	msg, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		return ""
+	}
+	t, err := msg.Header.Date()
+	if err != nil {
+		return ""
+	}
+	return dayOf(t, now)
 }
 
 // emlSender liest die Absenderadresse aus dem Kopf einer Mail ("" ohne gültigen From).

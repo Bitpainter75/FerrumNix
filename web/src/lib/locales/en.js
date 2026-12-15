@@ -489,6 +489,7 @@ export default {
   'docs.chooseTarget': "Choose a folder to file into",
   'docs.useFolder': "Use this folder",
   'docs.dateDetected': "Suggested date: {date}",
+  'docs.dateFromFile': "No date found in the document, taken from the file: {date}",
   'docs.file': "File",
   'docs.later': "Later",
   'docs.reprocess': "Try again",

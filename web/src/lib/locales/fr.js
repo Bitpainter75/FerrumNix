@@ -484,6 +484,7 @@ export default {
   'docs.chooseTarget': "Choisir un dossier de classement",
   'docs.useFolder': "Utiliser ce dossier",
   'docs.dateDetected': "Date suggérée : {date}",
+  'docs.dateFromFile': "Aucune date trouvée dans le document, reprise du fichier : {date}",
   'docs.file': "Classer",
   'docs.later': "Plus tard",
   'docs.reprocess': "Réessayer",

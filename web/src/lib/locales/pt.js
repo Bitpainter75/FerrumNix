@@ -484,6 +484,7 @@ export default {
   'docs.chooseTarget': "Escolha uma pasta onde arquivar",
   'docs.useFolder': "Usar esta pasta",
   'docs.dateDetected': "Data sugerida: {date}",
+  'docs.dateFromFile': "Nenhuma data encontrada no documento, obtida do arquivo: {date}",
   'docs.file': "Arquivar",
   'docs.later': "Depois",
   'docs.reprocess': "Tentar novamente",

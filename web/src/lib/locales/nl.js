@@ -484,6 +484,7 @@ export default {
   'docs.chooseTarget': "Kies een map om in op te bergen",
   'docs.useFolder': "Deze map gebruiken",
   'docs.dateDetected': "Voorgestelde datum: {date}",
+  'docs.dateFromFile': "Geen datum in het document gevonden, overgenomen van het bestand: {date}",
   'docs.file': "Opbergen",
   'docs.later': "Later",
   'docs.reprocess': "Opnieuw proberen",
