@@ -200,13 +200,14 @@ export function parseRest(rest) {
       inbox: Number.isInteger(inbox) && inbox > 0 ? inbox : null,
       view: Number.isInteger(view) && view > 0 ? view : null,
     }
-    // Filter aus der linken Leiste: nur dabei, wenn gesetzt.
+    // Filter aus der linken Leiste: nur dabei, wenn gesetzt (-1: ohne, withoutFilter in docsearch.js).
+    const filterId = (n) => Number.isInteger(n) && (n > 0 || n === -1)
     const tag = Number(params.get('tag'))
     const corr = Number(params.get('correspondent'))
     const type = Number(params.get('type'))
-    if (Number.isInteger(tag) && tag > 0) out.tag = tag
-    if (Number.isInteger(corr) && corr > 0) out.correspondent = corr
-    if (Number.isInteger(type) && type > 0) out.type = type
+    if (filterId(tag)) out.tag = tag
+    if (filterId(corr)) out.correspondent = corr
+    if (filterId(type)) out.type = type
     return out
   }
   if (parts[0] === 'kind') {

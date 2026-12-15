@@ -99,6 +99,17 @@ export function validDate(s) {
   return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d
 }
 
+// withoutFilter steht in den Filtern für Korrespondent, Dokumententyp und Schlagworte für "ohne"
+// (wie docWithout im Server).
+export const withoutFilter = -1
+
+// addTagFilter nimmt ein Schlagwort in den Filter auf; "Ohne Schlagworte" und einzelne
+// Schlagworte schließen sich aus.
+export function addTagFilter(ids, id) {
+  if (id === withoutFilter) return [id]
+  return [...ids.filter((x) => x !== withoutFilter && x !== id), id]
+}
+
 // hasDocFilters: ist in der Tabelle "Alle Dokumente" irgendein Filter gesetzt (Zustand, Korrespondent,
 // Dokumententyp, Schlagworte, Suchwort, Zeitraum, nur Dubletten, nur gescheiterte Texterkennung)? Sortierung und Darstellung zählen nicht.
 export function hasDocFilters(f) {

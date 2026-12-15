@@ -24,7 +24,7 @@
   import { layoutOf, docsPrefKey, tileSizes, tileWidth } from '../../lib/storagepaths.js'
   import { loadPrefs, cachedPrefs, rememberPref } from '../../lib/viewprefs.js'
   import { sectionPrefFrom } from '../../lib/sectionviews.js'
-  import { dateRanges, rangeDates, hasDocFilters } from '../../lib/docsearch.js'
+  import { dateRanges, rangeDates, hasDocFilters, withoutFilter } from '../../lib/docsearch.js'
   import { navigate } from '../../lib/router.svelte.js'
   import { createView, updateView, deleteView, viewBody, stateOf, sameState } from '../../lib/docviews.js'
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
@@ -685,15 +685,17 @@
         </select>
         <select bind:value={correspondent} aria-label={t('docs.correspondent')}>
           <option value={0}>{t('docs.allCorrespondents')}</option>
+          <option value={withoutFilter}>{t('docs.withoutCorrespondent')}</option>
           {#each docData.correspondents as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
         </select>
         {#if docData.types.length}
           <select bind:value={docType} aria-label={t('doctypes.type')}>
             <option value={0}>{t('doctypes.all')}</option>
+            <option value={withoutFilter}>{t('doctypes.without')}</option>
             {#each docData.types as x (x.id)}<option value={x.id}>{x.name}</option>{/each}
           </select>
         {/if}
-        <div class="tagfilter"><TagPicker value={tagFilter} onchange={(ids) => (tagFilter = ids)} /></div>
+        <div class="tagfilter"><TagPicker without value={tagFilter} onchange={(ids) => (tagFilter = ids)} /></div>
         <select bind:value={range} aria-label={t('docs.range')} title={range && range !== 'custom' ? Object.values(rangeDates(range)).join(' - ') : ''}>
           <option value="">{t('docs.rangeAll')}</option>
           {#each dateRanges as r (r)}<option value={r}>{t('docs.range.' + r)}</option>{/each}
@@ -714,15 +716,17 @@
       {:else}
         <select bind:value={correspondent} aria-label={t('docs.correspondent')}>
           <option value={0}>{t('docs.allCorrespondents')}</option>
+          <option value={withoutFilter}>{t('docs.withoutCorrespondent')}</option>
           {#each docData.correspondents as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
         </select>
         {#if docData.types.length}
           <select bind:value={docType} aria-label={t('doctypes.type')}>
             <option value={0}>{t('doctypes.all')}</option>
+            <option value={withoutFilter}>{t('doctypes.without')}</option>
             {#each docData.types as x (x.id)}<option value={x.id}>{x.name}</option>{/each}
           </select>
         {/if}
-        <div class="tagfilter"><TagPicker value={tagFilter} onchange={(ids) => (tagFilter = ids)} /></div>
+        <div class="tagfilter"><TagPicker without value={tagFilter} onchange={(ids) => (tagFilter = ids)} /></div>
         <input class="q" type="search" bind:value={query} oninput={onSearch} placeholder={t('docs.search')} aria-label={t('docs.search')} />
         {#if inboxFiltersSet}
           <button class="clearfilters" onclick={clearFilters} title={t('docs.clearFilters')}><Icon name="close" size={16} /><span>{t('docs.clearFilters')}</span></button>

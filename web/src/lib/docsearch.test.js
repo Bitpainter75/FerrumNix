@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseSearch, tokenFor, removeToken, addToken, rangeDates, validDate, hasDocFilters } from './docsearch.js'
+import { parseSearch, tokenFor, removeToken, addToken, rangeDates, validDate, hasDocFilters, addTagFilter, withoutFilter } from './docsearch.js'
 
 const tags = [
   { id: 1, name: 'Rechnung' },
@@ -67,5 +67,14 @@ describe('hasDocFilters', () => {
     expect(hasDocFilters({ duplicates: true })).toBe(true)
     expect(hasDocFilters({ ocrFailed: true })).toBe(true)
     expect(hasDocFilters(null)).toBe(false)
+  })
+})
+
+describe('without filter', () => {
+  it('excludes single tags', () => {
+    expect(addTagFilter([1, 2], withoutFilter)).toEqual([-1])
+    expect(addTagFilter([-1], 3)).toEqual([3])
+    expect(addTagFilter([1], 3)).toEqual([1, 3])
+    expect(hasDocFilters({ correspondent: withoutFilter })).toBe(true)
   })
 })

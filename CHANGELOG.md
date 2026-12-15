@@ -11,6 +11,7 @@
 - Selecting several entries with Ctrl: if the mouse slipped a little during the click, the selection was lost (Documents) or the entry was not added (Files, Bookmarks, Mail). The entry now joins the selection. Ctrl+click on the gap between two entries no longer clears the selection either.
 - Plugins: the pairing dialog and the handbook now say that the page of a plugin runs with the rights of the signed-in account. Only pair plugins from a source you trust.
 - Share links: when an administrator turns them off, "Share link" no longer appears anywhere: not in Files, Documents, Photos and the file viewer, nor as a checkbox for the document in invitations. My shares says that links are off; you can still see and revoke your links there.
+- Documents: the filters for correspondent, document type and tags now offer "Without correspondent", "Without document type" and "Without tags", in the inboxes, under All documents and in saved views. In an inbox, a suggestion counts as set, so these filters show the documents that still need your attention.
 
 FerrumFix (the plugin for downloads):
 

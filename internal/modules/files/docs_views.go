@@ -18,7 +18,8 @@ import (
 // maxDocViews begrenzt die Ansichten je Konto.
 const maxDocViews = 100
 
-// DocViewFilter ist der gespeicherte Filter. Unbekannte Felder weist das Lesen ab.
+// DocViewFilter ist der gespeicherte Filter. Unbekannte Felder weist das Lesen ab. Bei Korrespondent,
+// Typ und (als einziger Eintrag) Schlagworten steht -1 für "ohne" (docWithout).
 type DocViewFilter struct {
 	Status        string `json:"status,omitempty"`
 	Inbox         int64  `json:"inbox,omitempty"`
@@ -102,7 +103,7 @@ func (m *Module) checkViewFilter(ctx context.Context, v *Viewer, f *DocViewFilte
 	if len(f.Q) > 500 || len(f.Tags) > 50 {
 		return errViewFilter
 	}
-	if len(f.Tags) > 0 {
+	if len(f.Tags) > 0 && !(len(f.Tags) == 1 && f.Tags[0] == docWithout) {
 		visible, err := m.visibleTagSet(ctx, v.User.ID)
 		if err != nil {
 			return err
@@ -113,7 +114,7 @@ func (m *Module) checkViewFilter(ctx context.Context, v *Viewer, f *DocViewFilte
 		}
 		f.Tags = clean
 	}
-	if f.Correspondent != 0 {
+	if f.Correspondent != 0 && f.Correspondent != docWithout {
 		var n int
 		if err := m.db.QueryRowContext(ctx, "SELECT count(*) FROM correspondents WHERE id = ?", f.Correspondent).Scan(&n); err != nil {
 			return err
@@ -122,7 +123,7 @@ func (m *Module) checkViewFilter(ctx context.Context, v *Viewer, f *DocViewFilte
 			return errViewFilter
 		}
 	}
-	if f.Type != 0 && !m.docTypeExists(ctx, f.Type) {
+	if f.Type != 0 && f.Type != docWithout && !m.docTypeExists(ctx, f.Type) {
 		return errViewFilter
 	}
 	if f.Inbox != 0 {

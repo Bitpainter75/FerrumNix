@@ -37,3 +37,11 @@ describe('saved document views', () => {
     expect(moveView([1, 2, 3], 0, -1)).toEqual([1, 2, 3])
   })
 })
+
+describe('views with "without" filters', () => {
+  it('round trip', () => {
+    const view = { filter: { correspondent: -1, type: -1, tags: [-1] }, sort: { key: 'date', desc: true } }
+    expect(viewBody(stateOf(view))).toEqual(view)
+    expect(sameState(view, stateOf(view))).toBe(true)
+  })
+})

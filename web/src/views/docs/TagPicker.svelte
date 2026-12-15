@@ -6,9 +6,11 @@
   import { textOn } from '../../lib/docs.js'
   import { t, errorText } from '../../lib/i18n.js'
   import { floating } from '../../lib/floating.js'
+  import { addTagFilter, withoutFilter } from '../../lib/docsearch.js'
   import { initialActive, stepActive } from '../../lib/pickeropts.js'
 
-  let { value = [], onchange, disabled = false } = $props()
+  // without: im Filter ein erster Eintrag "Ohne Schlagworte" (value ist dann [-1]).
+  let { value = [], onchange, disabled = false, without = false } = $props()
 
   let query = $state('')
   let open = $state(false)
@@ -24,7 +26,10 @@
   )
   let exact = $derived(docData.tags.some((x) => x.name.toLowerCase() === query.trim().toLowerCase()))
   // Einträge der Liste in Reihenfolge; Enter nimmt den hervorgehobenen.
+  let isWithout = $derived(without && value.includes(withoutFilter))
+  let offerWithout = $derived(without && !isWithout && t('docs.withoutTags').toLowerCase().includes(query.trim().toLowerCase()))
   let opts = $derived([
+    ...(offerWithout ? [{ id: withoutFilter, name: t('docs.withoutTags') }] : []),
     ...matches.map((x) => ({ id: x.id, name: x.name })),
     ...(query.trim() && !exact ? [{ create: true }, { create: true, private: true }] : []),
   ])
@@ -40,8 +45,10 @@
   }
 
   function add(id) {
-    onchange([...value, id])
+    onchange(addTagFilter(value, id))
     query = ''
+    // "Ohne Schlagworte" ist eine ganze Wahl, weitere kommen nicht dazu.
+    if (id === withoutFilter) open = false
   }
 
   function remove(id) {
@@ -86,6 +93,7 @@
 
 <div class="picker" bind:this={root} class:disabled>
   <div class="field" bind:this={field}>
+    {#if isWithout}<span class="without">{t('docs.withoutTags')}<button type="button" aria-label={t('docs.clearFilters')} onclick={() => remove(withoutFilter)}>x</button></span>{/if}
     <TagChips ids={value} small onremove={disabled ? null : remove} />
     {#if !disabled}
       <input
@@ -98,19 +106,20 @@
       />
     {/if}
   </div>
-  {#if open && !disabled && (matches.length || (query.trim() && !exact))}
+  {#if open && !disabled && (offerWithout || matches.length || (query.trim() && !exact))}
     <!-- Ein Druck auf eine Zeile nimmt dem Feld den Fokus nicht: weitertippen geht sofort. -->
     <div class="drop card" bind:this={drop} use:floating={field} role="listbox" tabindex="-1" onmousedown={(e) => e.preventDefault()}>
+      {#if offerWithout}<button type="button" class="opt dim" class:act={active === 0} onclick={() => add(withoutFilter)}>{t('docs.withoutTags')}</button>{/if}
       {#each matches as tag, i (tag.id)}
-        <button type="button" class="opt" class:act={i === active} onclick={() => add(tag.id)}>
+        <button type="button" class="opt" class:act={i + (offerWithout ? 1 : 0) === active} onclick={() => add(tag.id)}>
           <span class="dot" style:background={tag.color} style:color={textOn(tag.color)}></span>
           {tag.name}
           {#if tag.private}<span class="dim small">{t('docs.private')}</span>{/if}
         </button>
       {/each}
       {#if query.trim() && !exact}
-        <button type="button" class="opt new" class:act={active === matches.length} onclick={() => create(false)}>{t('docs.createTag', { name: query.trim() })}</button>
-        <button type="button" class="opt new" class:act={active === matches.length + 1} onclick={() => create(true)}>{t('docs.createPrivateTag', { name: query.trim() })}</button>
+        <button type="button" class="opt new" class:act={active === opts.length - 2} onclick={() => create(false)}>{t('docs.createTag', { name: query.trim() })}</button>
+        <button type="button" class="opt new" class:act={active === opts.length - 1} onclick={() => create(true)}>{t('docs.createPrivateTag', { name: query.trim() })}</button>
       {/if}
     </div>
   {/if}
@@ -180,6 +189,28 @@
 
   .opt.new {
     color: var(--accent);
+  }
+
+  .without {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 7px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+
+  .without button {
+    padding: 0 2px;
+    border: none;
+    background: none;
+    color: inherit;
+    font-size: 0.8rem;
+    line-height: 1;
   }
 
   .dot {

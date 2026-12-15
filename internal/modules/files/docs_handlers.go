@@ -381,6 +381,10 @@ func (m *Module) handleDocs(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"total": len(res.hits), "items": items})
 }
 
+// docWithout steht in den Filtern für Korrespondent, Dokumententyp und Schlagworte für "ohne": im
+// Eingang heißt das weder gesetzt noch vorgeschlagen.
+const docWithout = -1
+
 // docFilter sind die Filter der Dokumententabelle; dieselben Felder speichert eine Ansicht.
 // Desc nil heißt: Vorgabe der Sortierung (neueste zuerst bei Datum und Eingang).
 type docFilter struct {
@@ -471,20 +475,38 @@ func (m *Module) findDocs(ctx context.Context, v *Viewer, f docFilter) (docResul
 		where = append(where, "(d.correspondent_id = ? OR (d.status = 'inbox' AND ifnull(d.correspondent_id, 0) = 0 AND d.sug_correspondent_id = ?))")
 		args = append(args, f.Correspondent, f.Correspondent)
 	}
+	if f.Correspondent == docWithout {
+		where = append(where, `ifnull(d.correspondent_id, 0) = 0 AND NOT (d.status = 'inbox'
+			AND EXISTS (SELECT 1 FROM correspondents sc WHERE sc.id = d.sug_correspondent_id))`)
+	}
+	if f.Type == docWithout {
+		where = append(where, `ifnull(d.doc_type_id, 0) = 0 AND NOT (d.status = 'inbox'
+			AND EXISTS (SELECT 1 FROM doc_types st WHERE st.id = d.sug_doc_type_id))`)
+	}
 	if f.Type > 0 {
 		where = append(where, "(d.doc_type_id = ? OR (d.status = 'inbox' AND ifnull(d.doc_type_id, 0) = 0 AND d.sug_doc_type_id = ?))")
 		args = append(args, f.Type, f.Type)
 	}
+	// Nur Schlagworte, die das Konto sieht: private anderer dürfen sich auch nicht dadurch
+	// verraten, dass ein Dokument in einem Filter fehlt.
+	const seenTags = `SELECT 1 FROM document_tags dt2 JOIN tags t2 ON t2.id = dt2.tag_id
+		WHERE dt2.document_id = d.id AND (t2.owner_id IS NULL OR t2.owner_id = ?)`
 	for _, id := range f.Tags {
+		if id == docWithout {
+			where = append(where, `NOT EXISTS (`+seenTags+`) AND NOT (d.status = 'inbox' AND EXISTS (SELECT 1 FROM tags t3
+				WHERE (t3.owner_id IS NULL OR t3.owner_id = ?) AND (',' || d.sug_tag_ids || ',') LIKE '%,' || t3.id || ',%'))`)
+			args = append(args, v.User.ID, v.User.ID)
+			continue
+		}
 		if !visible[id] {
 			return res, nil
 		}
 		// Wie beim Korrespondenten: im Eingang ohne gesetzte Schlagworte auch die vorgeschlagenen
 		// (sug_tag_ids ist eine Liste mit Komma).
 		where = append(where, `(EXISTS (SELECT 1 FROM document_tags dt WHERE dt.document_id = d.id AND dt.tag_id = ?)
-			OR (d.status = 'inbox' AND NOT EXISTS (SELECT 1 FROM document_tags dt2 WHERE dt2.document_id = d.id)
+			OR (d.status = 'inbox' AND NOT EXISTS (`+seenTags+`)
 				AND (',' || d.sug_tag_ids || ',') LIKE ?))`)
-		args = append(args, id, "%,"+strconv.FormatInt(id, 10)+",%")
+		args = append(args, id, v.User.ID, "%,"+strconv.FormatInt(id, 10)+",%")
 	}
 	from, to := f.From, f.To
 	if f.Range != "" {
