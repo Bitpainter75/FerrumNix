@@ -359,8 +359,6 @@ func (m *Module) previewTarget(ctx context.Context, v *Viewer, req storagePrevie
 			}
 		}
 	}
-	// Speicherpfad wie in fileDoc: gewählt, am Dokument, aus dem Vorschlag, dann über
-	// loadDocInfo die Vorgaben, zuletzt der einzige des Kontos.
 	if req.StoragePathID != nil {
 		id := *req.StoragePathID
 		if id == 0 {
@@ -369,51 +367,73 @@ func (m *Module) previewTarget(ctx context.Context, v *Viewer, req storagePrevie
 		if _, err := m.storagePathByID(ctx, id); err != nil || !m.storagePathVisible(ctx, v.User.ID, id) {
 			return storagePreviewResp{}, errNotFound
 		}
-		d.StoragePathID = id
-	} else if d.StoragePathID == 0 && m.storagePathVisible(ctx, v.User.ID, d.Sug.StoragePathID) {
-		d.StoragePathID = d.Sug.StoragePathID
 	}
-	info, err := m.loadDocInfo(ctx, d, ov)
+	info, dst, want, err := m.planTarget(ctx, v, d, ov, req.StoragePathID)
 	if err != nil {
 		return storagePreviewResp{}, err
-	}
-	if !info.hasStorage && req.StoragePathID == nil {
-		if id := m.soleStoragePath(ctx, v.User.ID); id != 0 {
-			d.StoragePathID = id
-			if info, err = m.loadDocInfo(ctx, d, ov); err != nil {
-				return storagePreviewResp{}, err
-			}
-		}
 	}
 	if !info.hasStorage {
 		return storagePreviewResp{}, nil
 	}
 	res := storagePreviewResp{StoragePathID: info.storage.ID, StoragePathName: info.storage.Name}
-	dst, want, ok := m.storageTarget(ctx, info)
-	if !ok {
+	if want == "" {
 		res.Error = "invalid_storage_template"
 		return res, nil
 	}
-	res.Area, res.AreaID, res.Path = dst.Name, dst.ID, want
-	// Belegter Name: wie placeDoc "Name (2)", der eigene Pfad zählt als frei. Nur, wenn das
-	// Konto den Zielordner lesen darf; sonst verriete die Vorschau, welche Dateien dort liegen.
-	dir := parentOf(want)
-	if v.Level(dst, dir) >= Read {
-		if root, err := m.areas.Open(dst); err == nil {
-			final := join(dir, uniqueName(lastSegment(want), func(n string) bool {
-				p := join(dir, n)
-				if dst.ID == d.AreaID && p == d.Path {
-					return false
-				}
-				return exists(root, p)
-			}))
-			root.Close()
-			if final != want {
-				res.Path, res.Taken = final, true
+	res.Area, res.AreaID = dst.Name, dst.ID
+	res.Path, res.Taken = m.freeTarget(v, d, dst, want)
+	return res, nil
+}
+
+// planTarget rechnet, wohin ein Dokument mit den Angaben in d (Schlagworte wahlweise aus ov)
+// abgelegt würde. Speicherpfad wie in fileDoc: gewählt (chosen, schon geprüft), am Dokument, aus
+// dem Vorschlag, dann über loadDocInfo die Vorgaben, zuletzt der einzige des Kontos. Ohne
+// Speicherpfad ist info.hasStorage false, ohne brauchbare Vorlage want leer.
+func (m *Module) planTarget(ctx context.Context, v *Viewer, d docRow, ov *overrides, chosen *int64) (docInfo, Area, string, error) {
+	if chosen != nil {
+		d.StoragePathID = *chosen
+	} else if d.StoragePathID == 0 && m.storagePathVisible(ctx, v.User.ID, d.Sug.StoragePathID) {
+		d.StoragePathID = d.Sug.StoragePathID
+	}
+	info, err := m.loadDocInfo(ctx, d, ov)
+	if err != nil {
+		return info, Area{}, "", err
+	}
+	if !info.hasStorage && chosen == nil {
+		if id := m.soleStoragePath(ctx, v.User.ID); id != 0 {
+			d.StoragePathID = id
+			if info, err = m.loadDocInfo(ctx, d, ov); err != nil {
+				return info, Area{}, "", err
 			}
 		}
 	}
-	return res, nil
+	dst, want, ok := m.storageTarget(ctx, info)
+	if !ok {
+		return info, Area{}, "", nil
+	}
+	return info, dst, want, nil
+}
+
+// freeTarget: belegter Name wie bei placeDoc "Name (2)", der eigene Pfad zählt als frei. Nur, wenn
+// das Konto den Zielordner lesen darf; sonst verriete die Vorschau, welche Dateien dort liegen.
+func (m *Module) freeTarget(v *Viewer, d docRow, dst Area, want string) (string, bool) {
+	dir := parentOf(want)
+	if v.Level(dst, dir) < Read {
+		return want, false
+	}
+	root, err := m.areas.Open(dst)
+	if err != nil {
+		return want, false
+	}
+	defer root.Close()
+	final := join(dir, uniqueName(lastSegment(want), func(n string) bool {
+		p := join(dir, n)
+		if dst.ID == d.AreaID && p == d.Path {
+			return false
+		}
+		return exists(root, p)
+	}))
+	return final, final != want
 }
 
 // handleStoragePathAffected zählt, welche Dokumente eine geänderte Vorlage (template, areaId)

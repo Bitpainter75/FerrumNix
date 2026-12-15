@@ -10,7 +10,8 @@
   import { storagePathName } from '../../lib/storagepaths.js'
   import { t } from '../../lib/i18n.js'
 
-  let { docs = [], onedit = null } = $props()
+  // filing: die Leiste kann die Dokumente ablegen, dabei gelten die vorgeschlagenen Schlagworte.
+  let { docs = [], onedit = null, filing = false } = $props()
 
   let s = $derived(bulkSummary(docs, skippedTagSuggestions))
   let canEdit = $derived(!!onedit && s.readonly < s.count)
@@ -58,7 +59,7 @@
       {:else}
         <span class="dim">{t('docbulk.none')}</span>
       {/if}
-      {#if s.tags.suggested.length}<span class="sug">{t('docbulk.suggestedOnly', { list: countList(s.tags.suggested, find(docData.tags)) })}</span>{/if}
+      {#if s.tags.suggested.length}<span class="sug">{t('docbulk.suggestedOnly', { list: countList(s.tags.suggested, find(docData.tags)) })}{#if filing}<br />{t('docs.suggestedTagsHint')}{/if}</span>{/if}
     </div>
     {@render edit('changeTags', t('docs.tags'))}
   </div>

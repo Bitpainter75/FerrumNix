@@ -7,13 +7,12 @@
   import FileTarget from './FileTarget.svelte'
   import { filingBody, filingDraft } from '../../lib/inboxfiling.js'
   import { autoStoragePath } from '../../lib/storagepaths.js'
-  import { docData, skippedTagSuggestions } from '../../lib/docstore.svelte.js'
+  import { docData, skippedTagSuggestions, filing, whileFiling } from '../../lib/docstore.svelte.js'
   import { fileDoc } from '../../lib/docs.js'
   import { t, errorText } from '../../lib/i18n.js'
 
   let { doc, areas = [], flush, onfiled, oncompare } = $props()
 
-  let busy = $state(false)
   let error = $state('')
   $effect(() => {
     doc.id
@@ -23,24 +22,18 @@
   let draft = $derived(filingDraft(doc, skippedTagSuggestions.has(doc.id)))
   let storagePathId = $derived(doc.storagePathId || autoStoragePath(doc, draft.correspondentId, draft.tagIds, docData, draft.docTypeId))
 
-  async function file() {
-    if (busy) return
-    busy = true
-    error = ''
-    try {
-      const d = await flush()
-      if (!d) return
-      const filed = await fileDoc(filingBody(d, filingDraft(d, skippedTagSuggestions.has(d.id))))
-      onfiled?.(d.id, filed)
-      // Danach steht hier schon das nächste Dokument: der zweite Klick eines Doppelklicks legte es
-      // sonst ungesehen mit ab.
-      await new Promise((r) => setTimeout(r, 500))
-    } catch (err) {
-      error = errorText(err)
-    } finally {
-      busy = false
-    }
-  }
+  const file = () =>
+    whileFiling(async () => {
+      error = ''
+      try {
+        const d = await flush()
+        if (!d) return
+        const filed = await fileDoc(filingBody(d, filingDraft(d, skippedTagSuggestions.has(d.id))))
+        onfiled?.(d.id, filed)
+      } catch (err) {
+        error = errorText(err)
+      }
+    })
 </script>
 
 <footer>
@@ -50,7 +43,7 @@
     <FileTarget {doc} {areas} fields={draft} {storagePathId} />
     {#if !storagePathId}<p class="dim">{docData.storagePaths.length ? t('storage.requiredHint') : t('storage.noneYetHint')}</p>{/if}
     {#if error}<p class="error">{error}</p>{/if}
-    <button class="accent" data-write disabled={busy || !storagePathId} onclick={file}><Icon name="check" size={16} />{t('docs.file')}</button>
+    <button class="accent" data-write disabled={filing.busy || !storagePathId} onclick={file}><Icon name="check" size={16} />{t('docs.file')}</button>
   {/if}
 </footer>
 

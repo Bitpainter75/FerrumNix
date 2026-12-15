@@ -17,7 +17,7 @@
   import { manageRoute } from '../../lib/files.js'
   import { navigate } from '../../lib/router.svelte.js'
   import { getDoc, updateDoc, getDocById, updateDocById, formatDocDate } from '../../lib/docs.js'
-  import { docData, ensureDocData, skippedTagSuggestions } from '../../lib/docstore.svelte.js'
+  import { docData, ensureDocData, skippedTagSuggestions, trackSave } from '../../lib/docstore.svelte.js'
   import { t, errorText } from '../../lib/i18n.js'
 
   // isAdmin: Administratoren sehen, über welche Kategorien sie Zugriff auf das Dokument vergeben
@@ -81,7 +81,7 @@
   let chain = Promise.resolve()
   function save(fields) {
     chain = chain.then(() => store(fields))
-    return chain
+    return trackSave(chain)
   }
 
   async function store(fields) {

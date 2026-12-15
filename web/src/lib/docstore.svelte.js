@@ -9,6 +9,30 @@ import { SvelteSet } from 'svelte/reactivity'
 // wurden (bis zum Neuladen der Seite; am Dokument selbst ändert das nichts).
 export const skippedTagSuggestions = new SvelteSet()
 
+// filing.busy sperrt "Ablegen" in der Detailleiste, auch kurz danach: dort steht dann schon das
+// nächste Dokument, der zweite Klick eines Doppelklicks legte es sonst ungesehen mit ab.
+export const filing = $state({ busy: false })
+export async function whileFiling(work) {
+  if (filing.busy) return
+  filing.busy = true
+  try {
+    await work()
+    await new Promise((r) => setTimeout(r, 500))
+  } finally {
+    filing.busy = false
+  }
+}
+
+// Laufende Speicherungen der Detailleiste (Titel und Notiz gehen beim Wechsel der Auswahl erst
+// los): Ablegen mehrerer wartet darauf.
+const saves = new Set()
+export function trackSave(p) {
+  saves.add(p)
+  p.finally(() => saves.delete(p))
+  return p
+}
+export const settleSaves = () => Promise.allSettled([...saves])
+
 // facets: Zahl der lesbaren Dokumente je Schlagwort, Korrespondent und Dokumententyp ({tags:
 // {id: n}, correspondents: {id: n}, types: {id: n}}) für die linke Leiste.
 export const docData = $state({

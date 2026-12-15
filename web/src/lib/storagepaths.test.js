@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { insertAt, placeholderToken, layoutOf, docsPrefKey, tileWidth, storagePathName, placeholders, autoStoragePath, soleStoragePath, targetPreviewRequest, targetKey, targetDisplay, bulkPreviewRequest, storagePathChoices, storagePathUses } from './storagepaths.js'
+import { insertAt, placeholderToken, layoutOf, docsPrefKey, tileWidth, storagePathName, placeholders, autoStoragePath, soleStoragePath, targetPreviewRequest, targetKey, targetDisplay, storagePathChoices, storagePathUses } from './storagepaths.js'
 
 describe('storage paths', () => {
   it('inserts a placeholder at the selection', () => {
@@ -119,20 +119,7 @@ describe('target preview', () => {
   })
 })
 
-describe('bulk preview', () => {
-  const doc = { id: 9, title: '', correspondentId: 0, date: '', tagIds: [], docTypeId: 0, suggestion: { title: 'Vorschlag', correspondentId: 2, date: '2026-03-04', tagIds: [7], docTypeId: 3 } }
-  it('fills empty values from the suggestion', () => {
-    expect(bulkPreviewRequest(doc, { storagePathId: 0, useSuggestion: true })).toEqual({
-      docId: 9, title: 'Vorschlag', correspondentId: 2, date: '2026-03-04', tagIds: [7], docTypeId: 3,
-    })
-  })
-  it('keeps the document values without the suggestion and passes a chosen path', () => {
-    expect(bulkPreviewRequest({ ...doc, title: 'Eigen' }, { storagePathId: '5', useSuggestion: false })).toEqual({
-      docId: 9, title: 'Eigen', correspondentId: 0, date: '', tagIds: [], docTypeId: 0, storagePathId: 5,
-    })
-    expect(bulkPreviewRequest(null, {})).toBeNull()
-  })
-
+describe('storage path choices', () => {
   it('offers shared entries only shared storage paths', () => {
     const list = [{ id: 1, private: true }, { id: 2, private: false }]
     expect(storagePathChoices(list, true)).toEqual({ choices: [{ id: 2, private: false }], onlyPrivate: false })

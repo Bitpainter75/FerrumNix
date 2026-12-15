@@ -9,22 +9,26 @@
   import Dialog from '../files/Dialog.svelte'
   import { untrack } from 'svelte'
   import BulkTags from './BulkTags.svelte'
+  import FilePlan from './FilePlan.svelte'
+  import { bulkFilingFields } from '../../lib/inboxfiling.js'
   import CorrespondentPicker from './CorrespondentPicker.svelte'
   import { t } from '../../lib/i18n.js'
   import { validDate } from '../../lib/docsearch.js'
-  import { docData } from '../../lib/docstore.svelte.js'
-  import { soleStoragePath, storagePathName, bulkPreviewRequest, targetKey, targetDisplay } from '../../lib/storagepaths.js'
-  import { previewDocTarget, formatDocDate } from '../../lib/docs.js'
+  import { docData, skippedTagSuggestions } from '../../lib/docstore.svelte.js'
+  import { soleStoragePath, storagePathName } from '../../lib/storagepaths.js'
+  import { formatDocDate } from '../../lib/docs.js'
   import { bulkSummary, countList } from '../../lib/docbulk.js'
 
   // mode: changeTags, setCorrespondent, setDocType, setDate, setStoragePath, file
-  // sample: ein ausgewähltes Dokument im Eingang als Beispiel für die Vorschau beim Ablegen.
   // docs: die ausgewählten Dokumente mit ihren Angaben.
-  let { mode, docs = [], sample, areas, onapply, onclose } = $props()
+  let { mode, docs = [], areas, onapply, onclose } = $props()
 
   let count = $derived(docs.length)
+  // Ablegen: dieselben Angaben und dieselbe Vorschau wie im Fuß der Detailleiste.
+  let inboxDocs = $derived(docs.filter((d) => d.status === 'inbox'))
+  let plan = $state.raw(null)
   // Stand beim Öffnen: ein Neuladen der Liste im Hintergrund ändert den offenen Dialog nicht.
-  const sum = untrack(() => bulkSummary(docs))
+  const sum = untrack(() => bulkSummary(docs, skippedTagSuggestions))
   const find = (list) => (id) => (id ? list.find((x) => x.id === id)?.name || '?' : t('docbulk.none'))
   const field = untrack(
     () =>
@@ -53,43 +57,11 @@
   let editable = $derived(sum.readonly < sum.count)
   let ready = $derived(
     mode === 'file'
-      ? true
+      ? !!plan?.ready
       : editable && (mode === 'changeTags' ? tagChange.add.length + tagChange.remove.length + tagChange.take.length > 0 : changed && (mode !== 'setDate' || validDate(value))),
   )
 
-  // Vorschau beim Ablegen: wohin das Beispiel ginge (Bereich und Pfad), kurz nach jeder Änderung;
-  // der letzte Stand bleibt stehen, solange der Server rechnet.
-  let preview = $state(null)
-  let previewReq = $derived(mode === 'file' ? bulkPreviewRequest(sample, { storagePathId, useSuggestion }) : null)
-  let previewSeq = 0
-  $effect(() => {
-    const req = previewReq
-    const key = targetKey(req)
-    const seq = ++previewSeq
-    if (!req) {
-      preview = null
-      return
-    }
-    if (preview?.key === key) return
-    const timer = setTimeout(async () => {
-      try {
-        const res = await previewDocTarget(req)
-        if (seq === previewSeq) preview = { ...res, key }
-      } catch {
-        if (seq === previewSeq) preview = null
-      }
-    }, 300)
-    return () => clearTimeout(timer)
-  })
-  let previewParts = $derived(preview?.path ? targetDisplay(preview.path) : null)
-  let previewArea = $derived(
-    preview?.path ? areaLabel((areas || []).find((a) => a.id === preview.areaId)) || preview.area : '',
-  )
-
-  function areaLabel(a) {
-    if (!a) return ''
-    return a.own ? t('files.myFiles') : a.kind === 'personal' ? t('files.sharedBy', { name: a.ownerName }) : a.name
-  }
+  let filingFields = $derived(bulkFilingFields(docs, skippedTagSuggestions, { storagePathId, useSuggestion }))
 
   function apply() {
     if (mode === 'changeTags') onapply({ addTagIds: tagChange.add, removeTagIds: tagChange.remove, takeSuggested: tagChange.take })
@@ -97,7 +69,7 @@
     else if (mode === 'setDocType') onapply({ docTypeId: value })
     else if (mode === 'setDate') onapply({ date: value })
     else if (mode === 'setStoragePath') onapply({ storagePathId: value })
-    else if (mode === 'file') onapply({ useSuggestion, storagePathId: Number(storagePathId) || 0 })
+    else if (mode === 'file') onapply(filingFields)
   }
 </script>
 
@@ -133,18 +105,8 @@
           {#each docData.storagePaths as sp (sp.id)}<option value={sp.id}>{sp.name}</option>{/each}
         </select>
       </label>
-      <label class="choice"><input type="checkbox" bind:checked={useSuggestion} /> {t('docbulk.fileUseSuggestion')}</label>
-      {#if preview}
-        {#if previewParts}
-          <p class="target small" aria-live="polite">
-            <span class="dim">{count <= 1 ? t('storage.willFileTo') : Number(storagePathId) ? t('docbulk.filePreviewMany', { n: count, name: preview.storagePathName }) : t('docbulk.filePreviewExample', { name: preview.storagePathName })}</span>
-            <span class="where"><span>{previewArea}</span> / <span class="mono">{#if previewParts.dir}{previewParts.dir}/{/if}<strong>{previewParts.file}</strong></span></span>
-            {#if preview.taken}<span class="dim">{t('storage.nameTaken')}</span>{/if}
-          </p>
-        {:else}
-          <p class="dim small">{t('docbulk.filePreviewNone')}</p>
-        {/if}
-      {/if}
+      {#if sum.tags.suggested.length}<label class="choice"><input type="checkbox" bind:checked={useSuggestion} /> {t('docbulk.tagsTake')}</label>{/if}
+      <FilePlan docs={inboxDocs} {areas} fields={filingFields} bind:plan />
     {/if}
     {#snippet actions()}
       <button onclick={() => onclose?.()}>{t('files.cancel')}</button>
@@ -180,28 +142,5 @@
     align-self: flex-start;
     gap: 6px;
     margin-top: 8px;
-  }
-
-  /* Ziel des Ablegens am Beispiel: Pfad in Mono, lange Pfade brechen um. */
-  .target {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 6px;
-    line-height: 1.45;
-    min-width: 0;
-  }
-
-  .target .where {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .target .mono {
-    font-family: var(--font-mono);
-    font-size: 0.95em;
-  }
-
-  .target strong {
-    font-weight: 600;
   }
 </style>

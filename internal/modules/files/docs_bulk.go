@@ -137,11 +137,10 @@ type docBulkReq struct {
 	RemoveTagIDs  []int64 `json:"removeTagIds"`
 	TakeSuggested []int64 `json:"takeSuggested"`
 	// Ablegen: immer über einen Speicherpfad (StoragePathID, sonst der des Dokuments bzw. die
-	// Vorgabe); mit UseSuggestion füllt der Vorschlag leere Angaben. TargetAreaID und TargetPath
-	// zählen nicht mehr.
-	UseSuggestion bool   `json:"useSuggestion"`
-	TargetAreaID  int64  `json:"targetAreaId"`
-	TargetPath    string `json:"targetPath"`
+	// Vorgabe), mit den Angaben, die am Dokument stehen. Mit UseSuggestion bekommen Dokumente ohne
+	// Schlagworte die vorgeschlagenen, außer ihr Vorschlag wurde verworfen (SkipSuggested).
+	UseSuggestion bool    `json:"useSuggestion"`
+	SkipSuggested []int64 `json:"skipSuggested"`
 	// StoragePathID für "setStoragePath" (0 entfernt ihn) und "file" (0: der des Dokuments).
 	StoragePathID int64 `json:"storagePathId"`
 }
@@ -304,34 +303,14 @@ func (m *Module) bulkOne(ctx context.Context, v *Viewer, acc *docAcc, id int64, 
 		if d.Status != "inbox" {
 			return errNotInInbox
 		}
-		fr := docFileReq{ID: d.ID, Title: d.Title, CorrespondentID: d.CorrespondentID, Date: d.Date}
-		if req.StoragePathID != 0 {
-			sp := req.StoragePathID
-			fr.StoragePathID = &sp
-		}
-		tags, err := m.docTags(ctx, d.ID, visible)
+		tags, err := m.bulkFileTags(ctx, d, req, visible)
 		if err != nil {
 			return err
 		}
-		fr.TagIDs = tags
-		if req.UseSuggestion {
-			// Leere Angaben füllt der Vorschlag; was jemand schon gesetzt hat, bleibt.
-			if fr.Title == "" {
-				fr.Title = d.Sug.Title
-			}
-			if fr.CorrespondentID == 0 {
-				fr.CorrespondentID = d.Sug.CorrespondentID
-			}
-			if fr.Date == "" {
-				fr.Date = d.Sug.Date
-			}
-			if len(fr.TagIDs) == 0 {
-				fr.TagIDs = filterIDs(d.Sug.TagIDs, visible)
-			}
-			if d.DocTypeID == 0 && d.Sug.DocTypeID != 0 && m.docTypeExists(ctx, d.Sug.DocTypeID) {
-				t := d.Sug.DocTypeID
-				fr.DocTypeID = &t
-			}
+		fr := docFileReq{ID: d.ID, Title: d.Title, CorrespondentID: d.CorrespondentID, Date: d.Date, TagIDs: tags}
+		if req.StoragePathID != 0 {
+			sp := req.StoragePathID
+			fr.StoragePathID = &sp
 		}
 		_, _, err = m.fileDoc(ctx, v, fr)
 		return err
@@ -387,6 +366,149 @@ func (m *Module) bulkOne(ctx context.Context, v *Viewer, acc *docAcc, id int64, 
 	_, _, w, err := m.refileQuiet(ctx, v, d.ID)
 	*warn = w
 	return err
+}
+
+// bulkFileTags: die Schlagworte, mit denen ein Dokument beim Ablegen mehrerer abgelegt wird.
+func (m *Module) bulkFileTags(ctx context.Context, d docRow, req docBulkReq, visible map[int64]bool) ([]int64, error) {
+	tags, err := m.docTags(ctx, d.ID, visible)
+	if err == nil && len(tags) == 0 && req.UseSuggestion && !slices.Contains(req.SkipSuggested, d.ID) {
+		tags = filterIDs(d.Sug.TagIDs, visible)
+	}
+	return tags, err
+}
+
+// fileTarget ist ein Zielordner in der Vorschau des Ablegens mehrerer Dokumente.
+type fileTarget struct {
+	AreaID int64  `json:"areaId"`
+	Area   string `json:"area"`
+	Dir    string `json:"dir"`
+	Count  int    `json:"count"`
+	// File ist der Name des ersten Dokuments dort, Taken: der gewünschte war belegt.
+	File  string `json:"file"`
+	Taken bool   `json:"taken,omitempty"`
+}
+
+type filePreviewResp struct {
+	Ready   int          `json:"ready"`
+	Filed   int          `json:"filed"` // schon abgelegt, zählen weder als bereit noch als übersprungen
+	Targets []fileTarget `json:"targets"`
+	Skipped []bulkError  `json:"skipped"`
+}
+
+// maxNamedTargets: für so viele Zielordner prüft die Vorschau, ob der Beispielname frei ist.
+const maxNamedTargets = 5
+
+// handleDocBulkPreview sagt, wohin "file" aus handleDocBulk die Dokumente legen würde (Zielordner
+// mit Zahl, die häufigsten zuerst) und welche aus welchem Grund liegen blieben. Ändert nichts.
+func (m *Module) handleDocBulkPreview(w http.ResponseWriter, r *http.Request) {
+	var req docBulkReq
+	if err := readBody(w, r, &req); err != nil {
+		m.fail(w, err)
+		return
+	}
+	v, err := m.viewer(r)
+	if err != nil {
+		m.fail(w, err)
+		return
+	}
+	if len(req.IDs) == 0 || len(req.IDs) > maxBulkDocs {
+		m.fail(w, errBadRequest)
+		return
+	}
+	ctx := r.Context()
+	if req.StoragePathID != 0 && !m.storagePathVisible(ctx, v.User.ID, req.StoragePathID) {
+		m.fail(w, errInvalidStoragePath)
+		return
+	}
+	visible, err := m.visibleTagSet(ctx, v.User.ID)
+	if err != nil {
+		m.fail(w, err)
+		return
+	}
+	res := filePreviewResp{Targets: []fileTarget{}, Skipped: []bulkError{}}
+	type place struct {
+		area int64
+		dir  string
+	}
+	type first struct {
+		d    docRow
+		dst  Area
+		want string
+	}
+	at := map[place]int{}
+	firsts := map[place]first{}
+	acc := m.docAccessor(v)
+	for _, id := range dedupIDs(req.IDs) {
+		d, dst, want, err := m.bulkFileTarget(ctx, v, acc, id, req, visible)
+		if errors.Is(err, errNotInInbox) {
+			res.Filed++
+			continue
+		}
+		if err != nil {
+			if errorCode(err) == "internal" {
+				m.log.Error("docs bulk preview", "id", id, "error", err)
+			}
+			res.Skipped = append(res.Skipped, bulkError{ID: id, Error: errorCode(err)})
+			continue
+		}
+		res.Ready++
+		k := place{dst.ID, parentOf(want)}
+		i, ok := at[k]
+		if !ok {
+			i = len(res.Targets)
+			at[k] = i
+			firsts[k] = first{d, dst, want}
+			res.Targets = append(res.Targets, fileTarget{AreaID: dst.ID, Area: dst.Name, Dir: k.dir, File: lastSegment(want)})
+		}
+		res.Targets[i].Count++
+	}
+	slices.SortStableFunc(res.Targets, func(a, b fileTarget) int { return b.Count - a.Count })
+	for i := range res.Targets[:min(len(res.Targets), maxNamedTargets)] {
+		t := &res.Targets[i]
+		f := firsts[place{t.AreaID, t.Dir}]
+		p, taken := m.freeTarget(v, f.d, f.dst, f.want)
+		t.File, t.Taken = lastSegment(p), taken
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+// bulkFileTarget prüft ein Dokument wie beim Ablegen (bulkOne, fileDoc, placeDoc) und rechnet sein
+// Ziel, ohne etwas zu ändern.
+func (m *Module) bulkFileTarget(ctx context.Context, v *Viewer, acc *docAcc, id int64, req docBulkReq, visible map[int64]bool) (docRow, Area, string, error) {
+	d, err := m.docByID(ctx, id)
+	if err != nil {
+		return d, Area{}, "", errNotFound
+	}
+	lvl := acc.level(ctx, d)
+	switch {
+	case lvl < Read:
+		return d, Area{}, "", errNotFound
+	case d.Status != "inbox":
+		return d, Area{}, "", errNotInInbox
+	case lvl < Write:
+		return d, Area{}, "", errForbidden
+	case m.isDuplicate(ctx, d):
+		return d, Area{}, "", errDuplicateDoc
+	}
+	tags, err := m.bulkFileTags(ctx, d, req, visible)
+	if err != nil {
+		return d, Area{}, "", err
+	}
+	var chosen *int64
+	if req.StoragePathID != 0 {
+		chosen = &req.StoragePathID
+	}
+	info, dst, want, err := m.planTarget(ctx, v, d, &overrides{tagsSet: true, tags: tags}, chosen)
+	if err != nil {
+		return d, Area{}, "", err
+	}
+	if want == "" {
+		return d, Area{}, "", errStoragePathRequired
+	}
+	if !mayPlace(v, d, info.area, dst, want, !info.storage.Private, func() Level { return lvl }) {
+		return d, Area{}, "", errRefileForbidden
+	}
+	return d, dst, want, nil
 }
 
 // applyTagChange fügt Schlagworte hinzu oder entfernt sie, ohne Doppelte.

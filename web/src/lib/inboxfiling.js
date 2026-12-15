@@ -53,11 +53,64 @@ export function filingDraft(doc, skipped = false) {
   }
 }
 
-// nextInInbox: welches Dokument nach dem Ablegen von id an der Reihe ist: das nächste im Eingang,
-// am Ende der Liste das davor, sonst keins.
-export function nextInInbox(list, id) {
-  const i = (list || []).findIndex((d) => d.id === id)
+// nextInInbox: welches Dokument nach dem Ablegen an der Reihe ist: das nächste im Eingang hinter
+// dem (letzten) abgelegten, am Ende der Liste das davor, sonst keins. gone: eine Nummer oder mehrere.
+export function nextInInbox(list, gone) {
+  const ids = new Set([gone].flat())
+  const i = (list || []).findLastIndex((d) => ids.has(d.id))
   if (i < 0) return null
-  const waits = (d) => d.id && d.status === 'inbox'
+  const waits = (d) => d.id && d.status === 'inbox' && !ids.has(d.id)
   return list.slice(i + 1).find(waits) || list.slice(0, i).reverse().find(waits) || null
+}
+
+// bulkFilingFields: Angaben für "file" der Massenbearbeitung und ihre Vorschau, gleich für
+// Detailleiste und Dialog. skipped: Dokumente, deren vorgeschlagene Schlagworte verworfen sind.
+export function bulkFilingFields(docs, skipped = new Set(), { storagePathId = 0, useSuggestion = true } = {}) {
+  return { useSuggestion, storagePathId: Number(storagePathId) || 0, skipSuggested: docs.filter((d) => skipped.has(d.id)).map((d) => d.id) }
+}
+
+// mergePlans fügt die Vorschauen mehrerer Anfragen zusammen: gleiche Zielordner zählen zusammen,
+// die häufigsten stehen vorn.
+export function mergePlans(plans) {
+  const out = { ready: 0, filed: 0, targets: [], skipped: [] }
+  const at = new Map()
+  for (const p of plans) {
+    out.ready += p.ready
+    out.filed += p.filed
+    out.skipped.push(...p.skipped)
+    for (const x of p.targets) {
+      const key = x.areaId + ':' + x.dir
+      if (at.has(key)) at.get(key).count += x.count
+      else {
+        at.set(key, { ...x })
+        out.targets.push(at.get(key))
+      }
+    }
+  }
+  out.targets.sort((a, b) => b.count - a.count)
+  return out
+}
+
+// skipReasons fasst zusammen, was nicht abgelegt wird: je Grund die Zahl und die ersten Titel.
+// Fehlende Rechte am Dokument und am Ziel sind für den Benutzer dasselbe.
+const sameReason = { refile_forbidden: 'forbidden' }
+export function skipReasons(skipped, titleOf, max = 3) {
+  const by = new Map()
+  for (const s of skipped || []) {
+    const code = sameReason[s.error] || s.error
+    if (!by.has(code)) by.set(code, { code, count: 0, titles: [], more: false })
+    const r = by.get(code)
+    r.count++
+    const title = titleOf(s.id)
+    if (title && r.titles.length < max) r.titles.push(title)
+    else if (title) r.more = true
+  }
+  return [...by.values()].sort((a, b) => b.count - a.count)
+}
+
+// skipText schreibt die Gründe als Text ("Dublette (2): A, B"); t ist die Übersetzung.
+export const ownReasons = ['duplicate_doc', 'storage_path_required', 'forbidden']
+export function skipText(r, t) {
+  const label = ownReasons.includes(r.code) ? t('docbulk.reason.' + r.code) : t('error.' + r.code)
+  return `${label} (${r.count})` + (r.titles.length ? ': ' + r.titles.join(', ') + (r.more ? ', ...' : '') : '')
 }

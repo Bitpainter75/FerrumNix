@@ -900,11 +900,8 @@ func (m *Module) fileDoc(ctx context.Context, v *Viewer, req docFileReq) (Area, 
 	}
 	// Eine Dublette wird nicht abgelegt (Patrick, 2026-12-10): es gibt den Inhalt schon, solange
 	// das vorhandene Dokument noch da ist (nicht im Papierkorb). Bleibt nur löschen.
-	if d0, err := m.docAt(ctx, src.area.ID, src.path); err == nil && d0.DuplicateOf != 0 {
-		var n int
-		if m.db.QueryRowContext(ctx, "SELECT count(*) FROM documents WHERE id = ? AND trash_id IS NULL", d0.DuplicateOf).Scan(&n) == nil && n > 0 {
-			return Area{}, "", errDuplicateDoc
-		}
+	if d0, err := m.docAt(ctx, src.area.ID, src.path); err == nil && m.isDuplicate(ctx, d0) {
+		return Area{}, "", errDuplicateDoc
 	}
 
 	// Speicherpfad: ausdrücklich gewählt, am Dokument, aus dem Vorschlag oder (nach dem Setzen
@@ -997,6 +994,15 @@ func (m *Module) fileDoc(ctx context.Context, v *Viewer, req docFileReq) (Area, 
 		m.kickDocs()
 	}
 	return finalArea, finalPath, nil
+}
+
+// isDuplicate: das Dokument gleichen Inhalts ist noch da (nicht im Papierkorb).
+func (m *Module) isDuplicate(ctx context.Context, d docRow) bool {
+	if d.DuplicateOf == 0 {
+		return false
+	}
+	var n int
+	return m.db.QueryRowContext(ctx, "SELECT count(*) FROM documents WHERE id = ? AND trash_id IS NULL", d.DuplicateOf).Scan(&n) == nil && n > 0
 }
 
 func (m *Module) handleDocReprocess(w http.ResponseWriter, r *http.Request) {

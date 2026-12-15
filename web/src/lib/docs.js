@@ -1,5 +1,6 @@
 // Sicht Dokumente: alle Aufrufe an den Server an einer Stelle (Vertrag in docs/dokumente-api.md)
 // und kleine Hilfen für die Anzeige. Weicht der Server vom Vertrag ab, wird nur hier angepasst.
+import { mergePlans } from './inboxfiling.js'
 import { pluginNoteText } from './plugins.js'
 import { api } from './api.js'
 import { isEditableImage } from './imageedit.js'
@@ -51,10 +52,18 @@ export function ocrReasonText(doc, tr) {
 export const docFacets = () => api('GET', '/m/files/docs/facets')
 // bulkDocs: action addTags, removeTags (tagIds), changeTags (addTagIds, removeTagIds, takeSuggested), setCorrespondent (correspondentId), setDocType
 // (docTypeId), setDate
-// (date), file (useSuggestion oder targetAreaId und targetPath), delete. Antwort {done, errors}.
+// (date), file (bulkFilingFields in lib/inboxfiling.js), delete. Antwort {done, errors}.
 // Der Server nimmt höchstens BULK_MAX Dokumente je Anfrage (maxBulkDocs); größere Auswahlen gehen
 // nacheinander in Teilen, die Antworten werden zusammengezählt.
 export const BULK_MAX = 500
+// previewFiling: wohin "file" die Dokumente legen würde und was liegen bliebe: {ready, filed,
+// targets: [{areaId, area, dir, count, file, taken}], skipped: [{id, error}]}.
+export async function previewFiling(ids, fields, post = (body) => api('POST', '/m/files/docs/bulk/preview', body)) {
+  const plans = []
+  for (let i = 0; i < ids.length; i += BULK_MAX) plans.push(await post({ ids: ids.slice(i, i + BULK_MAX), action: 'file', ...fields }))
+  return mergePlans(plans)
+}
+
 export async function bulkDocs(ids, action, fields = {}, post = (body) => api('POST', '/m/files/docs/bulk', body)) {
   const out = { done: 0, errors: [], warnings: [] }
   for (let i = 0; i < ids.length; i += BULK_MAX) {

@@ -109,24 +109,6 @@ export function targetDisplay(path) {
   return i < 0 ? { dir: '', file: p } : { dir: p.slice(0, i), file: p.slice(i + 1) }
 }
 
-// bulkPreviewRequest: Vorschau für das Ablegen in der Massenbearbeitung an einem Beispiel, mit
-// denselben Angaben wie dort (leere Angaben füllt bei useSuggestion der Vorschlag). Ohne
-// gewählten Speicherpfad fehlt storagePathId, dann gilt die Folge des Servers.
-export function bulkPreviewRequest(doc, { storagePathId, useSuggestion } = {}) {
-  if (!doc?.id) return null
-  const s = (useSuggestion && doc.suggestion) || {}
-  const body = {
-    docId: doc.id,
-    title: doc.title || s.title || '',
-    correspondentId: doc.correspondentId || s.correspondentId || 0,
-    date: doc.date || s.date || '',
-    tagIds: doc.tagIds?.length ? [...doc.tagIds] : [...(s.tagIds || [])],
-    docTypeId: doc.docTypeId || s.docTypeId || 0,
-  }
-  if (Number(storagePathId)) body.storagePathId = Number(storagePathId)
-  return body
-}
-
 // storagePathChoices: Speicherpfade, die eine Kategorie oder Regel als Vorgabe nehmen kann.
 // Gemeinsame Einträge (shared) nehmen nur gemeinsame Speicherpfade, private auch private.
 // onlyPrivate: es gibt Speicherpfade, aber keinen gemeinsamen; dann zeigt die Oberfläche einen

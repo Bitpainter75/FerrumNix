@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Inbox: with several documents selected, the details panel now has "File" at the same place as for a single one. Above the button you see the target folders with the number of documents, and what stays in the inbox and why. Each document uses its own storage path, and suggested tags are added unless you dropped them. Whatever was not filed stays selected, otherwise the next document is selected.
+- Inbox: "File" in the selection bar shows the same preview and does the same. It files the details as they are shown; a field you cleared stays empty.
+- Documents: with tiles on a computer, the details panel no longer repeats the preview.
+
 ## 0.9.21
 
 - Documents: you can file from the tiles of an inbox now. With one document selected, the details panel shows where it will go, the suggested tags and storage path to take over, and "File"; after filing, the next document is selected. A duplicate offers "Compare" instead. The cards work as before.

@@ -472,12 +472,8 @@ func (m *Module) storageTarget(ctx context.Context, info docInfo) (Area, string,
 // Dokument nie an einen Ort, an dem das Konto selbst nicht schreiben darf.
 func (m *Module) placeDoc(ctx context.Context, v *Viewer, d docRow, src Area, dst Area, want string, shared bool) (string, error) {
 	dir, name := parentOf(want), lastSegment(want)
-	byFolder := v.Level(src, parentOf(d.Path)) >= Write && v.Level(src, d.Path) >= Write && v.Level(dst, dir) >= Write
-	if !byFolder {
-		sameDir := dst.ID == src.ID && dir == parentOf(d.Path)
-		if !(shared || sameDir) || m.docAccess(ctx, v, d) < Write {
-			return "", errRefileForbidden
-		}
+	if !mayPlace(v, d, src, dst, want, shared, func() Level { return m.docAccess(ctx, v, d) }) {
+		return "", errRefileForbidden
 	}
 	srcRoot, err := m.areas.Open(src)
 	if err != nil {
@@ -526,6 +522,16 @@ func (m *Module) placeDoc(ctx context.Context, v *Viewer, d docRow, src Area, ds
 	}
 	m.kickIfInbox(ctx, dst.ID, dir)
 	return final, nil
+}
+
+// mayPlace ist die Rechteregel von placeDoc; access liefert die Stufe am Dokument.
+func mayPlace(v *Viewer, d docRow, src, dst Area, want string, shared bool, access func() Level) bool {
+	dir := parentOf(want)
+	if v.Level(src, parentOf(d.Path)) >= Write && v.Level(src, d.Path) >= Write && v.Level(dst, dir) >= Write {
+		return true
+	}
+	sameDir := dst.ID == src.ID && dir == parentOf(d.Path)
+	return (shared || sameDir) && access() >= Write
 }
 
 // refileDoc zieht ein abgelegtes Dokument mit Vorlagen-Ort an seinen berechneten Ort nach.

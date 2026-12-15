@@ -2061,6 +2061,8 @@
       <DocDetails
         docs={docSel.docs}
         onbulk={docSel.bulk}
+        onfilemany={docSel.file}
+        preview={docSheet || !docSel.tiles}
         {areas}
         isAdmin={me.isAdmin}
         onclose={toggleDocDetails}

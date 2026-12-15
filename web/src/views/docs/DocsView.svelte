@@ -30,7 +30,7 @@
   import { createView, updateView, deleteView, viewBody, stateOf, sameState } from '../../lib/docviews.js'
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
   import { listDocs, docTitle, formatDocDate, bulkDocs, docThumbUrl, docThumbSrcset, ocrReasonText, docFileUrl } from '../../lib/docs.js'
-  import { docData, skippedTagSuggestions, ensureDocData, reloadInboxes, reloadViews, reloadFacets } from '../../lib/docstore.svelte.js'
+  import { docData, skippedTagSuggestions, settleSaves, ensureDocData, reloadInboxes, reloadViews, reloadFacets } from '../../lib/docstore.svelte.js'
   import { emptied } from '../../lib/docbulk.js'
   import { parentPath, thumbUrl, thumbSrcset, hasThumb, manageRoute } from '../../lib/files.js'
   import { sizesOf, edgeMax } from '../../lib/srcset.js'
@@ -45,7 +45,7 @@
   import ContextMenu from '../files/ContextMenu.svelte'
   import { hasSection } from '../../lib/navstate.svelte.js'
   import { calendarLink } from '../../lib/calendar.js'
-  import { nextInInbox } from '../../lib/inboxfiling.js'
+  import { nextInInbox, skipReasons, skipText } from '../../lib/inboxfiling.js'
   import { jumpKeys, navIndex, navKeys, rangeKeys, revealItem } from '../../lib/gridnav.js'
 
   // view: Nummer einer gespeicherten Ansicht; onview(id) öffnet eine (null: alle Dokumente).
@@ -465,9 +465,60 @@
     selected = new Set(next ? [next.id] : gone ? [] : [id])
     anchor = next?.id ?? null
     navId = anchor ?? navId
+    bulkResult = ''
     reloadInboxes()
+    await showDoc(next)
+  }
+
+  async function showDoc(d) {
     await tick()
-    if (next) document.querySelector(`[data-doc-key="${next.id}"]`)?.scrollIntoView({ block: 'nearest' })
+    if (d) document.querySelector(`[data-doc-key="${d.id}"]`)?.scrollIntoView({ block: 'nearest' })
+  }
+
+  // Ausgewählte Dokumente ablegen (Detailleiste und Dialog). Was liegen bleibt, bleibt gewählt und
+  // steht mit Grund über der Liste; sonst ist bei offener Detailleiste das nächste an der Reihe.
+  async function fileMany(fields) {
+    bulkMode = null
+    error = ''
+    const docs = selectedDocs.filter((d) => d.status === 'inbox')
+    if (!docs.length) return
+    await settleSaves()
+    let res
+    try {
+      res = await bulkDocs(docs.map((d) => d.id), 'file', fields)
+    } catch (err) {
+      // Bei einer großen Auswahl kann ein Teil schon abgelegt sein.
+      await load(true, true)
+      error = errorText(err)
+      return
+    }
+    const rest = res.errors.filter((e) => e.error !== 'not_in_inbox' && e.error !== 'not_found')
+    const left = new Set(rest.map((e) => e.id))
+    const done = docs.filter((d) => !left.has(d.id)).map((d) => d.id)
+    const gone = !!inbox || status === 'inbox'
+    let next = left.size || !detailsOn ? null : nextInInbox(items, done)
+    selected = left.size ? left : new Set(next ? [next.id] : [])
+    if (gone) {
+      items = items.filter((d) => !done.includes(d.id))
+      total = Math.max(0, total - done.length)
+    }
+    // Ohne festen Filter "Im Eingang" bleiben sie in der Liste und brauchen ihren neuen Stand; war
+    // fast alles Geladene dabei, kommt der Rest des Eingangs nach.
+    if (!gone || (items.length < total && items.length < 50)) {
+      await load(true, true)
+      if (gone && detailsOn && !selected.size) {
+        next = items.find((d) => d.id && d.status === 'inbox') || null
+        if (next) selected = new Set([next.id])
+      }
+    }
+    anchor = next?.id ?? null
+    navId = anchor ?? navId
+    const titles = new Map(docs.map((d) => [d.id, docTitle(d)]))
+    bulkResult = [t('docbulk.filed', { n: res.done }), ...skipReasons(rest, (id) => titles.get(id)).map((r) => skipText(r, t) + '.')].join(' ')
+    reloadFacets()
+    reloadViews()
+    reloadInboxes()
+    await showDoc(next)
   }
 
   function place(d) {
@@ -560,7 +611,7 @@
 
   // Auswahl an die Detailleiste melden; ohne Auswahlmöglichkeit (Eingang als Karten) keine Leiste.
   $effect(() => {
-    onselection?.({ docs: selectedDocs, list: items, enabled: !inbox || layout === 'tiles', bulk: (mode) => (bulkMode = mode) })
+    onselection?.({ docs: selectedDocs, list: items, enabled: !inbox || layout === 'tiles', tiles: layout === 'tiles', bulk: (mode) => (bulkMode = mode), file: fileMany })
   })
   $effect(() => () => onselection?.(null))
 
@@ -586,7 +637,7 @@
       if (res.warnings?.length) msg += ' ' + t('storage.refileWarnings', { n: res.warnings.length })
       reloadFacets()
       reloadViews()
-      const removes = action === 'file' || action === 'delete'
+      const removes = action === 'delete'
       if (removes || action === 'reprocess' || action === 'recognize') reloadInboxes()
       // Nach dem Zuweisen bleibt die Auswahl, damit weitere Angaben an dieselben Dokumente gehen.
       await load(true, !removes)
@@ -938,7 +989,7 @@
 {/if}
 
 {#if bulkMode}
-  <BulkDialog mode={bulkMode} docs={selectedDocs} sample={selectedDocs.find((d) => d.status === 'inbox')} {areas} onclose={() => (bulkMode = null)} onapply={(fields) => runBulk(bulkMode, fields)} />
+  <BulkDialog mode={bulkMode} docs={selectedDocs} {areas} onclose={() => (bulkMode = null)} onapply={(fields) => (bulkMode === 'file' ? fileMany(fields) : runBulk(bulkMode, fields))} />
 {/if}
 
 <style>

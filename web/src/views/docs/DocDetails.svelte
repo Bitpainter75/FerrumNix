@@ -10,6 +10,7 @@
   import Resizer from '../Resizer.svelte'
   import DocMeta from './DocMeta.svelte'
   import FilingBar from './FilingBar.svelte'
+  import BulkFilingBar from './BulkFilingBar.svelte'
   import BulkSummary from './BulkSummary.svelte'
   import { panelStyle } from '../../lib/panels.svelte.js'
   import { offline, isMarked, mark, unmark } from '../../lib/offlinestore.svelte.js'
@@ -33,14 +34,16 @@
   // onchanged(doc) meldet einen gespeicherten Stand.
   // onfiled(id, doc): aus der Leiste abgelegt; die Liste wählt dann das nächste Dokument.
   // editKind(doc) nennt den passenden Editor ('pdf', 'image' oder null), onedit(doc) öffnet ihn.
-  // onbulk(mode) öffnet bei mehreren den Dialog der Massenbearbeitung.
-  let { docs = [], areas = [], isAdmin = false, onclose, onopen, ongoto, onchanged, onfiled = null, editKind = null, onedit = null, onbulk = null } = $props()
+  // onbulk(mode) öffnet bei mehreren den Dialog der Massenbearbeitung, onfilemany(fields) legt sie ab.
+  // preview: Vorschaubild zeigen; neben Kacheln am Rechner nicht, dort steht es schon größer.
+  let { docs = [], areas = [], isAdmin = false, onclose, onopen, ongoto, onchanged, onfiled = null, editKind = null, onedit = null, onbulk = null, onfilemany = null, preview = true } = $props()
 
   let doc = $derived(docs.length === 1 ? docs[0] : null)
   let ek = $derived(doc ? editKind?.(doc) : null)
   // Dokument im Eingang, das sich von hier ablegen lässt (Issue 33: in den Kacheln fehlte das).
   let meta = $state(null)
   let canFile = $derived(!!onfiled && !!doc?.id && doc.status === 'inbox' && (doc.level || 0) >= 2)
+  let canFileMany = $derived(!!onfilemany && docs.length > 1 && docs.some((d) => d.status === 'inbox'))
   let sharing = $state(null)
   let canMail = $state(false)
   onMount(async () => {
@@ -141,7 +144,7 @@
     </header>
 
     {#if docs.length > 1}
-      <BulkSummary {docs} onedit={onbulk} />
+      <BulkSummary {docs} onedit={onbulk} filing={canFileMany} />
       {#if canMail}
         <div class="more pad">
           <button data-write onclick={() => navigate(mailDocsPath(docs.map((d) => d.id)))}><Icon name="mail" size={16} />{t('docmail.send')}</button>
@@ -150,7 +153,7 @@
     {:else if !doc}
       <p class="dim pad">{t('docdetails.hint')}</p>
     {:else}
-      {#if doc.id && hasThumb(doc.path) && !thumbFailed}
+      {#if preview && doc.id && hasThumb(doc.path) && !thumbFailed}
         <button class="preview" onclick={() => onopen?.(doc)} title={t('files.open')}>
           <img src={docThumbUrl(doc.id, 512, doc.mtime)} srcset={docThumbSrcset(doc.id, doc.mtime, { aspect: 0.71 })} sizes="320px" alt="" onerror={() => (thumbFailed = true)} />
         </button>
@@ -206,6 +209,7 @@
     {/if}
   </div>
   {#if canFile}<FilingBar {doc} {areas} flush={() => meta?.flush()} {onfiled} oncompare={() => (comparing = true)} />{/if}
+  {#if canFileMany}<BulkFilingBar {docs} {areas} onfile={onfilemany} />{/if}
 </aside>
 
 {#if comparing && doc?.duplicateOf}

@@ -363,6 +363,7 @@ func (m *Module) Routes() http.Handler {
 	mux.HandleFunc("GET /docs", m.handleDocs)
 	mux.HandleFunc("GET /docs/facets", m.handleDocFacets)
 	mux.HandleFunc("POST /docs/bulk", m.handleDocBulk)
+	mux.HandleFunc("POST /docs/bulk/preview", m.handleDocBulkPreview)
 	mux.HandleFunc("GET /docs/item", m.handleDocGet)
 	mux.HandleFunc("POST /docs/item", m.handleDocSet)
 	mux.HandleFunc("POST /docs/file", m.handleDocFile)
