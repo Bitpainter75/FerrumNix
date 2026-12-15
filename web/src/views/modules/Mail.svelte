@@ -13,6 +13,7 @@
   import PageBar from '../PageBar.svelte'
   import { onMount, onDestroy, untrack } from 'svelte'
   import AppFrame from '../AppFrame.svelte'
+  import { dragSelection } from '../../lib/dragselect.js'
   import Icon from '../Icon.svelte'
   import Menu from '../Menu.svelte'
   import Resizer from '../Resizer.svelte'
@@ -868,7 +869,9 @@
 
   function dragStart(e, it) {
     if (!finePointer()) return
-    const list = selected.has(it.uid) ? selectedList : [it]
+    const next = dragSelection(e, selected, it.uid)
+    if (next) selected = next
+    const list = next ? items.filter((i) => next.has(i.uid)) : [it]
     e.dataTransfer.setData(mailDragType, JSON.stringify({ account, items: list.map((i) => ({ uid: i.uid, folder: folderOf(i) })) }))
     e.dataTransfer.effectAllowed = 'copyMove'
   }

@@ -38,6 +38,7 @@
   import { listBookmarks, hostOf, linkHref } from '../../lib/bookmarks.js'
   import { fileKind, filterKinds } from '../../lib/files.js'
   import { coarsePointer, longpress, onEmpty } from '../files/press.js'
+  import { dragSelection, keepsSelection } from '../../lib/dragselect.js'
   import SelectionBar from '../SelectionBar.svelte'
   import { setHeaderActions } from '../../lib/headerbar.svelte.js'
   import HeaderSlot from '../HeaderSlot.svelte'
@@ -1054,7 +1055,7 @@
   }
 
   function backgroundClick(e) {
-    if (e.target === e.currentTarget) selected = new Set()
+    if (e.target === e.currentTarget && !keepsSelection(e)) selected = new Set()
   }
 
   // Rechtsklick oder langes Drücken auf die freie Fläche eines Ordners (einfache Ansicht oder eine
@@ -1166,7 +1167,13 @@
       ? {
           draggable: finePointer(),
           start: (e, it) => {
-            const list = selected.has(it.key) ? selectedItems : [it]
+            // Strg+Klick mit leichtem Verrutschen: dazuwählen (lib/dragselect.js).
+            const next = dragSelection(e, selected, it.key)
+            if (next && next !== selected) {
+              selected = next
+              anchor = it.key
+            }
+            const list = next ? items.filter((i) => next.has(i.key)) : [it]
             startDrag(e, { area: loc.area, paths: list.map((i) => i.path) })
           },
           accepts: (e, it) => canDropInto(currentDrag(e), it.area, it.path),

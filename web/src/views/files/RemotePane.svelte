@@ -16,6 +16,7 @@
   import { listRemote, remoteCrumbs, remoteJoin, remoteParent, sortRemote, remoteErrorText } from '../../lib/remote.js'
   import { startDrag, currentDrag, endDrag, finePointer } from './dnd.js'
   import { longpress, onEmpty } from './press.js'
+  import { dragSelection } from '../../lib/dragselect.js'
 
   let {
     ref,
@@ -158,7 +159,9 @@
   const draggable = finePointer()
 
   function dragStart(e, it) {
-    const list = marks.has(it.key) ? items.filter((i) => marks.has(i.key)) : [it]
+    const next = dragSelection(e, marks, it.key)
+    if (next) marks = next
+    const list = next ? items.filter((i) => next.has(i.key)) : [it]
     startDrag(e, { remote: ref, paths: list.map((i) => i.path), items: list.map(({ name, isDir, size, mtime, path }) => ({ name, isDir, size, mtime, path })) })
   }
 

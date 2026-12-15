@@ -18,6 +18,7 @@
   import { moveCursor, targetsOf, toggleMark, uploadTarget } from '../../lib/dualpane.js'
   import { startDrag, currentDrag, endDrag, finePointer } from './dnd.js'
   import { longpress, onEmpty } from './press.js'
+  import { dragSelection } from '../../lib/dragselect.js'
 
   let {
     area,
@@ -201,7 +202,9 @@
   let dnd = $derived({
     draggable: finePointer(),
     start: (e, it) => {
-      const list = marks.has(it.key) ? items.filter((i) => marks.has(i.key)) : [it]
+      const next = dragSelection(e, marks, it.key)
+      if (next) marks = next
+      const list = next ? items.filter((i) => next.has(i.key)) : [it]
       // items: Angaben für die Konfliktprüfung, wenn auf eine Verbindung gezogen wird.
       startDrag(e, { area, paths: list.map((i) => i.path), items: list.map(({ name, isDir, size, mtime, path }) => ({ name, isDir, size, mtime, path })) })
     },

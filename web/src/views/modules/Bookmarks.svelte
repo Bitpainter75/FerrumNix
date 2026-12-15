@@ -12,6 +12,7 @@
   import { offlineBookmarks } from '../../lib/offline.js'
   import { matchBookmark } from '../../lib/offlinecore.js'
   import AppFrame from '../AppFrame.svelte'
+  import { dragSelection, keepsSelection } from '../../lib/dragselect.js'
   import Icon from '../Icon.svelte'
   import Menu from '../Menu.svelte'
   import ContextMenu from '../files/ContextMenu.svelte'
@@ -323,7 +324,7 @@
   }
 
   function backgroundClick(e) {
-    if (e.target === e.currentTarget) selected = new Set()
+    if (e.target === e.currentTarget && !keepsSelection(e)) selected = new Set()
   }
 
   // --- Ändern ---
@@ -557,7 +558,9 @@
   // --- Ziehen und Ablegen ---
 
   function dragStart(e, b) {
-    const ids = selected.has(b.id) ? [...selected] : [b.id]
+    const next = dragSelection(e, selected, b.id)
+    if (next) selected = next
+    const ids = next ? [...next] : [b.id]
     startDrag(e, { bookmarks: ids })
   }
 

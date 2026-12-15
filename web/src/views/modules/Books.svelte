@@ -14,6 +14,7 @@
   import PageBar from '../PageBar.svelte'
   import { onMount, untrack } from 'svelte'
   import AppFrame from '../AppFrame.svelte'
+  import { keepsSelection } from '../../lib/dragselect.js'
   import Icon from '../Icon.svelte'
   import SelectDot from '../SelectDot.svelte'
   import SelectionBar from '../SelectionBar.svelte'
@@ -323,7 +324,7 @@
   }
 
   function backgroundClick(e) {
-    if (e.target === e.currentTarget && selected.size && !coarsePointer()) clearSelection()
+    if (e.target === e.currentTarget && selected.size && !coarsePointer() && !keepsSelection(e)) clearSelection()
   }
 
   $effect(() => {

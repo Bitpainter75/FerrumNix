@@ -36,6 +36,7 @@
   import SelectionBar from '../SelectionBar.svelte'
   import { setHeaderActions } from '../../lib/headerbar.svelte.js'
   import { coarsePointer, longpress } from '../files/press.js'
+  import { dragSelection } from '../../lib/dragselect.js'
   import { finePointer } from '../files/dnd.js'
   import { startDocDrag, endDocDrag, setDocDropHandler, docDropAction } from '../../lib/docdrag.svelte.js'
   import ContextMenu from '../files/ContextMenu.svelte'
@@ -558,6 +559,7 @@
 
   // Ziehen (nur mit Maus): ein nicht gewähltes Dokument wird allein gewählt, sonst geht die ganze
   // Auswahl mit.
+  // Mit Strg oder Umschalt kommt es zur Auswahl dazu (lib/dragselect.js).
   const canDrag = finePointer()
   function dragDoc(e, d) {
     if (!d.id) {
@@ -565,7 +567,7 @@
       return
     }
     if (!selected.has(d.id)) {
-      selected = new Set([d.id])
+      selected = dragSelection(e, selected, d.id) || new Set([d.id])
       anchor = d.id
     }
     startDocDrag(e, [...selected])
