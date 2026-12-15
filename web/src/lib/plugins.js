@@ -25,10 +25,35 @@ export function textIn(text, lang) {
 // railPluginEntries macht aus der Liste des Servers (GET /api/plugins) Einträge der Symbolleiste.
 // Die Beschriftung ist schon übersetzt (t() gibt unbekannte Schlüssel unverändert zurück).
 // pluginTitle ist die Bezeichnung eines Plugins in Navigation und Kopf seiner Seite: die seines
-// Eintrags in der Navigation (etwa "Server"), sonst sein Name.
+// einzigen Eintrags in der Navigation (etwa "Server"), sonst sein Name. Mit mehreren Einträgen
+// benennen diese die Unterseiten (linke Leiste), das Plugin heißt dann wie sein Name.
 export function pluginTitle(p, lang) {
   if (!p) return ''
-  return textIn(p.nav?.[0]?.label, lang) || textIn(p.name, lang) || p.id
+  const one = Array.isArray(p.nav) && p.nav.length === 1 ? textIn(p.nav[0].label, lang) : ''
+  return one || textIn(p.name, lang) || p.id
+}
+
+// pluginSubNav sind die Einträge der linken Leiste eines Plugins (erst ab zwei Einträgen).
+export function pluginSubNav(p) {
+  return Array.isArray(p?.nav) && p.nav.length > 1 ? p.nav : []
+}
+
+// pluginNavEntry ist der Eintrag, zu dem der Unterpfad rest gehört: der längste Pfad, mit dem rest
+// beginnt (ganze Teile), sonst der Eintrag ohne Pfad.
+export function pluginNavEntry(nav, rest) {
+  const r = String(rest || '').replace(/^\/+|\/+$/g, '')
+  let best = null
+  let bestLen = -1
+  for (const n of nav || []) {
+    const p = String(n.path || '').replace(/^\/+|\/+$/g, '')
+    if (p === '' ? bestLen < 0 : r === p || r.startsWith(p + '/')) {
+      if (p.length > bestLen) {
+        best = n
+        bestLen = p.length
+      }
+    }
+  }
+  return best
 }
 
 export function railPluginEntries(plugins, lang) {

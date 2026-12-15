@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { textIn, pluginPath, pluginTitle, railPluginEntries, pluginNoteText, rightsOf } from './plugins.js'
+import { textIn, pluginPath, pluginTitle, pluginSubNav, pluginNavEntry, railPluginEntries, pluginNoteText, rightsOf } from './plugins.js'
 import { pluginTiles, availableTiles, isPluginTile, keepHidden } from './overview.js'
 import { sparkPath, stateClass } from './pluginview.js'
 import { parseRoute } from './routes.js'
@@ -89,6 +89,24 @@ describe('pluginTitle', () => {
     expect(pluginTitle({ id: 'linux', name: { en: 'FerrumTix' }, nav: [{ label: { en: 'Servers', de: 'Server' } }] }, 'de')).toBe('Server')
     expect(pluginTitle({ id: 'linux', name: { en: 'FerrumTix' }, nav: [] }, 'de')).toBe('FerrumTix')
     expect(pluginTitle({ id: 'x' }, 'de')).toBe('x')
+    // Mit mehreren Einträgen benennen diese die Unterseiten, das Plugin heißt wie sein Name.
+    const dl = { id: 'ferrumfix', name: { en: 'Downloads' }, nav: [{ path: '', label: { en: 'Active' } }, { path: 'done', label: { en: 'Finished' } }] }
+    expect(pluginTitle(dl, 'de')).toBe('Downloads')
+    expect(pluginSubNav(dl)).toHaveLength(2)
+    expect(pluginSubNav({ nav: [{ path: '' }] })).toEqual([])
     expect(pluginTitle(null, 'de')).toBe('')
+  })
+})
+
+describe('pluginNavEntry', () => {
+  const nav = [{ path: '' }, { path: 'done' }, { path: 'hosters' }, { path: 'hosters/new' }]
+  it('nimmt den längsten passenden Pfad', () => {
+    expect(pluginNavEntry(nav, '')).toBe(nav[0])
+    expect(pluginNavEntry(nav, 'add')).toBe(nav[0])
+    expect(pluginNavEntry(nav, 'done')).toBe(nav[1])
+    expect(pluginNavEntry(nav, 'donex')).toBe(nav[0])
+    expect(pluginNavEntry(nav, 'hosters/new/1')).toBe(nav[3])
+    expect(pluginNavEntry(nav, '/hosters/')).toBe(nav[2])
+    expect(pluginNavEntry([{ path: 'a' }], 'b')).toBe(null)
   })
 })

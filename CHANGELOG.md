@@ -11,6 +11,7 @@
 - Plugins: the rights of a plugin now say clearly that where it connects to is its own statement; FerrumNix does not enforce it.
 - Passwords: "Group" and the trash icon of an entry looked like plain text next to the other buttons. They are proper buttons now.
 - Plugins: the page of a plugin is titled like its entry in the navigation.
+- Plugins: a plugin with several entries in its navigation gets a list of them on the left of its page, like the pages of your account.
 
 FerrumTix (the plugin for servers):
 
@@ -23,11 +24,13 @@ FerrumFix (new plugin, a download manager, 0.1.0):
 
 - In FerrumNix it appears as "Downloads"; FerrumFix is the name of the container image.
 - Packages of links: paste any text, the links in it are loaded into a folder of their own. Several at the same time, with a speed limit, pause and resume.
-- Links of hosters supported by Real-Debrid are loaded through your account (API token stored encrypted by FerrumNix), other links directly.
+- Links of hosters are loaded through your accounts, other links directly.
 - Interrupted downloads continue where they stopped, also after a restart; failed ones are retried.
 - ZIP, 7z and RAR archives, also split into parts and with a password, are extracted afterwards; a list of passwords is tried one after the other.
 - A tile in the overview and notifications when a package is done or failed.
-- The Real-Debrid token is entered on the settings page of Downloads: it is checked at Real-Debrid first, stored encrypted by FerrumNix and never shown again.
+- Accounts at hosters are entered on the page Hosters of Downloads: Real-Debrid, AllDebrid, Premiumize.me, TorBox, Debrid-Link, 1fichier and Rapidgator. Each is checked with the service first, stored encrypted by FerrumNix and never shown again.
+- Links go to the services in an order you choose; if one fails, the next one tries.
+- Pages of their own for active and finished downloads; finished entries can be removed from the list one by one or all at once, the files stay.
 
 ## 0.9.19
 

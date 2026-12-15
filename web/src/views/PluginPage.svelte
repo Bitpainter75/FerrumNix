@@ -19,7 +19,7 @@
   import { appUpdate } from '../lib/appupdate.svelte.js'
   import { navigate } from '../lib/router.svelte.js'
   import { askConfirm, askText, askChoice } from '../lib/ask.svelte.js'
-  import { pluginApi, pluginPath, pluginTitle, textIn } from '../lib/plugins.js'
+  import { pluginApi, pluginPath, pluginTitle, pluginSubNav, pluginNavEntry, textIn } from '../lib/plugins.js'
 
   let { me, onLogout, id, rest = '' } = $props()
 
@@ -32,6 +32,16 @@
   let lang = $derived(currentLanguage())
   // Wie in der Navigation (Patrick, 2026-12-15: "Downloads", "Server" statt der Namen der Plugins).
   let title = $derived(entry ? pluginTitle(entry, lang) : id)
+  // Mit mehreren Einträgen in der Navigation bekommt das Plugin eine linke Leiste (Unterseiten).
+  let subNav = $derived(pluginSubNav(entry))
+  let current = $derived(pluginNavEntry(subNav, rest))
+  let drawer = $state(false)
+
+  function go(e, path) {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    navigate(pluginPath(id, path))
+  }
 
   $effect(() => {
     if (nav.plugins === null) ensureNav()
@@ -117,8 +127,18 @@
   })
 </script>
 
-<AppFrame {me} {onLogout}>
-  <PageBar icon={entry?.icon || 'server'} {title} />
+{#snippet side()}
+  <nav class="side">
+    {#each subNav as n (n.path)}
+      <a class="item" class:here={current === n} href={pluginPath(id, n.path)} onclick={(e) => go(e, n.path)} aria-current={current === n ? 'page' : undefined}>
+        <Icon name={n.icon || entry?.icon || 'server'} size={18} /><span>{textIn(n.label, lang)}</span>
+      </a>
+    {/each}
+  </nav>
+{/snippet}
+
+<AppFrame {me} {onLogout} bind:drawer sidebar={subNav.length ? side : undefined}>
+  <PageBar icon={current?.icon || entry?.icon || 'server'} title={current ? textIn(current.label, lang) : title} />
   {#if nav.plugins === null}
     <p class="dim">{t('app.loading')}</p>
   {:else if !entry}
@@ -146,6 +166,33 @@
   }
   .plugin-host {
     min-height: 200px;
+  }
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: 999px;
+    color: var(--text);
+    text-decoration: none;
+  }
+  .item span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .item:hover {
+    background: var(--surface-2);
+  }
+  .item.here {
+    background: var(--accent-soft, var(--surface-2));
+    color: var(--accent);
+    font-weight: 600;
   }
   .plugin-host.hidden {
     display: none;
