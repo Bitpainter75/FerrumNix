@@ -17,6 +17,14 @@ FerrumTix (the plugin for servers):
 - After ten wrong pairing codes the plugin accepts none for a minute.
 - Plugin interface documentation: corrected who decides where the notifications of a plugin go. Each account chooses that for itself.
 
+FerrumFix (new plugin, a download manager, 0.1.0):
+
+- Packages of links: paste any text, the links in it are loaded into a folder of their own. Several at the same time, with a speed limit, pause and resume.
+- Links of hosters supported by Real-Debrid are loaded through your account (API token stored encrypted by FerrumNix), other links directly.
+- Interrupted downloads continue where they stopped, also after a restart; failed ones are retried.
+- ZIP, 7z and RAR archives, also split into parts and with a password, are extracted afterwards; a list of passwords is tried one after the other.
+- A tile in the overview and notifications when a package is done or failed.
+
 ## 0.9.19
 
 - Notifications in the bell can be removed: one by one with the cross (or the context menu), or all at once with the trash icon at the top of the list. Before, they could only be marked as read.
