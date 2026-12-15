@@ -4,6 +4,7 @@
 
 FerrumFix (the plugin for downloads):
 
+- A link that leads to a web page instead of a file no longer ends up as a finished download of that page. It fails with "a web page, not a file"; links of link protection services with a captcha, such as keeplinks.org, say that you open them in the browser and add the hoster links shown there.
 - Handbook: a chapter of its own, "Downloads"; F1 on the downloads page opens it.
 - Each attempt at a hoster service, each download and each extraction now leaves a line in the diagnostic log of FerrumNix with the service, the result, an error code and the duration, never with an address or a file name. This helps to find out why a download fails.
 
