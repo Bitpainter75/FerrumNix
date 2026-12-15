@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.20
 
 - Plugins: the list of allowed networks can be changed from anywhere again, for example to add another network while you are away. FerrumNix now always asks for a fresh code from your authenticator app before it changes the list. Everything else on the Plugins page still only changes from the allowed networks.
 - Security: a specially prepared office document could show pictures from elsewhere on the server in its thumbnail, for example from another account, if the attacker knew their exact path. The tool that draws thumbnails can now only open the document itself and what it needs to draw it.
