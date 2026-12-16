@@ -6,7 +6,7 @@ import { calendarPath } from './calendar.js'
 import { mailPath } from './mailclient.js'
 import { bookmarksPath } from './bookmarks.js'
 import { watchPath } from './watch.js'
-import { docsRoute } from './files.js'
+import { docsRoute, myInboxRoute } from './files.js'
 import { wikiRoute } from './wiki.js'
 import { backupPath } from './backup.js'
 import { sectionOn } from './sections.js'
@@ -51,6 +51,9 @@ export function activeNav(route) {
 
 export { overviewPath }
 
+// inboxNav: Kennung des Eintrags "Eingang" (auth.NavInbox), in der Vorgabe ausgeschaltet.
+export const inboxNav = 'inbox'
+
 // railEntries liefert die Einträge der Symbolleiste ganz links (Gestaltung "Werkbank"): je
 // Abschnitt ein Symbol. Wikis sind ein Eintrag mit Liste (menu). badge nennt den Abschnitt, dessen
 // Zahl (neu seit dem letzten Besuch, lib/navseen.js) am Symbol steht. admin: Backup nur für
@@ -65,6 +68,9 @@ export function railEntries(mods, wikis = [], enabled = null, plugins = null, la
   if (on('overview')) out.push({ id: 'overview', icon: 'dashboard', label: 'overview.title', path: overviewPath })
   if (on('files')) out.push({ id: 'files', icon: 'folder', label: 'files.myFiles', path: '/' })
   if (on('docs')) out.push({ id: 'docs', icon: 'file-text', label: 'docs.section', path: docsRoute(), badge: 'docs' })
+  // "Eingang" (Issue 36) gehört zu den Dokumenten und steht nur im Hauptmenü, wenn das Konto ihn
+  // einschaltet (isNavShown).
+  if (on('docs')) out.push({ id: inboxNav, icon: 'inbox-in', label: 'docs.inbox', hint: 'nav.inboxHint', path: myInboxRoute, badge: 'docs' })
   if (has('mail')) out.push({ id: 'mail', icon: 'mail', label: 'mailclient.title', path: mailPath, badge: 'mail' })
   if (has('calendar')) out.push({ id: 'calendar', icon: 'calendar', label: 'calendar.title', path: calendarPath })
   if (has('contacts')) out.push({ id: 'contacts', icon: 'contacts', label: 'contacts.title', path: '/contacts' })
@@ -109,20 +115,20 @@ export const isFixedNav = (id) => fixedNav.includes(id)
 // lässt sich nicht verschieben, wohl aber ausblenden (Patrick, 2026-12-04); dann steht der
 // nächste Eintrag oben. Die Wikis sind ein Eintrag (die Liste als Block).
 // bottom ist die eigene Auswahl der unteren Leiste auf dem Handy (Issue 42), unabhängig von order
-// und hidden; leer heißt "wie das Hauptmenü".
+// und hidden; leer heißt "wie das Hauptmenü". inbox schaltet den Eintrag "Eingang" im Hauptmenü ein.
 
 // pinnedNav: die Kennung, die immer an erster Stelle steht.
 export const pinnedNav = 'overview'
 
 // emptyNavLayout ist die Vorgabe.
 export function emptyNavLayout() {
-  return { order: [], hidden: [], bottom: [] }
+  return { order: [], hidden: [], bottom: [], inbox: false }
 }
 
 // normalizeNavLayout macht aus einer Antwort des Servers (oder nichts) eine gültige Anordnung.
 export function normalizeNavLayout(l) {
   const list = (v) => (Array.isArray(v) ? v.filter((x, i) => typeof x === 'string' && v.indexOf(x) === i) : [])
-  return { order: list(l?.order), hidden: list(l?.hidden), bottom: list(l?.bottom) }
+  return { order: list(l?.order), hidden: list(l?.hidden), bottom: list(l?.bottom), inbox: l?.inbox === true }
 }
 
 // orderRail ordnet die Einträge nach order. Einträge ohne Platz in order (neue Bereiche späterer
@@ -150,13 +156,27 @@ export function orderRail(entries, layout) {
   return [...first, ...out, ...admin]
 }
 
+// isNavShown: steht der Eintrag im Hauptmenü? Alles außer dem Ausgeblendeten, "Eingang" nur
+// eingeschaltet.
+export function isNavShown(id, layout) {
+  if (id === inboxNav) return layout?.inbox === true
+  return isFixedNav(id) || !(layout?.hidden || []).includes(id)
+}
+
+// showNavEntry liefert die Änderung der Anordnung, die einen Eintrag ausblendet bzw. zeigt; ids ist
+// die gezeigte Reihenfolge.
+export function showNavEntry(id, show, layout, ids) {
+  if (id === inboxNav) return { inbox: show }
+  const rest = (layout?.hidden || []).filter((x) => x !== id)
+  return { order: ids, hidden: show ? rest : [...rest, id] }
+}
+
 // visibleRail: die Einträge, die in Symbolleiste und Schublade stehen. Wäre kein
 // Eintrag außer "Einstellungen" mehr sichtbar, gilt hidden nicht (mindestens einer bleibt).
 export function visibleRail(entries, layout) {
   const ordered = orderRail(entries, layout)
-  const hidden = layout?.hidden || []
-  const shown = ordered.filter((e) => isFixedNav(e.id) || !hidden.includes(e.id))
-  return shown.some((e) => !isFixedNav(e.id)) ? shown : ordered
+  const shown = ordered.filter((e) => isNavShown(e.id, layout))
+  return shown.some((e) => !isFixedNav(e.id)) ? shown : ordered.filter((e) => e.id !== inboxNav)
 }
 
 // moveWithin verschiebt in der Liste ids den Eintrag id an die Stelle to, höchstens bis an die
@@ -230,6 +250,13 @@ export function railActive(active) {
   if (active.startsWith('wiki:')) return 'wiki'
   if (adminIds.includes(active)) return 'admin'
   return active
+}
+
+// barActive ist der hervorgehobene Eintrag einer Leiste mit den Einträgen entries: in einem Eingang
+// "Eingang", wenn er in dieser Leiste steht, sonst wie railActive. Je Leiste verschieden.
+export function barActive(active, entries) {
+  if (String(active || '').startsWith('docs:inbox:') && (entries || []).some((e) => e.id === inboxNav)) return inboxNav
+  return railActive(active)
 }
 
 // logoPath: Ziel des Logos oben links (Patrick, 2026-12-04): der erste sichtbare Eintrag der

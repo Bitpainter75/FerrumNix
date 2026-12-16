@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { activeNav, bottomChoice, bottomTabs, logoPath, moveBottomEntry, moveNavEntry, normalizeNavLayout, orderRail, railEntries, railActive, toggleBottomEntry, visibleRail } from './appnav.js'
+import { activeNav, barActive, bottomChoice, bottomTabs, logoPath, moveBottomEntry, moveNavEntry, normalizeNavLayout, orderRail, railEntries, railActive, showNavEntry, toggleBottomEntry, visibleRail } from './appnav.js'
 import { moreCount } from './navseen.js'
 import { startPath } from './sections.js'
 import { parseRoute } from './routes.js'
@@ -30,14 +30,14 @@ describe('railEntries', () => {
   it('lists the sections with module checks and badges', () => {
     const r = railEntries(['mail', 'music', 'backup', 'settings'], [{ id: 3, alias: 'Doku', site: null }])
     // Backup steht über den Einstellungen (Patrick, 2026-12-11).
-    expect(r.map((e) => e.id)).toEqual(['overview', 'files', 'docs', 'mail', 'wiki', 'books', 'photos', 'music', 'backup', 'admin'])
+    expect(r.map((e) => e.id)).toEqual(['overview', 'files', 'docs', 'inbox', 'mail', 'wiki', 'books', 'photos', 'music', 'backup', 'admin'])
     expect(r.find((e) => e.id === 'backup')).toMatchObject({ icon: 'backup', path: '/m/backup' })
-    expect(r.filter((e) => e.badge).map((e) => e.badge)).toEqual(['docs', 'mail'])
+    expect(r.filter((e) => e.badge).map((e) => e.badge)).toEqual(['docs', 'docs', 'mail'])
     expect(r.find((e) => e.id === 'wiki').menu).toHaveLength(1)
   })
 
   it('leaves out wikis without any and modules while unknown', () => {
-    expect(railEntries(null, []).map((e) => e.id)).toEqual(['overview', 'files', 'docs'])
+    expect(railEntries(null, []).map((e) => e.id)).toEqual(['overview', 'files', 'docs', 'inbox'])
   })
 
   it('maps the active entry', () => {
@@ -62,12 +62,12 @@ describe('nav layout', () => {
 
   it('keeps the default without a layout', () => {
     expect(ids(orderRail(all, normalizeNavLayout(null)))).toEqual(ids(all))
-    expect(ids(visibleRail(all, null))).toEqual(ids(all))
+    expect(ids(visibleRail(all, null))).toEqual(ids(all).filter((x) => x !== 'inbox'))
   })
 
   it('orders by the layout, keeps the overview first and settings last', () => {
     const l = { order: ['mail', 'files', 'overview', 'docs', 'calendar', 'books', 'music', 'watch'], hidden: [] }
-    expect(ids(orderRail(all, l))).toEqual(['overview', 'mail', 'files', 'docs', 'calendar', 'books', 'photos', 'music', 'watch', 'admin'])
+    expect(ids(orderRail(all, l))).toEqual(['overview', 'mail', 'files', 'docs', 'inbox', 'calendar', 'books', 'photos', 'music', 'watch', 'admin'])
     // Auch wenn order die Einstellungen nennt, bleiben sie zuletzt.
     expect(ids(orderRail(all, { order: ['admin', 'watch', 'overview'] })).at(-1)).toBe('admin')
     expect(ids(orderRail(all, { order: ['admin', 'watch', 'overview'] }))[0]).toBe('overview')
@@ -85,9 +85,9 @@ describe('nav layout', () => {
   it('puts entries missing from order at their default place', () => {
     // docs und calendar fehlen (etwa neu eingeschaltet): hinter ihren Vorgänger der Vorgabe.
     const l = { order: ['watch', 'music', 'books', 'mail', 'files', 'overview'], hidden: [] }
-    expect(ids(orderRail(all, l))).toEqual(['overview', 'watch', 'music', 'books', 'photos', 'mail', 'calendar', 'files', 'docs', 'admin'])
+    expect(ids(orderRail(all, l))).toEqual(['overview', 'watch', 'music', 'books', 'photos', 'mail', 'calendar', 'files', 'docs', 'inbox', 'admin'])
     // Ohne Vorgänger an den Anfang, in der Reihenfolge der Vorgabe.
-    expect(ids(orderRail(all, { order: ['watch'] }))).toEqual(['overview', 'files', 'docs', 'mail', 'calendar', 'books', 'photos', 'music', 'watch', 'admin'])
+    expect(ids(orderRail(all, { order: ['watch'] }))).toEqual(['overview', 'files', 'docs', 'inbox', 'mail', 'calendar', 'books', 'photos', 'music', 'watch', 'admin'])
     // Unbekannte und nicht verfügbare Kennungen stören nicht.
     expect(ids(orderRail(all, { order: ['vault', 'x', 'mail'] }))[0]).toBe('overview')
   })
@@ -96,7 +96,7 @@ describe('nav layout', () => {
     const l = { order: [], hidden: ['files', 'watch', 'admin'] }
     expect(ids(visibleRail(all, l))).toEqual(['overview', 'docs', 'mail', 'calendar', 'books', 'photos', 'music', 'admin'])
     const allHidden = { order: [], hidden: ids(all) }
-    expect(ids(visibleRail(all, allHidden))).toEqual(ids(all))
+    expect(ids(visibleRail(all, allHidden))).toEqual(ids(all).filter((x) => x !== 'inbox'))
   })
 
   it('takes the first four visible for the bottom bar', () => {
@@ -131,7 +131,7 @@ describe('nav layout', () => {
   })
 
   it('normalizes server answers', () => {
-    expect(normalizeNavLayout({ order: ['a', 'a', 3], hidden: 'x' })).toEqual({ order: ['a'], hidden: [], bottom: [] })
+    expect(normalizeNavLayout({ order: ['a', 'a', 3], hidden: 'x' })).toEqual({ order: ['a'], hidden: [], bottom: [], inbox: false })
     expect(normalizeNavLayout({ order: [], hidden: [], bottom: ['mail', 'mail', 1] }).bottom).toEqual(['mail'])
   })
 })
@@ -178,7 +178,7 @@ describe('bottom bar', () => {
   it('counts at "More" only what the drawer shows and the bottom bar does not', () => {
     const l = { order: [], hidden: ['watch'], bottom: ['mail', 'files'] }
     const fresh = { docs: 2, mail: 5, watch: 7 }
-    expect(moreCount(visibleRail(all, l), ids(bottomTabs(all, l)), fresh, '')).toBe(2)
+    expect(moreCount(visibleRail(all, l), bottomTabs(all, l), fresh, '')).toBe(2)
   })
 
   it('adds and removes bottom entries between one and four', () => {
@@ -199,5 +199,54 @@ describe('bottom bar', () => {
     expect(moveBottomEntry(['mail', 'overview', 'docs'], 'docs', -1, have)).toEqual(['docs', 'mail', 'overview'])
     expect(moveBottomEntry(['mail', 'vault', 'docs'], 'docs', 0, have)).toEqual(['docs', 'vault', 'mail'])
     expect(moveBottomEntry(['mail', 'vault'], 'vault', 0, have)).toEqual(['mail', 'vault'])
+  })
+})
+
+describe('inbox entry', () => {
+  const all = railEntries(['mail', 'calendar', 'music', 'watch', 'settings'], [], null)
+  const ids = (list) => list.map((e) => e.id)
+  const off = { order: ['overview', 'mail', 'files', 'docs'], hidden: ['watch'], bottom: [] }
+
+  it('is off unless switched on, also with an own layout', () => {
+    for (const l of [null, normalizeNavLayout(null), normalizeNavLayout(off)]) {
+      expect(ids(visibleRail(all, l))).not.toContain('inbox')
+      expect(ids(bottomTabs(all, l))).not.toContain('inbox')
+    }
+    // Auch wenn sonst alles ausgeblendet ist.
+    expect(ids(visibleRail(all, { hidden: ids(all) }))).not.toContain('inbox')
+    expect(ids(railEntries(['mail'], [], ['files', 'mail']))).not.toContain('inbox')
+  })
+
+  it('comes right after documents and can move', () => {
+    const l = { ...off, inbox: true }
+    const shown = ids(visibleRail(all, l))
+    expect(shown.indexOf('inbox')).toBe(shown.indexOf('docs') + 1)
+    expect(ids(visibleRail(all, { order: ['inbox', 'files'], hidden: [], inbox: true })).slice(0, 2)).toEqual(['overview', 'inbox'])
+    expect(logoPath(visibleRail(all, { inbox: true }))).toBe('/')
+    expect(startPath(visibleRail(all, { inbox: true }), null)).toBe('/')
+  })
+
+  it('can be in the bottom bar without being in the main menu', () => {
+    expect(ids(bottomTabs(all, { ...off, bottom: ['inbox', 'mail'] }))).toEqual(['inbox', 'mail'])
+  })
+
+  it('is active in an inbox only where the bar shows it', () => {
+    const on = visibleRail(all, { inbox: true })
+    const without = visibleRail(all, null)
+    for (const path of ['/m/files/docs?inbox=3', '/m/files/docs?inbox=mine']) {
+      const a = activeNav(parseRoute(path))
+      expect([barActive(a, on), barActive(a, without)]).toEqual(['inbox', 'docs'])
+    }
+    expect(barActive(activeNav(parseRoute('/m/files/docs')), on)).toBe('docs')
+    expect(barActive(activeNav(parseRoute('/m/files/docs?view=3')), on)).toBe('docs')
+    expect(barActive('mail', on)).toBe('mail')
+    expect(barActive('', on)).toBe('')
+  })
+
+  it('switches with its own setting', () => {
+    expect(showNavEntry('inbox', true, off, ['a'])).toEqual({ inbox: true })
+    expect(showNavEntry('inbox', false, off, ['a'])).toEqual({ inbox: false })
+    expect(showNavEntry('mail', false, off, ['a'])).toEqual({ order: ['a'], hidden: ['watch', 'mail'] })
+    expect(showNavEntry('watch', true, off, ['a'])).toEqual({ order: ['a'], hidden: [] })
   })
 })

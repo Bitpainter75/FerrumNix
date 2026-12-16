@@ -157,6 +157,17 @@ export function docsRoute(inbox = null, view = null, filter = null) {
   return '/m/files/docs'
 }
 
+// myInboxRoute: der persönliche Eingang, ohne seine Nummer zu kennen (Eintrag "Eingang" der
+// Navigation); die Ablage leitet auf die Adresse mit Nummer weiter (homeInbox).
+export const myInboxRoute = '/m/files/docs?inbox=mine'
+
+// homeInbox wählt aus den lesbaren Eingängen (GET /docs/inboxes) den persönlichen: den ältesten, der
+// dem Konto gehört, wie auf dem Server. Ohne eigenen der erste andere, ohne einen null.
+export function homeInbox(inboxes) {
+  const list = inboxes || []
+  return list.filter((i) => i.own).sort((a, b) => a.id - b.id)[0] || list[0] || null
+}
+
 // Seiten unter "Verwalten" in der Sicht Dokumente, in der Reihenfolge der linken Leiste.
 export const manageKinds = ['correspondents', 'tags', 'types', 'storagepaths', 'rules', 'inboxes', 'mailboxes', 'views']
 
@@ -206,6 +217,7 @@ export function parseRest(rest) {
       inbox: Number.isInteger(inbox) && inbox > 0 ? inbox : null,
       view: Number.isInteger(view) && view > 0 ? view : null,
     }
+    if (params.get('inbox') === 'mine') out.myInbox = true
     // Filter aus der linken Leiste: nur dabei, wenn gesetzt (-1: ohne, withoutFilter in docsearch.js).
     const filterId = (n) => Number.isInteger(n) && (n > 0 || n === -1)
     const tag = Number(params.get('tag'))

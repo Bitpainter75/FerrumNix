@@ -98,6 +98,7 @@ export const iconMap = {
   home: 'house',
   image: 'image',
   inbox: 'tray',
+  'inbox-in': 'tray-arrow-down',
   info: 'info',
   invert: 'selection-inverse',
   italic: 'text-italic',

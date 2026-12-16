@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import {
+import { homeInbox,
   fileKind,
   canPreview,
   joinPath,
@@ -113,6 +113,7 @@ describe('filters and sorting', () => {
     expect(parseRest('sites')).toEqual({ area: null, path: '' })
     expect(parseRest('docs')).toEqual({ area: null, path: '', docs: true, inbox: null, view: null })
     expect(parseRest('docs?inbox=7')).toEqual({ area: null, path: '', docs: true, inbox: 7, view: null })
+    expect(parseRest('docs?inbox=mine')).toEqual({ area: null, path: '', docs: true, inbox: null, view: null, myInbox: true })
     expect(parseRest('docs?inbox=x')).toEqual({ area: null, path: '', docs: true, inbox: null, view: null })
     expect(parseRest('docs?view=3')).toEqual({ area: null, path: '', docs: true, inbox: null, view: 3 })
     expect(parseRest(docsRoute(4).slice('/m/files/'.length)).inbox).toBe(4)
@@ -231,5 +232,15 @@ describe('show in folder', () => {
   it('ignores names with a slash and keeps open apart', () => {
     expect(parseRest('7/x?select=a%2Fb')).toEqual({ area: 7, path: 'x' })
     expect(parseRest('7/x?open=a.jpg')).toEqual({ area: 7, path: 'x', open: 'a.jpg' })
+  })
+})
+
+describe('homeInbox', () => {
+  it('takes the oldest own inbox, else any readable one', () => {
+    const list = [{ id: 9, own: true }, { id: 2, shared: true }, { id: 4, own: true }]
+    expect(homeInbox(list).id).toBe(4)
+    expect(homeInbox([{ id: 2, shared: true }]).id).toBe(2)
+    expect(homeInbox([])).toBe(null)
+    expect(homeInbox(null)).toBe(null)
   })
 })

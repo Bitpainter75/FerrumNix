@@ -12,11 +12,11 @@
   import { t, currentLanguage } from '../lib/i18n.js'
   import { navigate, route } from '../lib/router.svelte.js'
   import ContextMenu from './files/ContextMenu.svelte'
-  import { activeNav, isFixedNav, logoPath, orderRail, railActive, railEntries, visibleRail } from '../lib/appnav.js'
+  import { activeNav, barActive, isFixedNav, logoPath, orderRail, railActive, railEntries, showNavEntry, visibleRail } from '../lib/appnav.js'
   import { nav, ensureNav, startNavRefresh, updateNavLayout } from '../lib/navstate.svelte.js'
   import { startPath } from '../lib/sections.js'
   import { accountPath } from '../lib/account.js'
-  import { badgeCount, badgeDot, badgeText } from '../lib/navseen.js'
+  import { badgeCount, badgeDot, badgeOf, badgeText } from '../lib/navseen.js'
   import { wikiData } from '../lib/wikistore.svelte.js'
   import { ensureDocData, startInboxRefresh } from '../lib/docstore.svelte.js'
   import { logoUrl } from '../lib/instance.svelte.js'
@@ -33,7 +33,8 @@
   // Nur die sichtbaren Einträge in der eigenen Reihenfolge (Seite "Navigation" im Bereich Konto);
   // ausgeblendete zeigen auch keine Zahl.
   let entries = $derived(visibleRail(railEntries(nav.modules, wikiData.list, nav.sections, nav.plugins, currentLanguage()), nav.layout))
-  let active = $derived(railActive(activeNav(route.current)))
+  let section = $derived(railActive(activeNav(route.current)))
+  let active = $derived(barActive(activeNav(route.current), entries))
   let currentWiki = $derived(activeNav(route.current))
   // Das Logo führt zum ersten sichtbaren Eintrag nach der Übersicht (eigene Reihenfolge).
   let home = $derived(logoPath(entries, startPath(entries, nav.sections) || '/'))
@@ -51,14 +52,14 @@
     ctx = { x: ev.clientX, y: ev.clientY, title: t(e.label), items }
   }
   function hideEntry(id) {
-    const l = nav.layout
-    updateNavLayout({ order: orderRail(railEntries(nav.modules, wikiData.list, nav.sections, nav.plugins, currentLanguage()), l).map((x) => x.id).filter((x) => !isFixedNav(x)), hidden: [...l.hidden.filter((x) => x !== id), id] })
+    const ids = orderRail(railEntries(nav.modules, wikiData.list, nav.sections, nav.plugins, currentLanguage()), nav.layout).map((x) => x.id)
+    updateNavLayout(showNavEntry(id, false, nav.layout, ids.filter((x) => !isFixedNav(x))))
   }
 
   // Zahl am Symbol: nur was seit dem letzten Besuch des Abschnitts neu ist (lib/navseen.js); im
   // offenen Abschnitt keine.
   function countOf(e) {
-    return badgeCount(e.badge, nav.fresh, active)
+    return badgeCount(badgeOf(e, entries), nav.fresh, section)
   }
 
   function go(path) {
@@ -108,10 +109,10 @@
         </div>
       {:else}
         <div class="slot" class:here={active === e.id} role="presentation" oncontextmenu={(ev) => openCtx(ev, e)}>
-          <button class="btn" title={t(e.label)} aria-label={t(e.label)} onclick={() => go(e.path)}>
+          <button class="btn" title={t(e.label) + (e.hint ? ': ' + t(e.hint) : '')} aria-label={t(e.label)} onclick={() => go(e.path)}>
             <Icon name={e.icon} size={20} />
             {#if n > 0}<span class="badge">{badgeText(n)}</span>{/if}
-            {#if badgeDot(e.badge, nav.fresh, active)}<span class="dot"></span>{/if}
+            {#if badgeDot(e.badge, nav.fresh, section)}<span class="dot"></span>{/if}
           </button>
         </div>
       {/if}

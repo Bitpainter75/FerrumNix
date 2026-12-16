@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { badgeCount, badgeDot, badgeText, moreCount, sectionOf, sectionVisits, sinceQuery } from './navseen.js'
+import { badgeCount, badgeDot, badgeOf, badgeText, moreCount, sectionOf, sectionVisits, sinceQuery } from './navseen.js'
 
 describe('navseen', () => {
   it('knows the sections with a badge', () => {
@@ -38,8 +38,21 @@ describe('navseen', () => {
   it('sums the badges behind "more"', () => {
     const entries = [{ id: 'docs', badge: 'docs' }, { id: 'mail', badge: 'mail' }, { id: 'watch', badge: 'watch' }, { id: 'music' }]
     const fresh = { docs: 2, mail: 5, watch: 3 }
-    expect(moreCount(entries, ['overview', 'files', 'docs', 'mail'], fresh, '')).toBe(3)
-    expect(moreCount(entries, ['overview', 'files', 'docs', 'mail'], fresh, 'watch')).toBe(0)
+    const tabs = [{ id: 'overview' }, { id: 'files' }, entries[0], entries[1]]
+    expect(moreCount(entries, tabs, fresh, '')).toBe(3)
+    expect(moreCount(entries, tabs, fresh, 'watch')).toBe(0)
+  })
+
+  it('shows new documents once, at the inbox when the bar has it', () => {
+    const docs = { id: 'docs', badge: 'docs' }
+    const inbox = { id: 'inbox', badge: 'docs' }
+    const fresh = { docs: 2 }
+    expect([badgeOf(docs, [docs]), badgeOf(docs, [docs, inbox]), badgeOf(inbox, [docs, inbox])]).toEqual(['docs', '', 'docs'])
+    // Beide nur in der Schublade: einmal. Einer davon unten: dort, nicht auch an "Mehr".
+    expect(moreCount([docs, inbox], [], fresh, '')).toBe(2)
+    expect(moreCount([docs, inbox], [docs], fresh, '')).toBe(0)
+    expect(moreCount([docs], [inbox], fresh, '')).toBe(0)
+    expect(moreCount([docs, inbox], [], fresh, 'docs')).toBe(0)
   })
 
   it('badgeDot zeigt Fehler von Beobachten nur ausserhalb des Abschnitts und nur neue', () => {

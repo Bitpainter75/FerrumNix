@@ -169,6 +169,7 @@ func (m *Module) handleInboxes(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		in.Count = counts[in.ID]
+		in.Own = in.ownerID != 0 && in.ownerID == v.User.ID
 		in.CanManage = lvl >= Manage
 		out = append(out, in)
 	}

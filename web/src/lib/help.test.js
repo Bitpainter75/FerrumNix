@@ -39,6 +39,7 @@ describe('help', () => {
     const at = (p) => helpUrlForRoute('de', parseRoute(p))
     expect(at('/')).toBe('/help/de/03-files.html')
     expect(at('/overview')).toBe('/help/de/02-overview.html')
+    expect(at('/m/files/docs?inbox=mine')).toBe('/help/de/04-documents.html')
     expect(at('/m/files/docs?inbox=3')).toBe('/help/de/04-documents.html')
     expect(at('/m/files/some/folder')).toBe('/help/de/03-files.html')
     expect(at('/wiki/4/page')).toBe('/help/de/07-wiki.html')

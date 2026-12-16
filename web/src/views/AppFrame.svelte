@@ -20,9 +20,9 @@
   import SearchField from './SearchField.svelte'
   import WorkbenchRail from './WorkbenchRail.svelte'
   import WorkbenchStatus from './WorkbenchStatus.svelte'
-  import { activeNav, bottomTabs, railActive, railEntries, visibleRail } from '../lib/appnav.js'
+  import { activeNav, barActive, bottomTabs, railActive, railEntries, visibleRail } from '../lib/appnav.js'
   import { nav, enterSection } from '../lib/navstate.svelte.js'
-  import { badgeCount, badgeText, moreCount } from '../lib/navseen.js'
+  import { badgeCount, badgeOf, badgeText, moreCount } from '../lib/navseen.js'
   import { wikiData } from '../lib/wikistore.svelte.js'
   import { helpUrlForRoute, isHelpKey } from '../lib/help.js'
   import { uploads } from '../lib/uploads.svelte.js'
@@ -130,14 +130,17 @@
   let rail = $derived(railEntries(nav.modules, wikiData.list, nav.sections, nav.plugins, currentLanguage()))
   let railHere = $derived(railActive(activeNav(route.current)))
   // Das Konto hat keinen Eintrag in der Symbolleiste, aber einen Namen über seiner Leiste.
-  let sectionLabel = $derived(rail.find((e) => e.id === railHere)?.label || (railHere === 'account' ? 'account.title' : ''))
+  const labelOf = (id) => rail.find((e) => e.id === id)?.label || (id === 'account' ? 'account.title' : '')
+  let sectionLabel = $derived(labelOf(barActive(activeNav(route.current), shown)))
   // Untere Leiste auf dem Handy: die eigene Auswahl oder die ersten vier sichtbaren Abschnitte des
   // Hauptmenüs (Seite "Navigation"), dazu "Mehr" (Schublade mit allen sichtbaren).
   let shown = $derived(visibleRail(rail, nav.layout))
   let tabs = $derived(bottomTabs(rail, nav.layout))
-  let tabIds = $derived(tabs.map((e) => e.id))
+  let tabHere = $derived(barActive(activeNav(route.current), tabs))
+  // Name oben auf dem Handy: wie der hervorgehobene Eintrag unten, sonst wie in der Schublade.
+  let phoneLabel = $derived(tabHere === railHere ? sectionLabel : labelOf(tabHere))
   // Zahl an "Mehr": was in sichtbaren Abschnitten neu ist, die nicht in der unteren Leiste stehen.
-  let moreN = $derived(moreCount(shown, tabIds, nav.fresh, railHere))
+  let moreN = $derived(moreCount(shown, tabs, nav.fresh, railHere))
 
   // Öffnen und Verlassen eines Abschnitts mit Zahl gilt als Besuch (lib/navseen.js).
   $effect(() => {
@@ -195,7 +198,7 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <header class="top" ondragover={topDragover} ondrop={topDrop}>
       <button class="icon-btn burger" onclick={() => (drawer = !drawer)} aria-label="menu"><Icon name="menu" /></button>
-      {#if sectionLabel}<span class="mtitle">{t(sectionLabel)}</span>{/if}
+      {#if phoneLabel}<span class="mtitle">{t(phoneLabel)}</span>{/if}
       <div class="tools">
         {#if topMode === 'bar'}
           <!-- Absicherung: beim Wechsel der Seite kann die Leiste der alten Seite noch einmal
@@ -238,8 +241,8 @@
 <div class="wb-status"><WorkbenchStatus /></div>
   <nav class="tabbar" aria-label={t('nav.all')}>
     {#each tabs as e (e.id)}
-      {@const n = badgeCount(e.badge, nav.fresh, railHere)}
-      <button class:here={railHere === e.id} onclick={() => go(e.path)}>
+      {@const n = badgeCount(badgeOf(e, tabs), nav.fresh, railHere)}
+      <button class:here={tabHere === e.id} onclick={() => go(e.path)}>
         <span class="tab-ico"><Icon name={e.icon} size={22} />{#if n > 0}<span class="tab-badge">{badgeText(n)}</span>{/if}</span><span>{t(e.label)}</span>
       </button>
     {/each}

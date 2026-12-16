@@ -77,6 +77,7 @@
       <span class="name">
         {t(e.label)}
         {#each r.tags || [] as tag (tag)}<span class="tag dim">{tag}</span>{/each}
+        {#if e.hint}<small class="dim">{t(e.hint)}</small>{/if}
       </span>
       {#if r.place !== 'last'}
         <label class="show" class:locked={r.locked} title={r.locked ? r.why : undefined}>
@@ -163,6 +164,13 @@
   .tag {
     margin-left: 6px;
     font-size: 0.8rem;
+  }
+
+  .name small {
+    display: block;
+    font-size: 0.8rem;
+    line-height: 1.3;
+    white-space: normal;
   }
 
   .show {

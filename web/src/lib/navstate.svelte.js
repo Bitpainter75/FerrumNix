@@ -49,16 +49,16 @@ export function setNavLayout(l) {
 const LAYOUT_SAVE_MS = 600
 let layoutTimer = null
 let layoutSaving = Promise.resolve()
-// Die untere Leiste geht nur mit, wenn sie hier geändert wurde: sonst überschriebe ein Umsortieren
-// des Hauptmenüs die Auswahl, die ein anderes Gerät inzwischen gespeichert hat.
-let bottomChanged = false
+// Untere Leiste und "Eingang" gehen nur mit, wenn sie hier geändert wurden: sonst überschriebe ein
+// Umsortieren des Hauptmenüs, was ein anderes Gerät dazu inzwischen gespeichert hat.
+const layoutChanged = new Set()
 
 // updateNavLayout setzt die Anordnung sofort (die Leisten folgen gleich) und speichert sie kurz
 // danach; was in l fehlt, bleibt. Scheitert das Speichern, bleibt der Stand auf diesem Gerät bis
 // zum Neuladen.
 export function updateNavLayout(l) {
   nav.layout = normalizeNavLayout({ ...nav.layout, ...l })
-  if (l.bottom) bottomChanged = true
+  for (const k of ['bottom', 'inbox']) if (l[k] !== undefined) layoutChanged.add(k)
   clearTimeout(layoutTimer)
   layoutTimer = setTimeout(flushNavLayout, LAYOUT_SAVE_MS)
 }
@@ -69,12 +69,13 @@ export function flushNavLayout() {
   clearTimeout(layoutTimer)
   layoutTimer = null
   const body = { order: nav.layout.order, hidden: nav.layout.hidden }
-  if (bottomChanged) body.bottom = nav.layout.bottom
-  bottomChanged = false
+  const sent = [...layoutChanged]
+  for (const k of sent) body[k] = nav.layout[k]
+  layoutChanged.clear()
   layoutSaving = api('PUT', '/me/nav-layout', body).then(
     () => true,
     () => {
-      if (body.bottom) bottomChanged = true
+      for (const k of sent) layoutChanged.add(k)
       return false
     },
   )

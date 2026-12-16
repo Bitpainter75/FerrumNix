@@ -34,6 +34,12 @@ export function badgeCount(badge, fresh, active) {
   return Number.isFinite(n) && n > 0 ? n : 0
 }
 
+// badgeOf: Abschnitt, dessen Zahl ein Eintrag in der Leiste entries trägt. Steht dort "Eingang", trägt
+// er die Zahl neuer Dokumente, und "Dokumente" keine.
+export function badgeOf(e, entries) {
+  return e.id === 'docs' && (entries || []).some((x) => x.id === 'inbox') ? '' : e.badge
+}
+
 // badgeDot: Punkt am Symbol von Beobachten, wenn seit dem letzten Besuch eine Beobachtung
 // (eingeschaltet) in Fehler geraten ist. Im geöffneten Abschnitt keiner, nach dem Besuch weg.
 export function badgeDot(badge, fresh, active) {
@@ -47,8 +53,11 @@ export function badgeText(n) {
   return n > 99 ? '99+' : String(n)
 }
 
-// moreCount: Summe der Zahlen der Einträge, die nicht in der unteren Leiste stehen (für "Mehr"
-// auf dem Handy).
-export function moreCount(entries, tabIds, fresh, active) {
-  return (entries || []).reduce((sum, e) => (tabIds.includes(e.id) ? sum : sum + badgeCount(e.badge, fresh, active)), 0)
+// moreCount: Summe der Zahlen, die nur die Schublade zeigt (entries), nicht die untere Leiste (tabs);
+// für "Mehr" auf dem Handy. Jeder Abschnitt zählt einmal, auch wenn ihn zwei Einträge tragen
+// ("Dokumente" und "Eingang").
+export function moreCount(entries, tabs, fresh, active) {
+  const below = (tabs || []).map((e) => e.badge)
+  const only = new Set((entries || []).map((e) => e.badge).filter((b) => b && !below.includes(b)))
+  return [...only].reduce((sum, b) => sum + badgeCount(b, fresh, active), 0)
 }

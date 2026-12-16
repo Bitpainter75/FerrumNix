@@ -72,6 +72,7 @@
   import { playList, enqueue } from '../../lib/player.svelte.js'
   import { calendarLink } from '../../lib/calendar.js'
   import { nav, ensureNav } from '../../lib/navstate.svelte.js'
+  import { inboxNav } from '../../lib/appnav.js'
   import { deployPath } from '../../lib/deploy.js'
   import { pdfTools, isPdf } from '../../lib/pdf.js'
   import { officeTools, officeKindOf, officeExt, officeIcon, withExt, diagramName, newOffice, openOffice, opensInOffice } from '../../lib/office.js'
@@ -89,6 +90,7 @@
     entryPointFor,
     routeFor,
     docsRoute,
+    homeInbox,
     manageRoute,
     trashRoute,
     parseRest,
@@ -185,6 +187,19 @@
   let area = $derived(areas.find((a) => a.id === loc.area))
   let dir = $derived(loc.path)
   let entry = $derived(entryPointFor(area, dir))
+
+  // Eintrag "Eingang" der Navigation: weiter zum persönlichen Eingang, sobald die Eingänge da sind.
+  $effect(() => {
+    const target = loc.myInbox && docData.loaded ? homeInbox(docData.inboxes) : null
+    if (target) untrack(() => navigate(docsRoute(target.id), { replace: true }))
+  })
+  // Wer ihn nutzt, wechselt zwischen mehreren Eingängen gleich am Titel (auf dem Handy liegt die
+  // Leiste mit den Eingängen in der Schublade).
+  let inboxItems = $derived(
+    nav.layout.inbox || nav.layout.bottom.includes(inboxNav)
+      ? docData.inboxes.map((i) => ({ icon: i.shared ? 'users' : 'folder-up', label: i.name + (i.count ? ` (${i.count})` : ''), active: i.id === loc.inbox, action: () => navigate(docsRoute(i.id)) }))
+      : [],
+  )
   let inFolder = $derived(!loc.kind && !loc.shares && !loc.docs && !loc.trash)
   // Seiten der Ablage ohne Ordner: Papierkorb (eines Bereichs, ohne Angabe der eigene) und
   // Bereiche (nur Administratoren). Ihre Werkzeuge stehen in der Leiste, der Inhalt in
@@ -1961,7 +1976,11 @@
         <div class="crumbs card">
           {#if loc.docs && !hits}
             <span class="crumb-ico"><Icon name={loc.inbox ? 'folder-up' : 'file-text'} size={18} /></span>
-            <strong>{loc.inbox ? (docData.inboxes.find((i) => i.id === loc.inbox)?.name ?? t('docs.inbox')) : loc.view ? (docData.views.find((v) => v.id === loc.view)?.name ?? t('docviews.view')) : loc.tag ? (docData.tags.find((x) => x.id === loc.tag)?.name ?? t('docs.all')) : loc.correspondent ? (docData.correspondents.find((x) => x.id === loc.correspondent)?.name ?? t('docs.all')) : loc.type ? (docData.types.find((x) => x.id === loc.type)?.name ?? t('docs.all')) : t('docs.all')}</strong>
+            {#if inboxItems.length > 1 && (loc.inbox || loc.myInbox)}
+              <Menu items={inboxItems} label={t('docs.manageInboxes')} header={t('docs.manageInboxes')}>
+                {#snippet trigger()}<strong class="inbox-pick">{docData.inboxes.find((i) => i.id === loc.inbox)?.name ?? t('docs.inbox')}<Icon name="chevron-down" size={16} /></strong>{/snippet}
+              </Menu>
+            {:else}<strong>{loc.myInbox ? t('docs.inbox') : loc.inbox ? (docData.inboxes.find((i) => i.id === loc.inbox)?.name ?? t('docs.inbox')) : loc.view ? (docData.views.find((v) => v.id === loc.view)?.name ?? t('docviews.view')) : loc.tag ? (docData.tags.find((x) => x.id === loc.tag)?.name ?? t('docs.all')) : loc.correspondent ? (docData.correspondents.find((x) => x.id === loc.correspondent)?.name ?? t('docs.all')) : loc.type ? (docData.types.find((x) => x.id === loc.type)?.name ?? t('docs.all')) : t('docs.all')}</strong>{/if}
           {:else if loc.shares}
             <span class="crumb-ico"><Icon name="share" size={18} /></span>
             <strong>{t('share.mine')}</strong>
@@ -2038,7 +2057,15 @@
 
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <div class="pane card" class:loading role="presentation" onclick={backgroundClick} oncontextmenu={(e) => onEmpty(e) && backgroundContext(e)} use:longpress={(e) => (onEmpty(e) ? backgroundContext(null) : false)}>
-        {#if loc.docs && !hits}
+        {#if loc.myInbox && !hits}
+          {#if docData.loaded && !homeInbox(docData.inboxes)}
+            <div class="empty dim">
+              <Icon name="inbox-in" size={44} />
+              <p>{t('docs.inboxNone')}</p>
+              <button onclick={() => navigate(docsRoute())}><Icon name="file-text" size={16} /> {t('docs.all')}</button>
+            </div>
+          {/if}
+        {:else if loc.docs && !hits}
           <DocsView {me} {areas} inbox={loc.inbox} view={loc.view} presetTag={loc.tag ?? null} presetCorrespondent={loc.correspondent ?? null} presetType={loc.type ?? null} onopen={openDoc} ongoto={go} onview={(id) => navigate(docsRoute(null, id))} onselection={(s) => (docSel = s)} detailsOn={showDocDetails} ontoggledetails={toggleDocDetails} ontools={setDocsTools} oneditdoc={editDocFile} editKind={(d) => docEditKind(d, pdfOk)} />
         {:else if loc.shares && !hits}
           <SharesList onopen={go} onopendoc={openDocById} />
@@ -2323,6 +2350,13 @@
     gap: 2px;
     padding: 6px 12px;
     color: var(--text-dim);
+  }
+
+  .inbox-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text);
   }
 
   .crumb-ico {

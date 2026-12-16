@@ -8,7 +8,7 @@
   import Icon from '../Icon.svelte'
   import NavOrderList from './NavOrderList.svelte'
   import { t, currentLanguage } from '../../lib/i18n.js'
-  import { bottomChoice, bottomMax, bottomTabs, isFixedNav, moveBottomEntry, moveNavEntry, orderRail, pinnedNav, railEntries, toggleBottomEntry, visibleRail } from '../../lib/appnav.js'
+  import { bottomChoice, bottomMax, bottomTabs, isFixedNav, isNavShown, moveBottomEntry, moveNavEntry, orderRail, pinnedNav, railEntries, showNavEntry, toggleBottomEntry, visibleRail } from '../../lib/appnav.js'
   import { nav, ensureNav, flushNavLayout, updateNavLayout } from '../../lib/navstate.svelte.js'
   import { wikiData } from '../../lib/wikistore.svelte.js'
 
@@ -19,16 +19,15 @@
   let ordered = $derived(orderRail(all, nav.layout))
   let entries = $derived(ordered.filter((e) => !isFixedNav(e.id)))
   let ids = $derived(entries.map((e) => e.id))
-  let hidden = $derived(nav.layout.hidden)
   let visibleCount = $derived(visibleRail(all, nav.layout).filter((e) => !isFixedNav(e.id)).length)
-  let custom = $derived(nav.layout.order.length > 0 || nav.layout.hidden.length > 0)
+  let custom = $derived(nav.layout.order.length > 0 || nav.layout.hidden.length > 0 || nav.layout.inbox)
   // Was gerade in der unteren Leiste steht, aus dem Hauptmenü oder aus der eigenen Auswahl.
   let tabIds = $derived(bottomTabs(all, nav.layout).map((e) => e.id))
 
   let menuRows = $derived(
     ordered.map((e) => {
       if (isFixedNav(e.id)) return { entry: e, on: true, place: 'last', tags: [t('navlayout.alwaysLast')] }
-      const on = !hidden.includes(e.id)
+      const on = isNavShown(e.id, nav.layout)
       const pinned = e.id === pinnedNav
       const tags = [pinned && t('navlayout.alwaysFirst'), tabIds.includes(e.id) && t('navlayout.bottomBar')].filter(Boolean)
       // Der letzte sichtbare Eintrag bleibt sichtbar.
@@ -41,12 +40,12 @@
   }
 
   function toggle(id) {
-    updateNavLayout({ order: ids, hidden: hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id] })
+    updateNavLayout(showNavEntry(id, !isNavShown(id, nav.layout), nav.layout, ids))
   }
 
-  // Nur das Hauptmenü; die untere Leiste hat mit "Wie das Hauptmenü" ihren eigenen Weg zurück.
+  // Nur das Hauptmenü (auch "Eingang" ist danach wieder aus); die untere Leiste hat mit "Wie das Hauptmenü" ihren eigenen Weg zurück.
   function reset() {
-    updateNavLayout({ order: [], hidden: [] })
+    updateNavLayout({ order: [], hidden: [], inbox: false })
   }
 
   // Untere Leiste: die gewählten Einträge oben in ihrer Reihenfolge, darunter die übrigen wie im

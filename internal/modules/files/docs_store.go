@@ -69,6 +69,8 @@ type Inbox struct {
 	Path      string `json:"path"`
 	Name      string `json:"name"`
 	Shared    bool   `json:"shared"`
+	// Own: gehört dem fragenden Konto; der älteste davon ist sein persönlicher Eingang.
+	Own       bool   `json:"own"`
 	Count     int    `json:"count"`
 	CanManage bool   `json:"canManage"`
 	ownerID   int64

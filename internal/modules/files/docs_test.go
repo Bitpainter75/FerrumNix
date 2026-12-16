@@ -188,13 +188,26 @@ func TestSharedInbox(t *testing.T) {
 			found = &i
 		}
 	}
-	if found == nil || !found.Shared || found.CanManage || found.Name != "Haushaltspost" {
+	if found == nil || !found.Shared || found.Own || found.CanManage || found.Name != "Haushaltspost" {
 		t.Fatalf("anna's view of the shared inbox: %+v", found)
 	}
 	for _, i := range e.inboxes(e.ben) {
 		if i.AreaID == shared.ID {
 			t.Fatal("ben sees the shared inbox without rights")
 		}
+	}
+	// Der persönliche Eingang ist als eigener erkennbar (Ziel des Eintrags "Eingang").
+	own := 0
+	for _, i := range e.inboxes(e.anna) {
+		if i.Own {
+			own++
+			if i.Shared || i.AreaID != e.personal(e.anna).ID {
+				t.Fatalf("own inbox: %+v", i)
+			}
+		}
+	}
+	if own != 1 {
+		t.Fatalf("own inboxes: %d", own)
 	}
 }
 

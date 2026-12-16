@@ -180,3 +180,73 @@ func TestNavLayoutBottom(t *testing.T) {
 		t.Fatal("entry kept")
 	}
 }
+
+// Eintrag "Eingang" (Issue 36): in der Vorgabe aus, nur ausdrücklich an.
+func TestNavLayoutInbox(t *testing.T) {
+	users, _ := newTestDB(t)
+	ctx := context.Background()
+	u, err := users.CreateFirstAdmin(ctx, "admin", "kennwort-1234")
+	if err != nil {
+		t.Fatal(err)
+	}
+	on, off := true, false
+	get := func() NavLayout {
+		t.Helper()
+		l, err := users.NavLayout(ctx, u)
+		if err != nil || l.Inbox == nil {
+			t.Fatalf("read: %v %v", l, err)
+		}
+		return l
+	}
+	set := func(l NavLayout) NavLayout {
+		t.Helper()
+		if _, err := users.SetNavLayout(ctx, u, l); err != nil {
+			t.Fatalf("%v: %v", l, err)
+		}
+		return get()
+	}
+	if *get().Inbox {
+		t.Fatal("on by default")
+	}
+	raw := `{"owner":` + strconv.FormatInt(u.CreatedAt.Unix(), 10) + `,"layout":{"order":["overview","mail"],"hidden":["watch"]}}`
+	if _, err := users.db.ExecContext(ctx, "INSERT INTO settings(key, value) VALUES(?, ?)", navLayoutKey(u.ID), raw); err != nil {
+		t.Fatal(err)
+	}
+	if *get().Inbox {
+		t.Fatal("on for an old entry")
+	}
+	// In der Reihenfolge und unten steht er, ohne dadurch im Hauptmenü zu erscheinen.
+	l := set(NavLayout{Order: []string{"overview", "inbox", "docs"}, Bottom: []string{"inbox"}})
+	if *l.Inbox || !slices.Equal(l.Order, []string{"overview", "inbox", "docs"}) || !slices.Equal(l.Bottom, []string{"inbox"}) {
+		t.Fatalf("placed: %v", l)
+	}
+	// Einschalten; ein Speichern ohne das Feld lässt ihn an, auch ohne alle anderen Angaben.
+	set(NavLayout{Inbox: &on, Bottom: []string{}})
+	if l = set(NavLayout{}); !*l.Inbox {
+		t.Fatal("lost without field")
+	}
+	// Er zählt als sichtbarer Eintrag der Dokumente, aber nur, solange er an ist.
+	if l = set(NavLayout{Hidden: slices.Clone(Sections)}); !*l.Inbox {
+		t.Fatal("inbox alone")
+	}
+	if _, err := users.SetNavLayout(ctx, u, NavLayout{Hidden: slices.Clone(Sections), Inbox: &off}); !errors.Is(err, ErrInvalidNavLayout) {
+		t.Fatalf("nothing visible accepted: %v", err)
+	}
+	noDocs := u
+	noDocs.DisabledSections = []string{SectionDocs}
+	if _, err := users.SetNavLayout(ctx, noDocs, NavLayout{Hidden: slices.Clone(Sections), Inbox: &on}); !errors.Is(err, ErrInvalidNavLayout) {
+		t.Fatalf("inbox without docs accepted: %v", err)
+	}
+	if _, err := users.SetNavLayout(ctx, u, NavLayout{Hidden: []string{"inbox"}}); !errors.Is(err, ErrInvalidNavLayout) {
+		t.Fatalf("hidden inbox accepted: %v", err)
+	}
+	// Ausschalten stellt die Vorgabe her, der Eintrag fällt weg.
+	if l = set(NavLayout{Inbox: &off}); *l.Inbox {
+		t.Fatal("still on")
+	}
+	var n int
+	users.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM settings WHERE key = ?", navLayoutKey(u.ID)).Scan(&n)
+	if n != 0 {
+		t.Fatal("entry kept")
+	}
+}

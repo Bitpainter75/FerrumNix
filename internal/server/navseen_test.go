@@ -122,6 +122,15 @@ func TestNavLayoutRoutes(t *testing.T) {
 	if st, body := e.call("PUT", "/api/me/nav-layout", map[string]any{"bottom": []string{}}); st != 200 || len(body["bottom"].([]any)) != 0 {
 		t.Fatalf("bottom reset: %d %v", st, body)
 	}
+	// Eintrag "Eingang": aus, an, ohne das Feld unverändert, aus.
+	for _, c := range []struct {
+		body map[string]any
+		want bool
+	}{{layout, false}, {map[string]any{"inbox": true}, true}, {layout, true}, {map[string]any{"inbox": false}, false}} {
+		if st, body := e.call("PUT", "/api/me/nav-layout", c.body); st != 200 || body["inbox"] != c.want {
+			t.Fatalf("inbox %v: %d %v", c.body, st, body)
+		}
+	}
 	if st, _ := e.raw("PUT", "/api/me/nav-layout", layout, false); st != 403 {
 		t.Fatalf("without csrf: %d", st)
 	}
