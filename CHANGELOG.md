@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.22
 
 - Inbox: with several documents selected, the details panel now has "File" at the same place as for a single one. Above the button you see the target folders with the number of documents, and what stays in the inbox and why. Each document uses its own storage path, and suggested tags are added unless you dropped them. Whatever was not filed stays selected, otherwise the next document is selected.
 - Inbox: "File" in the selection bar shows the same preview and does the same. It files the details as they are shown; a field you cleared stays empty.
