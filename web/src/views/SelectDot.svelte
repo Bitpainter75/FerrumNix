@@ -3,9 +3,10 @@
   // von 22 px oben rechts, die Trefferfläche darum ist 28 px groß. Nicht ausgewählt erscheint er
   // erst beim Überfahren der Kachel (die Kachel setzt dafür die Klasse "sel-host"), auf Geräten
   // ohne Maus und während einer Auswahl immer. Ausgewählt: Akzentfläche mit kräftigem Haken.
+  // Sehr kleine Kacheln (Fotos) verkleinern ihn über --sel-hit, --sel-size und --sel-inset.
   import Icon from './Icon.svelte'
 
-  let { on = false, label = '', onclick, visible = false, style = '' } = $props()
+  let { on = false, label = '', onclick, visible = false, style = '', tabindex = undefined } = $props()
 </script>
 
 <button
@@ -14,6 +15,7 @@
   class:on
   class:visible
   {style}
+  {tabindex}
   aria-pressed={on}
   aria-label={label}
   title={label}
@@ -29,11 +31,11 @@
 <style>
   .sel-dot {
     position: absolute;
-    top: 5px;
-    right: 5px;
+    top: var(--sel-inset, 5px);
+    right: var(--sel-inset, 5px);
     z-index: 2;
-    width: 28px;
-    height: 28px;
+    width: var(--sel-hit, 28px);
+    height: var(--sel-hit, 28px);
     padding: 0;
     border: 0;
     border-radius: 14px;
@@ -45,8 +47,8 @@
   }
 
   .dot {
-    width: 22px;
-    height: 22px;
+    width: var(--sel-size, 22px);
+    height: var(--sel-size, 22px);
     border-radius: 11px;
     box-sizing: border-box;
     background: rgb(16 22 27 / 0.8);
@@ -57,6 +59,10 @@
     justify-content: center;
     opacity: 0;
     transition: opacity 0.1s, background 0.1s, border-color 0.1s;
+  }
+
+  .dot :global(svg) {
+    max-width: 80%;
   }
 
   .sel-dot:hover .dot {

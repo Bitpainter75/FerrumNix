@@ -5,10 +5,14 @@
   // Bei Zeitgruppen steht rechts die Zeitleiste: Jahreszahlen, Punkte je Monat, ein Strich für die
   // Lage; Tippen oder Ziehen springt, eine Blase nennt den Monat.
   // Bedienung: Tippen bzw. Klick öffnet; langes Drücken (480 ms) beginnt die Auswahl, in der
-  // Auswahl schaltet Tippen um; Strg schaltet um, Umschalt wählt einen Bereich. Das Herz auf der
-  // Kachel setzt den Favoriten, ohne zu öffnen. Strg+Rad und Spreizen ändern die Kachelgröße.
+  // Auswahl schaltet Tippen um; Strg schaltet um, Umschalt wählt einen Bereich. Der Kreis oben
+  // rechts (SelectDot) wählt an und ab, das Herz unten rechts setzt den Favoriten, beides ohne zu
+  // öffnen. Strg+Rad und Spreizen ändern die Kachelgröße.
+  // Jedes Zeichen hat seine Ecke: oben links Video, Live und Begleiter, unten links das
+  // Farbetikett; auf kleinen Kacheln werden sie kleiner (tileTier).
   import { onMount, untrack } from 'svelte'
   import Icon from '../Icon.svelte'
+  import SelectDot from '../SelectDot.svelte'
   import { t } from '../../lib/i18n.js'
   import { thumbUrl } from '../../lib/files.js'
   import {
@@ -23,7 +27,8 @@
     groupTitle,
     groupState,
     photoKey,
-    tileBadge,
+    tileBadges,
+    tileTier,
     railMarks,
     railY,
     contentAt,
@@ -237,9 +242,11 @@
   let startY = 0
   function down(e, index) {
     longDone = false
+    clearTimeout(timer)
+    // Kreis und Herz haben ihren eigenen Klick, langes Drücken dort beginnt keine Auswahl.
+    if (e.target.closest('button')) return
     startX = e.clientX
     startY = e.clientY
-    clearTimeout(timer)
     if (e.pointerType === 'mouse' && e.button !== 0) return
     timer = setTimeout(() => {
       longDone = true
@@ -264,6 +271,8 @@
     else onopen?.(index)
   }
   function keydown(e, index) {
+    // Tasten auf Kreis und Herz (Fokus nach einem Klick) gelten dem Knopf, nicht der Kachel.
+    if (e.target !== e.currentTarget) return
     if (e.key === 'Enter') {
       e.preventDefault()
       onopen?.(index)
@@ -336,7 +345,7 @@
 
 <div class="wrap" class:railed style:--rail-w={railW + 'px'}>
   <div class="scroller" id={scrollId} bind:this={scroller} {onscroll}>
-    <div class="grid" style:height={layout.height + 'px'} class:selecting>
+    <div class="grid marks-{tileTier(layout.size)}" style:height={layout.height + 'px'} style:--tile={layout.size + 'px'} class:selecting>
       {#each vis.heads as h (h.group)}
         {@const g = groups[h.group]}
         {@const st = groupState(items, h.start, h.count, selected)}
@@ -352,7 +361,7 @@
           {@const it = items[index]}
           {@const on = !!it && selected.has(photoKey(it))}
           <div
-            class="tile"
+            class="tile sel-host"
             class:on
             role="button"
             tabindex="0"
@@ -390,7 +399,11 @@
               {/if}
               <span class="fallback"><Icon name={it.kind === 'video' ? 'video' : 'image'} size={22} /></span>
               {#if it.label}<span class="tag" style:--label={it.label}></span>{/if}
-              {#if it.kind === 'video'}<span class="badge"><Icon name="play" size={18} /></span>{:else if tileBadge(it)}<span class="badge pair">{tileBadge(it)}</span>{/if}
+              {#if it.kind === 'video'}
+                <span class="badge"><Icon name="play" size={18} /></span>
+              {:else}
+                <span class="badges">{#each tileBadges(it) as b (b)}<span class="pair">{b}</span>{/each}</span>
+              {/if}
               <button
                 class="fav"
                 class:set={it.fav}
@@ -398,13 +411,12 @@
                 title={t('photos.favorite')}
                 aria-label={t('photos.favorite')}
                 data-write
-                onpointerdown={(e) => e.stopPropagation()}
                 onclick={(e) => {
                   e.stopPropagation()
                   onfav?.(index)
                 }}
               ><Icon name={it.fav ? 'heart-fill' : 'heart'} size={18} /></button>
-              <span class="check"><Icon name="check-bold" size={14} /></span>
+              <SelectDot {on} visible={selecting} tabindex={-1} label={t('select.item', { name: it.name })} onclick={() => ontoggle?.(index, false)} />
             {/if}
           </div>
         {/each}
@@ -587,29 +599,45 @@
     box-shadow: 0 0 2px rgb(0 0 0 / 0.8);
   }
 
-  .badge {
+  .badge,
+  .badges {
     position: absolute;
     z-index: 2;
-    right: 4px;
-    bottom: 4px;
+    left: 4px;
+    top: 4px;
+    pointer-events: none;
+  }
+
+  .badge {
     display: inline-flex;
     color: #fff;
     filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.8));
   }
 
-  .badge.pair {
+  /* Bis vor die Trefferfläche des Kreises (33 px vom rechten Rand); was nicht nebeneinander passt,
+     steht untereinander. */
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    max-width: calc(100% - 39px);
+  }
+
+  .pair {
     padding: 1px 4px;
     border-radius: 4px;
     background: rgb(0 0 0 / 0.55);
+    color: #fff;
     font-size: 0.68rem;
+    line-height: 1.3;
     font-weight: 700;
-    filter: none;
+    white-space: nowrap;
   }
 
   .fav {
     position: absolute;
-    z-index: 3;
-    top: 3px;
+    z-index: 2;
+    bottom: 3px;
     right: 3px;
     display: inline-flex;
     padding: 4px;
@@ -632,37 +660,71 @@
     }
   }
 
-  .check {
-    position: absolute;
-    z-index: 3;
-    left: 6px;
-    top: 6px;
-    display: none;
-    width: 22px;
-    height: 22px;
-    align-items: center;
-    justify-content: center;
-    border: 2px solid #fff;
-    border-radius: 50%;
-    background: rgb(0 0 0 / 0.25);
-    color: transparent;
-  }
-
-  .selecting .check {
-    display: inline-flex;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .tile:hover .check {
-      display: inline-flex;
+  /* Ohne Maus bleibt das leere Herz unsichtbar, dann darf es auch keinen Tipp abfangen. */
+  @media (hover: none) {
+    .fav:not(.set) {
+      pointer-events: none;
     }
   }
 
-  .tile.on .check {
-    display: inline-flex;
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--accent-text);
+  .marks-small .tag {
+    width: 10px;
+    height: 10px;
+  }
+
+  .marks-small .badges {
+    left: 2px;
+    top: 2px;
+    max-width: calc(100% - 36px);
+  }
+
+  .marks-small .pair {
+    padding: 0 2px;
+    border-radius: 3px;
+    font-size: 9px;
+  }
+
+  .marks-tiny {
+    --sel-inset: 0px;
+    --sel-hit: calc(var(--tile) / 2 - 1px);
+    --sel-size: min(22px, calc(var(--tile) / 2 - 3px));
+  }
+
+  /* Browser ziehen einen Tipp einige Pixel neben einem Knopf auf ihn: der Kreis bleibt
+     kleiner, sonst wählte auch ein Tipp in die Mitte aus, statt zu öffnen. */
+  @media (hover: none) {
+    .marks-tiny {
+      --sel-hit: calc(var(--tile) / 2 - 7px);
+      --sel-size: min(22px, calc(var(--tile) / 2 - 7px));
+    }
+  }
+
+  .marks-tiny .tag {
+    left: 3px;
+    bottom: 3px;
+    width: 8px;
+    height: 8px;
+  }
+
+  .marks-tiny .badge {
+    left: 2px;
+    top: 2px;
+  }
+
+  .marks-tiny .badges {
+    display: none;
+  }
+
+  .marks-tiny .fav {
+    bottom: 0;
+    right: 0;
+    padding: 2px;
+  }
+
+  .marks-tiny .badge :global(svg),
+  .marks-tiny .fav :global(svg) {
+    width: 14px;
+    height: 14px;
   }
 
   .scrub {

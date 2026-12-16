@@ -8,6 +8,8 @@
 - Documents: All documents can be sorted by arrival as well. Sorting by date from oldest to newest works now; before, the list always started with the newest.
 - Documents: with tiles on a computer, the details panel no longer repeats the preview.
 - Navigation: the bottom bar on the phone can have its own entries. Under Account, Navigation, "Bottom bar on the phone", choose "Own selection" and pick one to four entries in your own order, including ones hidden in the main menu. The main menu does not change. Without your own selection, everything stays as before. "Reset main menu to default" leaves the bottom bar alone.
+- Photos: a click on the selection circle of a tile selects the photo instead of opening it. The circle is now at the top right, as in Files and Documents, and on the phone it is always visible, so you can select without a long press. The heart is at the bottom right, and the marks for videos, Live Photos and RAW with JPEG are at the top left, so nothing overlaps, even on the smallest tiles.
+- Photos: on the phone, a tap on the corner of a photo no longer makes it a favourite by accident.
 
 ## 0.9.21
 

@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import {
   tileBadge,
+  tileBadges,
+  tileTier,
   hasCompanion,
   thumbOrder,
   columnsFor,
@@ -39,6 +41,14 @@ describe('photos layout', () => {
     expect(columnsFor(1200, 2)).toBe(3)
     expect(clampZoom(10)).toBe(3)
     expect(clampZoom('x')).toBe(1)
+  })
+
+  it('shrinks the marks on small tiles', () => {
+    expect(tileTier(117)).toBe('normal')
+    expect(tileTier(100)).toBe('normal')
+    expect(tileTier(99)).toBe('small')
+    expect(tileTier(70)).toBe('small')
+    expect(tileTier(39)).toBe('tiny')
   })
 
   it('lays out heads and rows', () => {
@@ -168,10 +178,11 @@ describe('thumbOrder', () => {
 
 describe('entries of several files', () => {
   it('name their companions on the tile', () => {
-    expect(tileBadge({ pair: 'JPG' })).toBe('+JPG')
-    expect(tileBadge({ live: 'a/x.mov' })).toBe('Live')
+    expect(tileBadges({ pair: 'JPG' })).toEqual(['+JPG'])
+    expect(tileBadges({ live: 'a/x.mov' })).toEqual(['Live'])
+    expect(tileBadges({ live: 'a/x.mov', pair: 'HEIC' })).toEqual(['Live', '+HEIC'])
     expect(tileBadge({ live: 'a/x.mov', pair: 'HEIC' })).toBe('Live +HEIC')
-    expect(tileBadge({})).toBe('')
+    expect(tileBadges({})).toEqual([])
     expect(hasCompanion({ live: 'a/x.mov' })).toBe(true)
     expect(hasCompanion({ pairPath: 'a/x.jpg' })).toBe(true)
     expect(hasCompanion({})).toBe(false)

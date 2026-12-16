@@ -60,10 +60,12 @@ function refs(items) {
   return items.map((i) => ({ area: i.area, path: i.path }))
 }
 
-// tileBadge: Zeichen eines Eintrags aus mehreren Dateien (RAW mit JPEG, Live Photo).
-export function tileBadge(it) {
-  return [it.live ? 'Live' : '', it.pair ? '+' + it.pair : ''].filter(Boolean).join(' ')
+// tileBadges: Zeichen eines Eintrags aus mehreren Dateien (RAW mit JPEG, Live Photo).
+export function tileBadges(it) {
+  return [it.live ? 'Live' : '', it.pair ? '+' + it.pair : ''].filter(Boolean)
 }
+
+export const tileBadge = (it) => tileBadges(it).join(' ')
 
 // hasCompanion: der Eintrag besteht aus mehreren Dateien (Download dann als ZIP).
 export const hasCompanion = (it) => !!(it.pairPath || it.live)
@@ -198,6 +200,14 @@ export const GAP = 2
 export function columnsFor(width, zoom = 1) {
   const target = (width < 600 ? 105 : 190) * zoom
   return Math.max(2, Math.min(40, Math.round((width + GAP) / (target + GAP))))
+}
+
+// tileTier: Stufe der Zeichen auf einer Kachel nach ihrer Kantenlänge. 'small' setzt sie kleiner,
+// 'tiny' gibt jedem Zeichen nur noch seine Ecke (höchstens ein Viertel der Kachel), damit sich
+// nichts überdeckt und die Mitte zum Öffnen frei bleibt; Text passt dort nicht mehr.
+export function tileTier(size) {
+  if (size < 70) return 'tiny'
+  return size < 100 ? 'small' : 'normal'
 }
 
 export function clampZoom(z) {
