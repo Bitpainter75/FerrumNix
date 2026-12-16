@@ -25,6 +25,7 @@
 - Signing in: when a different account signs in after someone signed out in the same browser tab, the page now starts afresh. Before, saved views, private tags and other names of the previous account could stay visible until the page was reloaded.
 - Signing out: music stops when you sign out or the session ends, and the queue is saved to your account first. It can no longer end up in the account that signs in next. A Lyrion player keeps playing.
 - Esc in a question or dialog closes only that one. Before, the photo in the large view closed as well, and in Files the selection was lost.
+- Languages: Dutch, French, Spanish, Italian, Portuguese, Polish, Danish and Swedish are complete again. Subscribed calendars, plugins and notifications to other services were still in English there.
 
 ## 0.9.21
 
