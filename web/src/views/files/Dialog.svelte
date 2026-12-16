@@ -79,12 +79,21 @@
     downOnBackdrop = false
   }
 
+  // Esc gehört allein dem obersten Dialog: am document abgefangen, also vor den Empfängern der
+  // Ansichten darunter (alle am window), die sonst auch noch schlössen oder ihre Auswahl aufhöben.
+  // Felder mit eigener Liste im Dialog kommen davor dran (cancelBubble: sie haben die Taste schon
+  // verbraucht), ebenso ein offenes Menü und ein Betrachter, der im Dialog selbst liegt.
+  let box = $state(null)
+
   function onkey(e) {
-    if (e.key === 'Escape' && stack[stack.length - 1] === token) onclose?.()
+    if (e.key !== 'Escape' || e.cancelBubble || stack[stack.length - 1] !== token) return
+    if (document.querySelector('[role="menu"]') || box?.querySelector('[role="dialog"]')) return
+    e.stopPropagation()
+    onclose?.()
   }
 </script>
 
-<svelte:window onkeydown={onkey} />
+<svelte:document onkeydown={onkey} />
 
 {#if inline}
   <div class="inline card" aria-label={title}>
@@ -102,7 +111,7 @@
   onpointerdown={backdropDown}
   onclick={backdropClick}
 >
-  <div class="dialog card" class:wide class:large class:full={wide || large} role="dialog" aria-modal="true" aria-label={title}>
+  <div class="dialog card" class:wide class:large class:full={wide || large} role="dialog" aria-modal="true" aria-label={title} bind:this={box}>
     <header>
       <h2>{title}</h2>
       {#if head}<div class="head">{@render head()}</div>{/if}

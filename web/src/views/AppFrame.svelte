@@ -28,6 +28,7 @@
   import { uploads } from '../lib/uploads.svelte.js'
   import { accountPath, accountPagesFor } from '../lib/account.js'
   import { clearSections, openFromMenu } from '../lib/sectionmemory.svelte.js'
+  import { saveAndClose } from '../lib/player.svelte.js'
 
   // navPanel: Name der Leistenbreite (panels.svelte.js); die Wiki-Ansicht hat eine eigene.
   // fitDesk: am Rechner füllt die Seite genau die Höhe des Fensters und rollt nur innen (Zwei-Fenster-
@@ -110,6 +111,7 @@
     if (pending && !(await askConfirm(t('offline.logoutPending', { n: pending })))) return
     if (uploads.stats.active && !(await askConfirm(t('files.uploadLogout')))) return
     clearSections()
+    await saveAndClose()
     await forgetAll().catch(() => {})
     lockVault()
     clearAppBadge()

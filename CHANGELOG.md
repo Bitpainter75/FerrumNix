@@ -23,6 +23,8 @@
 - Trash: if the database cannot be written while you delete or restore something, the file now goes back to where it was and you see an error. Before, it could end up in the trash folder without showing in the trash. The same applies if FerrumNix stops in the middle of it: the file then shows up in the trash. Files lost this way earlier appear in the trash as "Recovered ..." for the full retention time, except in mounted server folders.
 - Books: comics in 7z format (CB7) that ask for more than 512 MB of memory for unpacking are refused now, as RAR comics already were.
 - Signing in: when a different account signs in after someone signed out in the same browser tab, the page now starts afresh. Before, saved views, private tags and other names of the previous account could stay visible until the page was reloaded.
+- Signing out: music stops when you sign out or the session ends, and the queue is saved to your account first. It can no longer end up in the account that signs in next. A Lyrion player keeps playing.
+- Esc in a question or dialog closes only that one. Before, the photo in the large view closed as well, and in Files the selection was lost.
 
 ## 0.9.21
 

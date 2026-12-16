@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { player, loadState, stateBody, enqueue, moveQueue, toggleEnabled, removeAt, clearQueue, openFull, closeFull, goMini, goBar, setSaver } from './player.svelte.js'
+import { player, loadState, stateBody, enqueue, moveQueue, toggleEnabled, removeAt, clearQueue, openFull, closeFull, goMini, goBar, setSaver, playList, closePlayer, saveAndClose } from './player.svelte.js'
 
 describe('player state', () => {
   it('loads a remembered state without playing', async () => {
@@ -58,5 +58,38 @@ describe('player state', () => {
     closeFull()
     expect(player.view).toBe('mini')
     goBar()
+  })
+})
+
+describe('signing out', () => {
+  const one = { queue: [{ area: 1, path: 'A/1.mp3' }], index: 0, position: 12, volume: 0.3, shuffle: true }
+
+  it('saves once, then forgets everything and stays silent', async () => {
+    clearQueue()
+    await loadState(async () => one)
+    const saved = []
+    setSaver(async (b) => saved.push(b))
+    await saveAndClose()
+    expect(saved).toHaveLength(1)
+    expect(saved[0]).toMatchObject({ index: 0, position: 12, volume: 0.3 })
+    expect(player).toMatchObject({ queue: [], index: -1, position: 0, volume: 0.8, shuffle: false })
+    // Eine verspätete Antwort spielt und speichert nichts mehr.
+    enqueue([{ area: 1, path: 'b.mp3' }])
+    playList([{ area: 1, path: 'b.mp3' }])
+    expect(player.queue).toEqual([])
+    expect(saved).toHaveLength(1)
+  })
+
+  it('ignores a state that arrives after closing and starts again with loadState', async () => {
+    let answer
+    const late = loadState(() => new Promise((r) => (answer = r)))
+    closePlayer()
+    answer(one)
+    await late
+    expect(player.queue).toEqual([])
+    await loadState(async () => one)
+    expect(player.queue).toHaveLength(1)
+    expect(player.position).toBe(12)
+    clearQueue()
   })
 })

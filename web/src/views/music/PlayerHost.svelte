@@ -12,7 +12,7 @@
   import { route } from '../../lib/router.svelte.js'
   import { nav } from '../../lib/navstate.svelte.js'
   import { restoreDevice } from '../../lib/lyrionremote.svelte.js'
-  import { player, loadState, setSaver, saveNow, initMediaSession, setMiniOpener, openFull, goBar } from '../../lib/player.svelte.js'
+  import { player, loadState, setSaver, saveNow, closePlayer, initMediaSession, setMiniOpener, openFull, goBar } from '../../lib/player.svelte.js'
 
   const BAR_HEIGHT = 72
   const POS_KEY = 'fnx-mini-pos'
@@ -83,7 +83,7 @@
       }
       return
     }
-    putState(body).catch(() => {})
+    return putState(body).catch(() => {})
   }
 
   onMount(() => {
@@ -98,6 +98,8 @@
       window.removeEventListener('pagehide', leave)
       setMiniOpener(null)
       closePip()
+      // Ausgehängt wird nur beim Abmelden, am Ende der Sitzung und wenn der Bereich wegfällt.
+      closePlayer()
     }
   })
 

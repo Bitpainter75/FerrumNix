@@ -132,6 +132,7 @@ const control = {
   },
   // Abspielen im Browser: zurück auf den Browser als Ausgabe.
   release: () => useBrowser(),
+  detach: () => detachDevice(),
 }
 
 // Lautstärke beim Ziehen am Regler nicht mit jedem Schritt schicken.
@@ -176,6 +177,19 @@ export function useBrowser() {
   saveTarget(null)
   remoteState.error = ''
   updateMediaSession()
+}
+
+// detachDevice: beim Abmelden nur loslassen. Das Gerät spielt weiter, die gemerkte Wahl bleibt.
+function detachDevice() {
+  stopPolling()
+  clearTimeout(volTimer)
+  seq++
+  setRemoteControl(null)
+  player.remote = null
+  player.remoteTrack = null
+  last = null
+  saved = null
+  remoteState.error = ''
 }
 
 // playAlbumOn: ein Lyrion-Album auf dem gewählten Gerät abspielen, ab Titel start.

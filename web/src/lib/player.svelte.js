@@ -33,7 +33,7 @@ import { buildPlaybackEvent, browserEnv, reportPlayback, STALL_MIN_MS } from './
 const PRELOAD_SECONDS = 15
 const SAVE_EVERY_MS = 10000
 
-export const player = $state({
+const initialState = () => ({
   queue: [], // [{area, path, enabled}] oder Lyrion [{source: 'lyrion', server, trackId, enabled}]
   index: -1,
   position: 0,
@@ -56,6 +56,8 @@ export const player = $state({
   remoteTrack: null,
 })
 
+export const player = $state(initialState())
+
 // Angaben je Titel (Schlüssel Bereich:Pfad), gefüllt aus Album-Antworten; fehlt etwas, gilt der
 // Dateiname.
 export const tracks = $state({})
@@ -67,6 +69,8 @@ let saveTimer = null
 let lastSave = 0
 let opusOk = true
 let saver = null // Funktion zum Speichern, von außen gesetzt (Tests, kein Netz)
+let closed = false // abgemeldet: nichts mehr abspielen, bis loadState neu beginnt
+let session = 0 // zählt mit jedem Abmelden; Antworten von davor gelten danach nicht mehr
 
 export function infoOf(item) {
   if (!item) return null
@@ -104,21 +108,22 @@ let filling = false
 export async function fillInfo(items, max = 40) {
   if (filling || typeof fetch === 'undefined') return
   filling = true
+  const mine = session
   try {
     let n = 0
     for (const it of items || []) {
-      if (n >= max) break
+      if (n >= max || mine !== session) break
       if (!it || it.source === 'lyrion' || tracks[trackKey(it)]) continue
       n++
       try {
         const t = await getTrack(it.area, it.path)
-        if (t && t.path) tracks[trackKey(t)] = t
+        if (t && t.path && mine === session) tracks[trackKey(t)] = t
       } catch {
         // ohne Angaben bleibt der Dateiname
       }
     }
   } finally {
-    filling = false
+    if (mine === session) filling = false
   }
 }
 
@@ -451,6 +456,7 @@ function clearPendingSeek() {
 // playIndex: Titel n der Warteschlange von vorn (oder ab at) abspielen. retry: Neuladen nach
 // einem Abbruch, die Zählung der Versuche bleibt.
 export function playIndex(n, at = 0, retry = false) {
+  if (closed) return
   // Wer im Browser abspielt, wählt damit den Browser als Ausgabe.
   if (remote) remote.release()
   const a = ensureAudio()
@@ -597,6 +603,7 @@ function itemsOf(list) {
 
 // playList: Liste ersetzen und ab start spielen; shuffle mischt dabei.
 export function playList(list, start = 0, { shuffle = null } = {}) {
+  if (closed) return
   rememberTracks(list.filter((t) => t.title !== undefined))
   player.queue = itemsOf(list)
   if (shuffle !== null) player.shuffle = shuffle
@@ -610,6 +617,7 @@ export function playList(list, start = 0, { shuffle = null } = {}) {
 }
 
 export function enqueue(list) {
+  if (closed) return
   rememberTracks(list.filter((t) => t.title !== undefined))
   const add = itemsOf(list)
   const startIdx = player.queue.length
@@ -751,11 +759,54 @@ export function saveNow() {
   if (saver && player.queue.length) saver(stateBody(), true)
 }
 
+// closePlayer beendet die Wiedergabe beim Abmelden und setzt den Player auf den Anfang zurück: kein
+// Speichern, kein Nachladen, keine Abfrage eines Lyrion-Geräts mehr (das Gerät spielt weiter).
+export function closePlayer() {
+  closed = true
+  session++
+  saver = null
+  clearTimeout(saveTimer)
+  lastSave = 0
+  cancelRetry()
+  clearPendingSeek()
+  remote?.detach?.()
+  if (audios) {
+    audios[0].pause()
+    unload(audios[0])
+    unload(audios[1])
+  }
+  stall = null
+  listen = null
+  filling = false
+  order = []
+  preloadedIndex = -1
+  resetRecovery(-1)
+  Object.assign(player, initialState())
+  for (const k of Object.keys(tracks)) delete tracks[k]
+  try {
+    if (globalThis.navigator?.mediaSession) globalThis.navigator.mediaSession.metadata = null
+  } catch {
+    // alte Browser
+  }
+}
+
+// saveAndClose: vor dem Abmelden den letzten Stand speichern, solange die Sitzung noch gilt. Mit
+// einem Lyrion-Gerät zeigt player dessen Werte; der eigene Stand ist dann schon gespeichert.
+export async function saveAndClose() {
+  const save = saver
+  const body = save && player.queue.length && !player.remote ? stateBody() : null
+  closePlayer()
+  if (body) await save(body)
+}
+
 // loadState: gemerkten Stand holen, aber nicht abspielen (Browser verbieten Autoplay; die Leiste
 // zeigt dann "Weiterhören").
 export async function loadState(fetchState = getState) {
+  closed = false
+  const mine = session
   try {
     const s = await fetchState()
+    if (mine !== session) return
     if (!s || !Array.isArray(s.queue) || !s.queue.length) return
     if (player.queue.length) return
     player.queue = s.queue.map((q) => ({ area: q.area, path: q.path, enabled: q.enabled !== false }))
