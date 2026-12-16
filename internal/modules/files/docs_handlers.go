@@ -349,6 +349,7 @@ func (m *Module) handleDocs(w http.ResponseWriter, r *http.Request) {
 	f.Type, _ = strconv.ParseInt(q.Get("type"), 10, 64)
 	f.Duplicates = q.Get("duplicates") == "1"
 	f.OCRFailed = q.Get("ocr") == "failed"
+	f.Arrived = q.Get("arrived")
 	for _, t := range q["tag"] {
 		id, _ := strconv.ParseInt(t, 10, 64)
 		f.Tags = append(f.Tags, id)
@@ -404,6 +405,8 @@ type docFilter struct {
 	Range string
 	Sort  string
 	Desc  *bool
+	// Arrived: Ankunft im Eingang (today, week: heute und die sechs Tage davor, older: früher).
+	Arrived string
 	// Duplicates: nur Dubletten, deren Original noch da ist.
 	Duplicates bool
 	// OCRFailed: nur Dokumente mit gescheiterter Texterkennung (GET /docs?ocr=failed).
@@ -427,6 +430,23 @@ func dateRange(name string, now time.Time) (from, to string) {
 		return now.AddDate(0, 0, -30).Format("2006-01-02"), now.Format("2006-01-02")
 	}
 	return "", ""
+}
+
+// arrivalRange liefert die Grenzen der Ankunft (Unix-Sekunden, von einschließlich, bis
+// ausschließlich, 0 offen) nach Kalendertagen in der Zeitzone des Servers.
+func arrivalRange(name string, now time.Time) (from, to int64) {
+	day := func(back int) int64 {
+		return time.Date(now.Year(), now.Month(), now.Day()-back, 0, 0, 0, 0, now.Location()).Unix()
+	}
+	switch name {
+	case "today":
+		return day(0), 0
+	case "week":
+		return day(6), 0
+	case "older":
+		return 0, day(6)
+	}
+	return 0, 0
 }
 
 // validRange sagt, ob name ein bekannter Zeitraum ist (leer zählt als gültig).
@@ -522,6 +542,16 @@ func (m *Module) findDocs(ctx context.Context, v *Viewer, f docFilter) (docResul
 		where = append(where, docDateExpr+" <= ?")
 		args = append(args, to)
 	}
+	if from, to := arrivalRange(f.Arrived, m.now()); from != 0 || to != 0 {
+		if from != 0 {
+			where = append(where, "d.added_at >= ?")
+			args = append(args, from)
+		}
+		if to != 0 {
+			where = append(where, "d.added_at < ?")
+			args = append(args, to)
+		}
+	}
 	if f.Duplicates {
 		where = append(where, "EXISTS (SELECT 1 FROM documents o WHERE o.id = d.duplicate_of AND o.trash_id IS NULL)")
 	}
@@ -543,9 +573,11 @@ func (m *Module) findDocs(ctx context.Context, v *Viewer, f docFilter) (docResul
 	case "added":
 		order = "d.added_at"
 	case "title":
-		order = "lower(CASE WHEN d.title <> '' THEN d.title ELSE d.path END)"
+		// Ohne Titel gilt im Eingang der vorgeschlagene, sonst der Dateiname (wie angezeigt).
+		order = "lower(CASE WHEN d.title <> '' THEN d.title WHEN d.status = 'inbox' AND d.sug_title <> '' THEN d.sug_title ELSE ifnull(f.name, d.path) END)"
 	case "correspondent":
-		order = "lower(ifnull(c.name, '~'))"
+		// Im Eingang zählt wie beim Filter der Vorschlag, solange keiner gesetzt ist.
+		order = "lower(ifnull(c.name, ifnull(CASE WHEN d.status = 'inbox' THEN sc.name END, '~')))"
 	}
 	dir := ""
 	if (f.Desc != nil && *f.Desc) || (f.Desc == nil && (f.Sort == "" || f.Sort == "date" || f.Sort == "added")) {
@@ -556,6 +588,7 @@ func (m *Module) findDocs(ctx context.Context, v *Viewer, f docFilter) (docResul
 		FROM documents d
 		LEFT JOIN files f ON f.area_id = d.area_id AND f.path = d.path
 		LEFT JOIN correspondents c ON c.id = d.correspondent_id
+		LEFT JOIN correspondents sc ON sc.id = d.sug_correspondent_id
 		WHERE `+strings.Join(where, " AND ")+`
 		ORDER BY `+order+dir+`, d.id`+dir+` LIMIT 20000`, args...)
 	if err != nil {

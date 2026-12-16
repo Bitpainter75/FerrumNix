@@ -25,9 +25,10 @@ export const createInbox = (area, path, name) => api('POST', '/m/files/docs/inbo
 export const deleteInbox = (id) => api('DELETE', `/m/files/docs/inboxes/${id}`)
 
 // --- Dokumente ---
-// filter: { status, inbox, tag: [ids], correspondent, type, q, sort, desc, limit, offset }
+// filter: { status, inbox, tag: [ids], correspondent, type, q, arrived, sort, desc, limit, offset }.
+// Aufsteigend ausdrücklich als 0: ohne Angabe nimmt der Server bei Datum und Ankunft absteigend.
 export const listDocs = (filter = {}) =>
-  api('GET', '/m/files/docs' + q({ ...filter, desc: filter.desc ? 1 : undefined }))
+  api('GET', '/m/files/docs' + q({ ...filter, desc: filter.desc === undefined ? undefined : filter.desc ? 1 : 0 }))
 export const getDoc = (area, path) => api('GET', '/m/files/docs/item' + q({ area, path }))
 // fields: nur die Angaben, die sich ändern sollen (title, correspondentId, docTypeId, date, tagIds)
 export const updateDoc = (area, path, fields) => api('POST', '/m/files/docs/item', { area, path, ...fields })

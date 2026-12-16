@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
 )
@@ -141,6 +142,10 @@ func TestDocNoteStaysWithDocument(t *testing.T) {
 	}
 	if r := e.do(e.anna, "POST", "/trash/"+itoa(tid)+"/restore", nil); r.code != 200 {
 		t.Fatalf("restore: %d", r.code)
+	}
+	// Der Index zieht nach dem Wiederherstellen im Hintergrund nach.
+	for i := 0; i < 100 && len(e.hits(e.anna, "q=erledigt")) == 0; i++ {
+		time.Sleep(50 * time.Millisecond)
 	}
 	if h := e.hits(e.anna, "q=erledigt"); len(h) != 1 || h[0].DocID != d.ID || note(d.ID) != "erledigt" {
 		t.Fatalf("after restore: %+v", h)

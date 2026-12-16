@@ -38,7 +38,7 @@
   import { ruleFromDoc, loadMatchedRule } from '../../lib/rulefromdoc.js'
 
   // onopenother(doc): ein anderes Dokument (das Vorhandene einer Dublette) im Betrachter zeigen.
-  let { doc, areas, isAdmin = false, onfiled, onopen, onopenother, onlater, onchanged } = $props()
+  let { doc, areas, isAdmin = false, added = '', onfiled, onopen, onopenother, onlater, onchanged } = $props()
 
   // Startwerte: was am Dokument schon gesetzt ist, sonst der Vorschlag. Danach gehört der Stand
   // der Karte; ein neu geladenes Dokument erzeugt eine neue Karte.
@@ -215,6 +215,7 @@
   <div class="form">
     <div class="head">
       <span class="dim small file">{doc.name}</span>
+      {#if added}<span class="added dim" title={t('docdetails.added')}><Icon name="clock" size={13} />{added}</span>{/if}
       <NoteMark note={savedNote} />
       {#if suggested}<span class="badge">{t('docs.suggested')}</span>{/if}
       {#if doc.duplicateOf}<span class="badge dup">{t('docs.duplicate')}</span>{/if}
@@ -376,6 +377,15 @@
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+
+  .added {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    font-size: 0.8rem;
+    white-space: nowrap;
   }
 
   .file {

@@ -73,6 +73,9 @@ export function addToken(input, kind, name) {
 // Zeiträume der Dokumententabelle; dieselben Namen versteht der Server (range=...).
 export const dateRanges = ['thisYear', 'lastYear', 'last30']
 
+// Ankunft im Eingang; dieselben Namen versteht der Server (arrived=...).
+export const arrivals = ['today', 'week', 'older']
+
 const pad = (n) => String(n).padStart(2, '0')
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 

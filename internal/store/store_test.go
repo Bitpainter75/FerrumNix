@@ -338,3 +338,31 @@ func TestTempStoreInMemory(t *testing.T) {
 		}
 	}
 }
+
+// Migration 58: im Eingang stand "date" nur als Beifang der Wahl von Karten oder Kacheln.
+func TestInboxSortMigration(t *testing.T) {
+	db, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`
+INSERT INTO users(id, username, password_hash, created_at) VALUES(1, 'anna', 'x', 1), (2, 'ben', 'x', 1);
+INSERT INTO folder_views(user_id, area_id, path, view, sort, sort_desc, updated_at) VALUES
+	(1, 0, 'docs:inbox', 'grid', 'date', 0, 5), (1, 0, 'docs', 'grid', 'date', 1, 5),
+	(2, 0, 'docs:inbox', 'list', 'title', 0, 5), (2, 7, 'docs:inbox', 'list', 'date', 0, 5);`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(migrations[57]); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := db.QueryRow(`SELECT group_concat(v, ' ') FROM (SELECT user_id || ':' || area_id || ':' || path || '=' || view || ',' || sort || ',' || sort_desc AS v
+		FROM folder_views ORDER BY user_id, area_id, path)`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	want := "1:0:docs=grid,date,1 1:0:docs:inbox=grid,added,1 2:0:docs:inbox=list,title,0 2:7:docs:inbox=list,date,0"
+	if got != want {
+		t.Fatalf("got %q", got)
+	}
+}

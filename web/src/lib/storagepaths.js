@@ -48,6 +48,12 @@ export function docsPrefKey(inbox) {
   return inbox ? 'docs:inbox' : 'docs'
 }
 
+// docsSortDefault: Sortierung ohne eigene Wahl: im Eingang nach Ankunft, sonst nach Datum, je
+// neueste zuerst.
+export function docsSortDefault(inbox) {
+  return { view: 'list', sort: inbox ? 'added' : 'date', desc: true }
+}
+
 export function layoutOf(view, pref) {
   if (view?.filter?.layout === 'tiles' || view?.filter?.layout === 'table') return view.filter.layout
   if (pref?.view === 'grid') return 'tiles'

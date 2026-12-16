@@ -4,6 +4,8 @@
 
 - Inbox: with several documents selected, the details panel now has "File" at the same place as for a single one. Above the button you see the target folders with the number of documents, and what stays in the inbox and why. Each document uses its own storage path, and suggested tags are added unless you dropped them. Whatever was not filed stays selected, otherwise the next document is selected.
 - Inbox: "File" in the selection bar shows the same preview and does the same. It files the details as they are shown; a field you cleared stays empty.
+- Inbox: "Sort" orders an inbox by arrival, document date, title or correspondent, on cards and on tiles, and each account keeps its choice. The newest arrivals now come first; the time of arrival is shown with each document. A new filter narrows the inbox to what arrived today, in the last 7 days or earlier.
+- Documents: All documents can be sorted by arrival as well. Sorting by date from oldest to newest works now; before, the list always started with the newest.
 - Documents: with tiles on a computer, the details panel no longer repeats the preview.
 
 ## 0.9.21

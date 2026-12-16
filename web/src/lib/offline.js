@@ -274,7 +274,7 @@ export async function plan(item, signal) {
       if (st.range === 'custom' && st.from) p.set('from', st.from)
       if (st.range === 'custom' && st.to) p.set('to', st.to)
       p.set('sort', st.sort)
-      if (st.desc) p.set('desc', '1')
+      p.set('desc', st.desc ? '1' : '0')
       p.set('limit', String(LIMITS.viewDocs))
       const list = await fetchJson('/api/m/files/docs?' + p, signal)
       out.json[VIEW_KEY_PREFIX + item.viewId] = { view, items: list.items || [], total: list.total || 0 }

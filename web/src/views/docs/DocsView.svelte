@@ -22,10 +22,11 @@
   import ShareDialog from '../files/ShareDialog.svelte'
   import { canShareLinks } from '../../lib/shares.js'
   import { canSendMail, mailDocsPath } from '../../lib/docmail.js'
-  import { layoutOf, docsPrefKey, tileSizes, tileWidth } from '../../lib/storagepaths.js'
+  import { formatDateTime } from '../../lib/format.js'
+  import { layoutOf, docsPrefKey, docsSortDefault, tileSizes, tileWidth } from '../../lib/storagepaths.js'
   import { loadPrefs, cachedPrefs, rememberPref } from '../../lib/viewprefs.js'
   import { sectionPrefFrom } from '../../lib/sectionviews.js'
-  import { dateRanges, rangeDates, hasDocFilters, withoutFilter } from '../../lib/docsearch.js'
+  import { arrivals, dateRanges, rangeDates, hasDocFilters, withoutFilter } from '../../lib/docsearch.js'
   import { navigate } from '../../lib/router.svelte.js'
   import { createView, updateView, deleteView, viewBody, stateOf, sameState } from '../../lib/docviews.js'
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
@@ -81,6 +82,8 @@
   let duplicates = $state(false)
   // Nur Dokumente mit gescheiterter Texterkennung zeigen.
   let ocrFailed = $state(false)
+  // Ankunft im Eingang: '' (alle), today, week, older.
+  let arrived = $state('')
   // Darstellung: table oder tiles (Kacheln mit Vorschaubild); Kachelgröße je Browser.
   let layout = $state('table')
   let tileSize = $state(readTileSize())
@@ -91,7 +94,8 @@
   let selected = $state(new Set())
   let bulkMode = $state(null)
   let bulkResult = $state('')
-  let sort = $state('date')
+  // svelte-ignore state_referenced_locally
+  let sort = $state(docsSortDefault(inbox).sort)
   let desc = $state(true)
   let items = $state([])
   let total = $state(0)
@@ -151,10 +155,9 @@
 
   // applyPref übernimmt Darstellung und Sortierung des Schlüssels; ein ungültiger Wert (etwa die
   // frühere Platzhalter-Sortierung "name") fällt auf die Vorgabe zurück.
-  const docsDefault = { view: 'list', sort: 'date', desc: true }
   function applyPref(list, key) {
     const entry = (list || []).find((e) => e.path === key)
-    const p = sectionPrefFrom(list, key, docsDefault)
+    const p = sectionPrefFrom(list, key, docsSortDefault(key === docsPrefKey(true)))
     layout = layoutOf(null, entry)
     untrack(() => {
       if (p.sort !== sort) sort = p.sort
@@ -249,7 +252,7 @@
     docType = presetType || 0
   })
 
-  let inboxFiltersSet = $derived(!!correspondent || !!docType || tagFilter.length > 0 || !!query.trim())
+  let inboxFiltersSet = $derived(!!correspondent || !!docType || tagFilter.length > 0 || !!query.trim() || !!arrived)
   let filtersSet = $derived(hasDocFilters({ status, correspondent, type: docType, tags: tagFilter, query, range, from, to, duplicates, ocrFailed }))
 
   // clearFilters setzt alle Filter auf einmal zurück. Kam der Filter aus der linken Leiste
@@ -265,6 +268,7 @@
     to = ''
     duplicates = false
     ocrFailed = false
+    arrived = ''
     if (!view && (presetTag || presetCorrespondent || presetType)) navigate('/m/files/docs')
   }
 
@@ -362,6 +366,7 @@
     desc
     duplicates
     ocrFailed
+    arrived
     untrack(() => load(true))
   })
 
@@ -374,10 +379,10 @@
     // Die Meldung einer Massenbearbeitung gilt nur bis zum nächsten Laden (Filter, Sortierung).
     if (reset) bulkResult = ''
     try {
-      // Im Eingang gelten nur die Filter, die er zeigt (Korrespondent, Typ, Schlagworte, Suche;
+      // Im Eingang gelten nur die Filter, die er zeigt (Korrespondent, Typ, Schlagworte, Ankunft, Suche;
       // Patrick, 2026-12-10: etwa erst die Dokumente eines Korrespondenten ablegen).
       const f = inbox
-        ? { tag: tagFilter, correspondent, type: docType, q: query.trim() }
+        ? { tag: tagFilter, correspondent, type: docType, q: query.trim(), arrived }
         : { tag: tagFilter, correspondent, type: docType, q: query.trim(), range, from, to, duplicates, ocrFailed }
       const params = {
         status: inbox ? 'inbox' : status,
@@ -391,6 +396,7 @@
         to: f.range === 'custom' && f.to ? f.to : undefined,
         duplicates: f.duplicates ? 1 : undefined,
         ocr: f.ocrFailed ? 'failed' : undefined,
+        arrived: f.arrived || undefined,
         sort,
         desc,
         limit: pageSize,
@@ -728,7 +734,11 @@
   }
 
   const sortKeys = ['title', 'correspondent', 'date']
-  let sortFields = $derived(sortKeys.map((id) => ({ id, label: t('docs.col.' + id) })))
+  const sortLabel = (id) => (id === 'added' ? t('docdetails.added') : t('docs.col.' + id))
+  let sortFields = $derived((inbox ? ['added', 'date', 'title', 'correspondent'] : [...sortKeys, 'added']).map((id) => ({ id, label: sortLabel(id) })))
+  // Nach Ankunft sortiert oder gefiltert: ihre Zeit zeigen, sonst versteht man die Reihenfolge nicht.
+  let showAdded = $derived(sort === 'added' || (!!inbox && !!arrived))
+  const addedText = (d) => (d.addedAt ? formatDateTime(d.addedAt * 1000) : '')
 
   // Menü Ansicht: Tabelle (im Eingang Karten) oder Kacheln, bei Kacheln dazu die Größe.
   let layoutItems = $derived([
@@ -758,7 +768,7 @@
       </Menu>
     {/if}
     <ToolMenu icon={layout === 'tiles' ? 'grid' : 'list'} label={t('files.view')} items={layoutItems} />
-    {#if !inbox}<SortMenu fields={sortFields} key={sort} {desc} onpick={setSort} />{/if}
+    <SortMenu fields={sortFields} key={sort} {desc} onpick={setSort} />
   </div>
 {/snippet}
 
@@ -815,6 +825,10 @@
           </select>
         {/if}
         <div class="tagfilter"><TagPicker without value={tagFilter} onchange={(ids) => (tagFilter = ids)} /></div>
+        <select bind:value={arrived} aria-label={t('docs.arrival')}>
+          <option value="">{t('docs.arrivalAll')}</option>
+          {#each arrivals as a (a)}<option value={a}>{t('docs.arrival.' + a)}</option>{/each}
+        </select>
         <input class="q" type="search" bind:value={query} oninput={onSearch} placeholder={t('docs.search')} aria-label={t('docs.search')} />
         {#if inboxFiltersSet}
           <button class="clearfilters" onclick={clearFilters} title={t('docs.clearFilters')}><Icon name="close" size={16} /><span>{t('docs.clearFilters')}</span></button>
@@ -831,8 +845,8 @@
     {#if !loading && visible.length === 0}
       <div class="empty dim">
         <Icon name="check" size={44} />
-        <p>{t('docs.inboxEmpty')}</p>
-        {#if inboxInfo}<button onclick={() => ongoto?.(inboxInfo.areaId, inboxInfo.path)}><Icon name="folder" size={16} /> {t('docs.openInboxFolder')}</button>{/if}
+        <p>{inboxFiltersSet ? t('docs.inboxNoMatch') : t('docs.inboxEmpty')}</p>
+        {#if inboxFiltersSet}<button onclick={clearFilters}><Icon name="close" size={16} /> {t('docs.clearFilters')}</button>{:else if inboxInfo}<button onclick={() => ongoto?.(inboxInfo.areaId, inboxInfo.path)}><Icon name="folder" size={16} /> {t('docs.openInboxFolder')}</button>{/if}
       </div>
     {/if}
     {#if layout === 'tiles'}
@@ -844,6 +858,7 @@
           doc={d}
           {areas}
           isAdmin={me?.isAdmin}
+          added={showAdded ? addedText(d) : ''}
           onfiled={() => filed(d)}
           onopen={(doc) => onopen?.(doc, visible)}
           onopenother={(o) => onopen?.(o, [o])}
@@ -883,6 +898,7 @@
                 </button>
               </th>
             {/each}
+            {#if showAdded}<th class="date"><button class="sorter on" onclick={() => setSort('added')}>{sortLabel('added')}<Icon name={desc ? 'chevron-down' : 'chevron-right'} size={14} /></button></th>{/if}
             {#if docData.types.length}<th class="doctype">{t('doctypes.type')}</th>{/if}
             <th>{t('docs.tags')}</th>
             <th class="where">{t('files.location')}</th>
@@ -901,10 +917,11 @@
                 {#if d.duplicateOf}<span class="badge dup" title={t('docs.duplicateOf', { name: d.duplicateOf.title || d.duplicateOf.path })}>{t('docs.duplicate')}</span>{/if}
                 {#if d.ocr === 'failed'}<span class="badge dup" title={ocrReasonText(d, t) || t('docs.ocrFailed')}>{t('docs.ocrFailedShort')}</span>{/if}
                 <NoteMark note={d.note} />
-                <span class="m dim">{metaLine(d)}</span>
+                <span class="m dim">{metaLine(d)}{#if showAdded && d.addedAt}{' '}({sortLabel('added')} {addedText(d)}){/if}</span>
               </td>
               <td class="correspondent">{correspondentName[d.correspondentId] ?? ''}</td>
               <td class="date">{formatDocDate(d.date)}</td>
+              {#if showAdded}<td class="date">{addedText(d)}</td>{/if}
               {#if docData.types.length}<td class="doctype">{typeName[d.docTypeId] ?? ''}</td>{/if}
               <td class="tags"><div class="chips"><TagChips ids={d.tagIds} small /></div></td>
               <td class="where dim">{place(d)}</td>
@@ -973,6 +990,7 @@
         <button class="info" onclick={(e) => clickDoc(e, d, list)} ondblclick={() => onopen?.(d, list)}>
           <span class="t">{docTitle(d)}</span>
           <span class="m dim">{metaLine(d)}{#if d.note}{' '}<NoteMark note={d.note} />{/if}</span>
+          {#if showAdded && d.addedAt}<span class="added dim" title={t('docdetails.added')}><Icon name="clock" size={13} />{addedText(d)}</span>{/if}
         </button>
         {#if d.tagIds?.length}<div class="chips"><TagChips ids={d.tagIds} small /></div>{/if}
       </div>
@@ -1390,6 +1408,15 @@
   .tile .badges .badge {
     margin: 0;
     background: var(--surface);
+  }
+
+  .added {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    font-size: 0.8rem;
+    white-space: nowrap;
   }
 
   .tile .info {

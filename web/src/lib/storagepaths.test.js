@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { insertAt, placeholderToken, layoutOf, docsPrefKey, tileWidth, storagePathName, placeholders, autoStoragePath, soleStoragePath, targetPreviewRequest, targetKey, targetDisplay, storagePathChoices, storagePathUses } from './storagepaths.js'
+import { insertAt, placeholderToken, layoutOf, docsPrefKey, docsSortDefault, tileWidth, storagePathName, placeholders, autoStoragePath, soleStoragePath, targetPreviewRequest, targetKey, targetDisplay, storagePathChoices, storagePathUses } from './storagepaths.js'
 
 describe('storage paths', () => {
   it('inserts a placeholder at the selection', () => {
@@ -27,6 +27,13 @@ describe('storage paths', () => {
     expect(tileWidth('xlarge')).toBeGreaterThan(tileWidth('large'))
     expect(storagePathName([{ id: 2, name: 'Rechnungen' }], 2)).toBe('Rechnungen')
     expect(storagePathName([], 2)).toBe('')
+  })
+})
+
+describe('docsSortDefault', () => {
+  it('starts an inbox with the newest arrivals and everything else by date', () => {
+    expect(docsSortDefault(true)).toEqual({ view: 'list', sort: 'added', desc: true })
+    expect(docsSortDefault(null).sort).toBe('date')
   })
 })
 

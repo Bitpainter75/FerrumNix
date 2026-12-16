@@ -1918,4 +1918,11 @@ CREATE TRIGGER doc_notes_delete AFTER DELETE ON documents WHEN old.note <> '' BE
 	DELETE FROM doc_notes_fts WHERE rowid = old.id;
 END;
 `,
+
+	// 58: Eingänge stehen ab jetzt nach Ankunft (Issue 34). Bis hierher ließ sich ein Eingang nicht
+	// sortieren; "date" steht nur in den Einträgen, weil die Wahl von Karten oder Kacheln die
+	// damalige feste Sortierung mitspeicherte. Eine eigene Wahl kann es also noch nicht sein.
+	`
+UPDATE folder_views SET sort = 'added', sort_desc = 1 WHERE area_id = 0 AND path = 'docs:inbox' AND sort = 'date';
+`,
 }
