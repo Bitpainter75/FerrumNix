@@ -540,11 +540,14 @@ func (m *Module) trashCopy(ctx context.Context, root *os.Root, a Area, p string,
 		return err
 	}
 	defer src.Close()
-	if err := root.MkdirAll(internalDir+"/trash", 0o750); err != nil {
+	if err := root.MkdirAll(trashDir, 0o750); err != nil {
 		return err
 	}
 	trashName := randomName()
-	dstPath := internalDir + "/trash/" + trashName
+	// Solange die Kopie entsteht, hält recoverTrash sie nicht für verwaist.
+	m.trashBusy.Store(trashName, true)
+	defer m.trashBusy.Delete(trashName)
+	dstPath := trashDir + "/" + trashName
 	dst, err := root.OpenFile(dstPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
 	if err != nil {
 		return err

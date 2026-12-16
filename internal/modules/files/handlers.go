@@ -957,7 +957,7 @@ func (m *Module) handleDelete(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, err)
 		return
 	}
-	if err := root.MkdirAll(internalDir+"/trash", 0o750); err != nil {
+	if err := root.MkdirAll(trashDir, 0o750); err != nil {
 		root.Close()
 		m.fail(w, err)
 		return
@@ -1007,7 +1007,7 @@ func (m *Module) handleDelete(w http.ResponseWriter, r *http.Request) {
 // weg. userID 0 heißt: vom System gelöscht (etwa das Bild,
 // aus dem die Texterkennung ein PDF gemacht hat). Die Rechte prüft der Aufrufer.
 func (m *Module) moveToTrash(ctx context.Context, root *os.Root, a Area, clean string, userID int64) error {
-	if err := root.MkdirAll(internalDir+"/trash", 0o750); err != nil {
+	if err := root.MkdirAll(trashDir, 0o750); err != nil {
 		return err
 	}
 	st, err := root.Lstat(clean)
@@ -1021,40 +1021,33 @@ func (m *Module) moveToTrash(ctx context.Context, root *os.Root, a Area, clean s
 	if err := checkNoSymlink(root, clean); err != nil {
 		return err
 	}
+	// Ab hier läuft alles zu Ende, auch wenn die Anfrage abbricht: Platte und Datenbank müssen
+	// zusammenpassen (trashsafe.go).
+	ctx = context.WithoutCancel(ctx)
 	trashName := randomName()
-	if err := root.Rename(clean, internalDir+"/trash/"+trashName); err != nil {
+	m.trashBusy.Store(trashName, true)
+	defer m.trashBusy.Delete(trashName)
+	dst, note := trashDir+"/"+trashName, trashDir+"/"+trashName+trashNoteExt
+	if err := writeTrashNote(root, trashName, clean); err != nil {
+		// Ohne Platz für die Notiz muss Löschen trotzdem gehen.
+		m.log.Warn("trash note", "area", a.ID, "error", fsErrDetail(err))
+	}
+	if err := root.Rename(clean, dst); err != nil {
+		root.Remove(note)
 		return err
 	}
-	tx, err := m.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO trash(area_id, orig_path, trash_name, is_dir, size, deleted_at, deleted_by)
-		VALUES(?, ?, ?, ?, ?, ?, ?)`, a.ID, clean, trashName, st.IsDir(), size, m.now().Unix(), nullID(userID))
-	if err != nil {
-		tx.Rollback()
-		return err
-	}
-	trashID, _ := res.LastInsertId()
-	// Versionen, Dokumente, Lesestände und Kategorien von E-Books gehen mit in den Papierkorb und hängen ab
-	// jetzt an diesem Eintrag.
-	for _, table := range []string{"file_versions", "documents", "book_progress", "book_annotations", "book_category_items", "photo_marks", "photo_keyword_items"} {
-		if _, err := tx.ExecContext(ctx, "UPDATE "+table+" SET trash_id = ? WHERE trash_id IS NULL AND area_id = ? AND "+pathMatch,
-			trashID, a.ID, clean, clean, clean); err != nil {
-			tx.Rollback()
+	if err := m.recordTrash(ctx, a.ID, clean, trashName, st.IsDir(), size, userID, true); err != nil {
+		if back := putBack(root, dst, clean); back != nil {
+			// Die Notiz bleibt: recoverTrash macht die Datei im Papierkorb sichtbar.
+			m.log.Error("put back after database error", "area", a.ID, "error", fsErrDetail(back))
 			return err
 		}
-	}
-	// Rechte, Freigaben und Seiten werden geparkt und danach aus den aktiven Tabellen entfernt.
-	if err := parkRecords(ctx, tx, trashID, a.ID, clean); err != nil {
-		tx.Rollback()
+		root.Remove(note)
+		m.reindex(a, clean)
 		return err
 	}
-	if err := dropPaths(ctx, tx, a.ID, clean); err != nil {
-		tx.Rollback()
-		return err
-	}
-	return tx.Commit()
+	root.Remove(note)
+	return nil
 }
 
 type trashItem struct {
@@ -1181,12 +1174,16 @@ func (m *Module) handleTrashRestore(w http.ResponseWriter, r *http.Request) {
 	}
 	name := uniqueName(lastSegment(it.OrigPath), func(n string) bool { return exists(root, join(parent, n)) })
 	dst := join(parent, name)
-	if err := root.Rename(internalDir+"/trash/"+it.trashName, dst); err != nil {
+	if err := root.Rename(trashDir+"/"+it.trashName, dst); err != nil {
 		m.fail(w, err)
 		return
 	}
-	skipped, err := m.restoreRecords(r.Context(), a.ID, it, dst)
+	// Wie beim Löschen: läuft zu Ende, und ohne Datenbank geht die Datei zurück in den Papierkorb.
+	skipped, err := m.restoreRecords(context.WithoutCancel(r.Context()), a.ID, it, dst)
 	if err != nil {
+		if back := putBack(root, dst, trashDir+"/"+it.trashName); back != nil {
+			m.log.Error("back to trash after database error", "area", a.ID, "error", fsErrDetail(back))
+		}
 		m.fail(w, err)
 		return
 	}
@@ -1296,39 +1293,12 @@ func (m *Module) removeTrashItem(ctx context.Context, a Area, it trashItem) erro
 		return err
 	}
 	defer root.Close()
-	if err := root.RemoveAll(internalDir + "/trash/" + it.trashName); err != nil {
+	if err := root.RemoveAll(trashDir + "/" + it.trashName); err != nil {
 		return err
 	}
-	if _, err := m.db.ExecContext(ctx, "DELETE FROM trash WHERE id = ?", it.ID); err != nil {
-		return err
-	}
-	// Endgültig gelöscht: auch die früheren Stände gehen, und zwar genau die dieses Eintrags.
-	// Versionen einer neuen Datei am alten Pfad bleiben unberührt.
-	if _, err = m.db.ExecContext(ctx, "DELETE FROM file_versions WHERE trash_id = ?", it.ID); err != nil {
-		return err
-	}
-	// Ebenso die Dokumenteinträge samt Schlagworten. Geparkte Rechte, Freigaben und Seiten
-	// sind schon mit dem Papierkorbeintrag gegangen (Fremdschlüssel).
-	if _, err = m.db.ExecContext(ctx, "DELETE FROM documents WHERE trash_id = ?", it.ID); err != nil {
-		return err
-	}
-	// Lesestände und Markierungen von E-Books dieses Eintrags.
-	if _, err = m.db.ExecContext(ctx, "DELETE FROM book_progress WHERE trash_id = ?", it.ID); err != nil {
-		return err
-	}
-	if _, err = m.db.ExecContext(ctx, "DELETE FROM book_annotations WHERE trash_id = ?", it.ID); err != nil {
-		return err
-	}
-	// Ebenso die Zuordnungen zu Kategorien der Bücher.
-	if _, err = m.db.ExecContext(ctx, "DELETE FROM book_category_items WHERE trash_id = ?", it.ID); err != nil {
-		return err
-	}
-	// Markierungen und Stichwörter der Fotos dieses Eintrags.
-	if _, err = m.db.ExecContext(ctx, "DELETE FROM photo_marks WHERE trash_id = ?", it.ID); err != nil {
-		return err
-	}
-	_, err = m.db.ExecContext(ctx, "DELETE FROM photo_keyword_items WHERE trash_id = ?", it.ID)
-	return err
+	// Endgültig gelöscht. Scheitert die Datenbank, bleibt der Eintrag und der nächste Versuch
+	// räumt ihn ab.
+	return deleteTrashRows(ctx, m.db, it.ID)
 }
 
 // restoreRecords nimmt einen Eintrag aus dem Papierkorb und hängt seine Versionen, Dokumente,
@@ -1344,7 +1314,7 @@ func (m *Module) restoreRecords(ctx context.Context, areaID int64, it trashItem,
 		tx.Rollback()
 		return nil, err
 	}
-	for _, table := range []string{"file_versions", "documents", "book_progress", "book_annotations", "book_category_items", "photo_marks", "photo_keyword_items"} {
+	for _, table := range trashTables {
 		if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET trash_id = NULL, path = ? || substr(path, length(?) + 1)
 			WHERE trash_id = ?`, dst, it.OrigPath, it.ID); err != nil {
 			tx.Rollback()

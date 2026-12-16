@@ -21,6 +21,7 @@ const (
 	Note          Key = "note"          // Datei des Notizzettels in der Übersicht
 	MailDone      Key = "mailDone"      // IMAP-Ordner für abgerufene Mails
 	Restored      Key = "restored"      // Ordner einer Wiederherstellung aus dem Backup
+	Recovered     Key = "recovered"     // Datei im Papierkorb, deren Name verloren ging, {} ist eine Kennung
 	Former        Key = "former"        // Bereich eines gelöschten Kontos, {} ist der Benutzername
 	FormerAccount Key = "formerAccount" // dasselbe, wenn nur die Nummer bekannt ist
 	Edited        Key = "edited"        // bearbeitete Kopie einer Datei
@@ -48,6 +49,8 @@ var table = map[Key]map[string]string{
 		"it": "Consume/Elaborato", "pt": "Consume/Processado", "pl": "Consume/Przetworzone", "sv": "Consume/Klart", "da": "Consume/Behandlet"},
 	Restored: {"de": "Wiederhergestellt {}", "en": "Restored {}", "nl": "Hersteld {}", "fr": "Restauré {}", "es": "Restaurado {}",
 		"it": "Ripristinato {}", "pt": "Restaurado {}", "pl": "Przywrócone {}", "sv": "Återställt {}", "da": "Gendannet {}"},
+	Recovered: {"de": "Wiedergefunden {}", "en": "Recovered {}", "nl": "Teruggevonden {}", "fr": "Retrouvé {}", "es": "Recuperado {}",
+		"it": "Ritrovato {}", "pt": "Recuperado {}", "pl": "Odzyskane {}", "sv": "Återfunnen {}", "da": "Genfundet {}"},
 	Former: {"de": "Ehemals {}", "en": "Former {}", "nl": "Voormalig {}", "fr": "Ancien compte {}", "es": "Antigua cuenta {}",
 		"it": "Ex {}", "pt": "Antiga conta {}", "pl": "Dawne konto {}", "sv": "Tidigare {}", "da": "Tidligere {}"},
 	FormerAccount: {"de": "Ehemals Konto {}", "en": "Former account {}", "nl": "Voormalig account {}", "fr": "Ancien compte {}", "es": "Antigua cuenta {}",

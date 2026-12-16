@@ -38,6 +38,12 @@ type Module struct {
 	now    func() time.Time
 	kick   chan struct{}
 
+	// Papierkorb (trashsafe.go): Namen, die gerade entstehen; eine Suche nach Dateien ohne
+	// Eintrag zur Zeit; Bereiche, für die das Log sie schon genannt hat.
+	trashBusy sync.Map
+	trashMu   sync.Mutex
+	trashTold sync.Map
+
 	shareZips zipCounter // laufende ZIP-Dateien über Freigabelinks
 
 	// Vorschaubilder: Zwischenspeicher, Grenze für gleichzeitiges Dekodieren, pdftoppm.
@@ -207,6 +213,9 @@ func (m *Module) Jobs() []jobs.Job {
 			Interval:     15 * time.Minute,
 			IntervalFunc: m.cfg().Minutes(settings.ScanMinutes),
 			Run: func(ctx context.Context) (string, error) {
+				if err := m.recoverTrash(ctx); err != nil && ctx.Err() == nil {
+					m.log.Warn("trash recovery", "error", err)
+				}
 				n, err := m.index.ScanAll(ctx)
 				return fmt.Sprintf("%d changes indexed", n), err
 			},
@@ -256,6 +265,9 @@ func (m *Module) Start(ctx context.Context) {
 	m.opsCtx = ctx
 	m.opsMu.Unlock()
 	go func() {
+		if err := m.recoverTrash(ctx); err != nil && ctx.Err() == nil {
+			m.log.Warn("trash recovery", "error", err)
+		}
 		if _, err := m.index.ScanAll(ctx); err != nil && ctx.Err() == nil {
 			m.log.Warn("initial file scan", "error", err)
 		}

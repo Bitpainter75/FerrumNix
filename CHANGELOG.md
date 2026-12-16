@@ -16,6 +16,7 @@
 - "Show in folder" now selects the file and scrolls to it, in grid and list and with two panes. This works from Photos (now also below the large picture), Documents, Books, Music, finished conversions, downloads in Watch, My shares and the wiki. Search results in Files have it in their context menu.
 - Books: damaged or manipulated comics (CBR, CB7) that would unpack endlessly are stopped now and no longer hold up other comics.
 - Enter now always confirms a question that has just opened; before, it could open the entry you had clicked last.
+- Trash: if the database cannot be written while you delete or restore something, the file now goes back to where it was and you see an error. Before, it could end up in the trash folder without showing in the trash. The same applies if FerrumNix stops in the middle of it: the file then shows up in the trash. Files lost this way earlier appear in the trash as "Recovered ..." for the full retention time, except in mounted server folders.
 
 ## 0.9.21
 
