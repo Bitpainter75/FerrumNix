@@ -27,13 +27,14 @@
   import { loadPrefs, cachedPrefs, rememberPref } from '../../lib/viewprefs.js'
   import { sectionPrefFrom } from '../../lib/sectionviews.js'
   import { arrivals, dateRanges, rangeDates, hasDocFilters, withoutFilter } from '../../lib/docsearch.js'
-  import { navigate } from '../../lib/router.svelte.js'
+  import { arrival, navigate } from '../../lib/router.svelte.js'
+  import { forgetSection, keepSection, openSection } from '../../lib/sectionmemory.svelte.js'
   import { createView, updateView, deleteView, viewBody, stateOf, sameState } from '../../lib/docviews.js'
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
   import { listDocs, docTitle, formatDocDate, bulkDocs, docThumbUrl, docThumbSrcset, ocrReasonText, docFileUrl } from '../../lib/docs.js'
   import { docData, skippedTagSuggestions, settleSaves, ensureDocData, reloadInboxes, reloadViews, reloadFacets } from '../../lib/docstore.svelte.js'
   import { emptied } from '../../lib/docbulk.js'
-  import { parentPath, thumbUrl, thumbSrcset, hasThumb, manageRoute } from '../../lib/files.js'
+  import { docsRoute, myInboxRoute, parentPath, thumbUrl, thumbSrcset, hasThumb, manageRoute } from '../../lib/files.js'
   import { sizesOf, edgeMax } from '../../lib/srcset.js'
   import { iconFor } from '../files/icons.js'
   import { t, errorText } from '../../lib/i18n.js'
@@ -45,7 +46,8 @@
   import { finePointer } from '../files/dnd.js'
   import { startDocDrag, endDocDrag, setDocDropHandler, docDropAction } from '../../lib/docdrag.svelte.js'
   import ContextMenu from '../files/ContextMenu.svelte'
-  import { hasSection } from '../../lib/navstate.svelte.js'
+  import { hasSection, nav } from '../../lib/navstate.svelte.js'
+  import { inboxNav } from '../../lib/appnav.js'
   import { calendarLink } from '../../lib/calendar.js'
   import { nextInInbox, skipReasons, skipText } from '../../lib/inboxfiling.js'
   import { jumpKeys, navIndex, navKeys, rangeKeys, revealItem } from '../../lib/gridnav.js'
@@ -100,7 +102,7 @@
   let desc = $state(true)
   let items = $state([])
   let total = $state(0)
-  let loading = $state(false)
+  let loading = $state(true)
   let error = $state('')
   let later = $state(new Set())
   let searchTimer
@@ -117,11 +119,10 @@
     ensureDocData()
     // Gemerkte Darstellung und Sortierung (viewprefs, Bereich 0, Schlüssel docs bzw.
     // docs:inbox); eine gespeicherte Ansicht bringt ihre eigene mit.
-    const apply = (list) => {
+    loadPrefs(0).then((list) => {
       if (!view) applyPref(list, prefKey)
-    }
-    apply(cachedPrefs(0))
-    loadPrefs(0).then(apply)
+      prefsReady = true
+    })
     // Andere Stellen (etwa der Betrachter nach dem Löschen) melden geänderte Dokumente: die
     // Liste neu laden, Filter und Darstellung bleiben (die Auswahl wird geleert).
     const changed = () => load(true)
@@ -196,81 +197,111 @@
     savePref()
   }
 
-  // Gespeicherte Ansicht: beim Öffnen ihre Filter übernehmen, genau einmal je Ansicht, damit
-  // danach geänderte Filter stehen bleiben (und "Ansicht aktualisieren" anbieten).
   let currentView = $derived(view ? docData.views.find((v) => v.id === view) : null)
-  let appliedView = null
-  $effect(() => {
-    const v = currentView
-    if (!v || appliedView === v.id) return
-    appliedView = v.id
-    const st = stateOf(v)
-    status = st.status
-    correspondent = st.correspondent
-    docType = st.type
-    tagFilter = st.tags
-    query = st.query
-    range = st.range
-    from = st.from
-    to = st.to
+
+  // Womit die Liste beginnt, entscheidet begin() einmal je Adresse und je gezieltem Link: mit den
+  // gemerkten Filtern (lib/sectionmemory.js), mit denen der gespeicherten Ansicht, mit dem Filter aus
+  // der linken Leiste oder ganz ohne. Danach geänderte Filter bleiben stehen (und bieten in einer
+  // Ansicht "Ansicht aktualisieren" an). Geladen wird erst, wenn feststeht, was gilt: Ansicht,
+  // Sortierung und, bei gemerkten Nummern, die Listen dazu.
+  let placed = $state.raw({ key: null, seq: -1 })
+  let prefsReady = $state(!!cachedPrefs(0))
+  let checkIds = $state(false)
+  let placeKey = $derived([inbox || '', view || '', presetTag || '', presetCorrespondent || '', presetType || ''].join(':'))
+  let ready = $derived(placed.key === placeKey && (view || prefsReady) && (!checkIds || docData.loaded))
+
+  // setFilters setzt alle Filter; was st nicht nennt, ist leer.
+  function setFilters(st = {}) {
+    status = st.status || ''
+    correspondent = st.correspondent || 0
+    docType = st.type || 0
+    tagFilter = [...(st.tags || [])]
+    query = st.query || ''
+    range = st.range || ''
+    from = st.from || ''
+    to = st.to || ''
+    duplicates = !!st.duplicates
+    ocrFailed = !!st.ocrFailed
+    arrived = st.arrived || ''
+  }
+
+  function setOrder(st) {
     sort = st.sort
     desc = st.desc
-    duplicates = st.duplicates
-    ocrFailed = st.ocrFailed
     layout = st.layout
-    untrack(() => load(true))
-  })
-  // Eingänge und "Alle Dokumente" merken ihre Darstellung getrennt: beim Wechsel zwischen ihnen
-  // und zurück aus einer gespeicherten Ansicht gilt die gemerkte des Ziels.
-  let lastKey = null
-  $effect(() => {
-    const key = prefKey
-    if (view) return
-    if (appliedView !== null || (lastKey !== null && lastKey !== key)) {
-      applyPref(cachedPrefs(0), key)
+  }
+
+  function begin(a) {
+    const kept = openSection(slot)
+    if (view) {
+      if (kept?.sort) setOrder(kept)
+      else if (currentView) setOrder(stateOf(currentView))
+      else return // Ansichten noch nicht geladen, oder es gibt sie nicht mehr (unten)
+      setFilters(kept?.sort ? { ...kept, query: kept.q } : stateOf(currentView))
+    } else {
+      setFilters(kept ? { ...kept, query: kept.q } : { tags: presetTag ? [presetTag] : [], correspondent: presetCorrespondent, type: presetType })
+      applyPref(cachedPrefs(0), prefKey)
     }
-    lastKey = key
-    appliedView = null
+    checkIds = tagFilter.length > 0 || !!correspondent || !!docType
+    placed = { key: placeKey, seq: a.seq }
+  }
+
+  let slot = $derived(inbox ? 'inbox' : 'docs')
+  $effect(() => {
+    const a = arrival.current
+    const key = placeKey
+    currentView
+    untrack(() => {
+      const moved = placed.key !== key
+      if (a.kind === 'keep' && placed.key !== null) {
+        if (!moved) return
+        placed = { key, seq: a.seq }
+        if (!view) applyPref(cachedPrefs(0), prefKey)
+      } else if (moved || (a.kind === 'link' && placed.seq !== a.seq)) begin(a)
+    })
   })
 
-  // Filter aus der linken Leiste: einmal je Adresse übernehmen; die übrigen Filter fallen weg,
-  // damit der Klick genau dieses Schlagwort bzw. diesen Korrespondenten zeigt.
-  let appliedPreset = ''
+  // Was es nicht mehr gibt, fällt weg: ein gelöschtes Schlagwort, ein Korrespondent, ein Typ, die
+  // gespeicherte Ansicht selbst und ein Eingang, zu dem die Navigation zurückführte.
   $effect(() => {
-    const key = view || inbox ? '' : `${presetTag || ''}:${presetCorrespondent || ''}:${presetType || ''}`
-    if (key === appliedPreset) return
-    appliedPreset = key
-    if (!key || key === '::') return
-    status = ''
-    query = ''
-    range = ''
-    from = ''
-    to = ''
-    duplicates = false
-    ocrFailed = false
-    tagFilter = presetTag ? [presetTag] : []
-    correspondent = presetCorrespondent || 0
-    docType = presetType || 0
+    if (!docData.loaded || !checkIds) return
+    untrack(() => {
+      const has = (list, id) => id === withoutFilter || list.some((x) => x.id === id)
+      if (!tagFilter.every((id) => has(docData.tags, id))) tagFilter = tagFilter.filter((id) => has(docData.tags, id))
+      if (correspondent && !has(docData.correspondents, correspondent)) correspondent = 0
+      if (docType && !has(docData.types, docType)) docType = 0
+      checkIds = false
+    })
   })
+  $effect(() => {
+    if (!docData.loaded || offline.active) return
+    const gone = view ? !docData.views.some((v) => v.id === view) : inbox && arrival.current.kind === 'menu' && !docData.inboxes.some((i) => i.id === inbox)
+    if (!gone) return
+    untrack(() => {
+      forgetSection(slot)
+      navigate(inbox && (nav.layout.inbox || nav.layout.bottom.includes(inboxNav)) ? myInboxRoute : docsRoute(), { replace: true })
+    })
+  })
+
+  keepSection(() => (placed.key === placeKey ? slot : ''), () => ({
+    path: docsRoute(inbox, view, { tag: presetTag, correspondent: presetCorrespondent, type: presetType }),
+    state: {
+      correspondent,
+      type: docType,
+      tags: tagFilter,
+      q: query,
+      ...(inbox ? { arrived } : { status, range, from, to, duplicates, ocrFailed, ...(view ? { sort, desc, layout } : { sort: '', desc: false, layout: '' }) }),
+    },
+  }))
 
   let inboxFiltersSet = $derived(!!correspondent || !!docType || tagFilter.length > 0 || !!query.trim() || !!arrived)
   let filtersSet = $derived(hasDocFilters({ status, correspondent, type: docType, tags: tagFilter, query, range, from, to, duplicates, ocrFailed }))
 
-  // clearFilters setzt alle Filter auf einmal zurück. Kam der Filter aus der linken Leiste
-  // (Adresse mit tag=, correspondent= oder type=), geht es zurück auf die schlichte Adresse.
+  // clearFilters setzt alle Filter auf einmal zurück. Kam der Filter aus der linken Leiste oder aus
+  // einer gespeicherten Ansicht, geht es zurück auf die schlichte Adresse.
   function clearFilters() {
-    status = ''
-    correspondent = 0
-    docType = 0
-    tagFilter = []
-    query = ''
-    range = ''
-    from = ''
-    to = ''
-    duplicates = false
-    ocrFailed = false
-    arrived = ''
-    if (!view && (presetTag || presetCorrespondent || presetType)) navigate('/m/files/docs')
+    setFilters()
+    if (view || presetTag || presetCorrespondent || presetType) navigate('/m/files/docs', { keep: true })
   }
 
   let tableState = $derived({ status, correspondent, type: docType, tags: tagFilter, query, range, from, to, sort, desc, duplicates, ocrFailed, layout })
@@ -282,8 +313,7 @@
     try {
       const created = await createView({ name: name.trim(), ...viewBody(tableState) })
       await reloadViews()
-      appliedView = created.id
-      onview?.(created.id)
+      navigate(docsRoute(null, created.id), { keep: true })
     } catch (err) {
       error = errorText(err)
     }
@@ -368,13 +398,17 @@
     duplicates
     ocrFailed
     arrived
-    untrack(() => load(true))
+    placed
+    if (ready) untrack(() => load(true))
   })
 
   // keep: Auswahl nach dem Neuladen behalten (nach dem Zuweisen von Angaben an mehrere
   // Dokumente, Patrick, 2026-12-10), soweit die Dokumente noch in der Liste stehen.
+  // Antworten älterer Abfragen gelten nicht mehr (run).
+  let run = 0
   async function load(reset, keep = false) {
     const prev = keep ? selected : null
+    const n = ++run
     loading = true
     error = ''
     // Die Meldung einer Massenbearbeitung gilt nur bis zum nächsten Laden (Filter, Sortierung).
@@ -412,6 +446,7 @@
         if (!more.items.length) break
         next = [...next, ...more.items]
       }
+      if (n !== run) return
       items = reset ? next : [...items, ...next]
       total = res.total
       if (reset) {
@@ -423,6 +458,7 @@
     } catch (err) {
       // Ohne Netz: eine offline gespeicherte Ansicht zeigt ihren letzten Stand.
       const stored = currentView && reset ? await offlineView(currentView.id).catch(() => null) : null
+      if (n !== run) return
       if (stored) {
         items = stored.items || []
         total = stored.total || items.length
@@ -432,7 +468,7 @@
         if (reset) items = []
       }
     } finally {
-      loading = false
+      if (n === run) loading = false
     }
   }
 
@@ -876,7 +912,8 @@
     {#if !loading && items.length === 0}
       <div class="empty dim">
         <Icon name="file-text" size={44} />
-        <p>{t('docs.empty')}</p>
+        <p>{filtersSet ? t('docs.noMatch') : t('docs.empty')}</p>
+        {#if filtersSet}<button onclick={clearFilters}><Icon name="close" size={16} /> {t('docs.clearFilters')}</button>{/if}
       </div>
     {:else if layout === 'tiles'}
       {@render tiles(items)}
@@ -1031,10 +1068,7 @@
     gap: 6px;
     padding: 6px 10px;
     border-radius: 999px;
-    color: var(--text-dim);
-  }
-
-  .clearfilters:hover {
+    border-color: var(--accent);
     color: var(--text);
   }
 

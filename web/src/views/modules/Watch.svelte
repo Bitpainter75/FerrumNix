@@ -4,7 +4,9 @@
   // Leiste mit den Filtern, in der Mitte die Liste, rechts das Detail der gewählten Beobachtung
   // (auf dem Handy als eigene Ansicht). Die Adresse hält die gewählte fest (/m/watch/<id>), so
   // führen auch Links aus Hinweisen direkt hin.
-  import { useSectionSearch, focusSearch } from '../../lib/searchstore.svelte.js'
+  import { useSectionSearch, focusSearch, setSearchText } from '../../lib/searchstore.svelte.js'
+  import { keepSection, onSectionLink, openSection } from '../../lib/sectionmemory.svelte.js'
+  import FilterBar from '../FilterBar.svelte'
   import { onMount, untrack } from 'svelte'
   import AppFrame from '../AppFrame.svelte'
   import Icon from '../Icon.svelte'
@@ -50,8 +52,10 @@
   let loaded = $state(false)
   let areas = $state([])
   let error = $state('')
-  let filter = $state('all')
-  let query = $state('')
+  // Filter wie beim letzten Verlassen (lib/sectionmemory.js).
+  const kept = openSection('watch')
+  let filter = $state(kept?.filter || 'all')
+  let query = $state(kept?.q || '')
   let dialog = $state(null)
   // Sortierung der Liste, je Konto gemerkt (viewprefs, Schlüssel watch); die früher nur im
   // Browser gemerkte Wahl (fnx-watch-sort) dient als Vorgabe, bis der Server einen Stand hat.
@@ -79,7 +83,22 @@
   // Das Suchfeld oben sucht in diesem Bereich (lib/searchstore.svelte.js).
   $effect(() => useSectionSearch('watch', () => t('search.in', { area: t('watch.title') }), (v) => {
     query = v
-  }))
+  }, () => query))
+
+  keepSection('watch', () => ({ path: watchPath(), state: { filter, q: query } }))
+
+  function clearFilters() {
+    filter = 'all'
+    query = ''
+    setSearchText('')
+  }
+  // Ein Link aus einer Mitteilung zeigt die Beobachtung in der ganzen Liste.
+  onSectionLink('watch', clearFilters)
+
+  let filterChips = $derived([
+    ...(query.trim() ? [{ icon: 'search', label: t('bookmarks.searchFor', { q: query.trim() }), clear: () => ((query = ''), setSearchText('')) }] : []),
+    ...(filter !== 'all' ? [{ icon: filterIcons[filter], label: t('watch.filter.' + filter), clear: () => (filter = 'all') }] : []),
+  ])
 
   let loc = $derived(parseWatchRest(rest))
   let lang = $derived(currentLanguage())
@@ -141,7 +160,7 @@
 
   // Eine Beobachtung, die es nicht (mehr) gibt: zurück zur Liste.
   $effect(() => {
-    if (loc.id && loaded && !selected) untrack(() => navigate(watchPath()))
+    if (loc.id && loaded && !selected) untrack(() => navigate(watchPath(), { replace: true }))
   })
 
   // Öffnen setzt "gesehen".
@@ -156,11 +175,11 @@
   })
 
   function open(w) {
-    navigate(watchPath(w.id))
+    navigate(watchPath(w.id), { keep: true })
   }
 
   function closeDetail() {
-    navigate(watchPath())
+    navigate(watchPath(), { keep: true })
   }
 
   function setFilter(f) {
@@ -299,6 +318,7 @@
         </div>
       </div>
       </HeaderSlot>
+      <FilterBar items={filterChips} onclear={clearFilters} />
 
       {#if error}
         <p class="error">{error} <button class="plain" onclick={() => (error = '')}><Icon name="close" size={14} /></button></p>
@@ -313,6 +333,8 @@
               {#if !query && filter === 'all'}
                 <p class="small">{t('watch.emptyHint')}</p>
                 <button class="accent" onclick={() => (dialog = { kind: 'new' })}><Icon name="plus" size={16} /> {t('watch.new')}</button>
+              {:else}
+                <button onclick={clearFilters}>{t('photos.filter.clear')}</button>
               {/if}
             </div>
           {/if}

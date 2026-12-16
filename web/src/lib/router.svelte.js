@@ -14,9 +14,26 @@ export const route = {
   },
 }
 
+// arrival.current sagt, wie man zur offenen Adresse kam (lib/sectionmemory.js): kind reload, pop,
+// menu, keep oder link; seq zählt die Ankünfte. Der erste Aufruf der Seite gilt als Link, außer beim
+// Neuladen und wenn der Browser einen geschlossenen oder schlafenden Tab wiederherstellt.
+function firstKind() {
+  if (typeof performance === 'undefined' || typeof document === 'undefined') return 'link'
+  const type = performance.getEntriesByType?.('navigation')?.[0]?.type
+  return type === 'reload' || type === 'back_forward' || document.wasDiscarded ? 'reload' : 'link'
+}
+let arrivedBy = $state.raw({ seq: 0, kind: firstKind() })
+export const arrival = {
+  get current() {
+    return arrivedBy
+  },
+}
+
 // replace: true ersetzt den aktuellen Eintrag (Weiterleitungen wie /m/files auf den eigenen
-// Bereich), damit die Zurück-Taste nicht wieder auf der Weiterleitung landet.
-export function navigate(path, { replace = false } = {}) {
+// Bereich), damit die Zurück-Taste nicht wieder auf der Weiterleitung landet; die Art der Ankunft
+// bleibt. menu: aus der Navigation. keep: Wechsel innerhalb eines Bereichs, der seine Filter selbst
+// führt. Ohne Angabe ist es ein gezielter Link und zeigt sein Ziel ohne gemerkte Filter.
+export function navigate(path, { replace = false, menu = false, keep = false } = {}) {
   // Schließt eine Ebene gerade (lib/backlayer.js), erst nach ihrem Zurückgehen, sonst nähme es den
   // neuen Eintrag wieder weg.
   afterHistory(() => {
@@ -25,6 +42,7 @@ export function navigate(path, { replace = false } = {}) {
       else history.pushState(null, '', path)
     }
     lastPath = path
+    if (!replace) arrivedBy = { seq: arrivedBy.seq + 1, kind: menu ? 'menu' : keep ? 'keep' : 'link' }
     current = parseRoute(path)
   })
 }
@@ -36,6 +54,7 @@ if (typeof window !== 'undefined') {
     const now = location.pathname + location.search
     if (now === lastPath) return
     lastPath = now
+    arrivedBy = { seq: arrivedBy.seq + 1, kind: 'pop' }
     current = parseRoute(now)
   })
 }

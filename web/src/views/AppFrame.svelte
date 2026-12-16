@@ -27,6 +27,7 @@
   import { helpUrlForRoute, isHelpKey } from '../lib/help.js'
   import { uploads } from '../lib/uploads.svelte.js'
   import { accountPath, accountPagesFor } from '../lib/account.js'
+  import { clearSections, openFromMenu } from '../lib/sectionmemory.svelte.js'
 
   // navPanel: Name der Leistenbreite (panels.svelte.js); die Wiki-Ansicht hat eine eigene.
   // fitDesk: am Rechner füllt die Seite genau die Höhe des Fensters und rollt nur innen (Zwei-Fenster-
@@ -108,6 +109,7 @@
     const pending = pendingWrites()
     if (pending && !(await askConfirm(t('offline.logoutPending', { n: pending })))) return
     if (uploads.stats.active && !(await askConfirm(t('files.uploadLogout')))) return
+    clearSections()
     await forgetAll().catch(() => {})
     lockVault()
     clearAppBadge()
@@ -242,7 +244,7 @@
   <nav class="tabbar" aria-label={t('nav.all')}>
     {#each tabs as e (e.id)}
       {@const n = badgeCount(badgeOf(e, tabs), nav.fresh, railHere)}
-      <button class:here={tabHere === e.id} onclick={() => go(e.path)}>
+      <button class:here={tabHere === e.id} onclick={() => { drawer = false; openFromMenu(e, tabHere === e.id, tabs) }}>
         <span class="tab-ico"><Icon name={e.icon} size={22} />{#if n > 0}<span class="tab-badge">{badgeText(n)}</span>{/if}</span><span>{t(e.label)}</span>
       </button>
     {/each}

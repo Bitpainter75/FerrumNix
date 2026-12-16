@@ -7,7 +7,9 @@
   import SortMenu from '../SortMenu.svelte'
   import { useSectionViewPref } from '../../lib/sectionviews.js'
   import ToolMenu from '../ToolMenu.svelte'
-  import { useSectionSearch } from '../../lib/searchstore.svelte.js'
+  import { setSearchText, useSectionSearch } from '../../lib/searchstore.svelte.js'
+  import { keepSection, onSectionLink, openSection } from '../../lib/sectionmemory.svelte.js'
+  import FilterBar from '../FilterBar.svelte'
   import { untrack, onDestroy } from 'svelte'
   import Icon from '../Icon.svelte'
   import ContextMenu from '../files/ContextMenu.svelte'
@@ -32,16 +34,19 @@
   let { server, albumId = '', artistId = '', artistName = '' } = $props()
 
   const PAGE = 200
-  let q = $state('')
+  // Filter wie beim letzten Verlassen (lib/sectionmemory.js), sonst der Interpret aus der Adresse.
+  const kept = openSection('music', 'lyrionQ')
+  let restored = !!(kept && (kept.lyrionQ || kept.lyrionFav || kept.lyrionArtist))
+  let q = $state(kept?.lyrionQ || '')
   let sort = $state('added')
   let desc = $state(false)
-  let fav = $state(false)
-  let artist = $state('')
+  let fav = $state(!!kept?.lyrionFav)
+  let artist = $state(kept?.lyrionArtist || '')
   let artists = $state([])
   let unresolved = $state('') // Name ohne Treffer in der Liste der Interpreten
   let albums = $state([])
   let total = $state(0)
-  let loading = $state(false)
+  let loading = $state(true)
   let error = $state('')
   let message = $state('')
   let album = $state(null) // {album, tracks}
@@ -114,7 +119,10 @@
           loadedFor = key
           unresolved = ''
           albums = []
-          if (!ar && an) {
+          if (restored) {
+            restored = false
+            sortPref.ready.then(load)
+          } else if (!ar && an) {
             // Nur der Name: erst die Nummer suchen, dann filtern.
             pager.stop()
             loading = true
@@ -133,7 +141,7 @@
             })
           } else {
             artist = ar
-            load()
+            sortPref.ready.then(load)
           }
         }
       }
@@ -163,11 +171,40 @@
   $effect(() => useSectionSearch('lyrion', () => t('search.in', { area: server?.name || 'Lyrion' }), (v) => {
     q = v
     onsearch()
-  }))
+  }, () => q))
 
   function go(params) {
-    navigate('/music?' + new URLSearchParams({ lyrion: String(server.id), ...params }))
+    navigate('/music?' + new URLSearchParams({ lyrion: String(server.id), ...params }), { keep: true })
   }
+
+  keepSection('music', () => ({ state: { lyrionQ: q, lyrionFav: fav, lyrionArtist: String(artist || '') } }))
+
+  function clearFilters() {
+    q = ''
+    fav = false
+    artist = ''
+    setSearchText('')
+    load()
+  }
+
+  // Gezielter Link auf die offene Liste: ohne die alten Filter (ein Interpret lädt sich selbst).
+  onSectionLink('music', () => {
+    if (albumId || !(q || fav || artist)) return
+    q = ''
+    fav = false
+    artist = artistId
+    setSearchText('')
+    if (!artistName) load()
+  })
+
+  let filterChips = $derived.by(() => {
+    const out = []
+    const add = (on, icon, label, clear) => on && out.push({ icon, label, clear: () => (clear(), load()) })
+    add(q.trim(), 'search', t('bookmarks.searchFor', { q: q.trim() }), () => ((q = ''), setSearchText('')))
+    add(fav, 'star', t('lyrion.favorites'), () => (fav = false))
+    add(artist, 'users', artists.find((x) => String(x.id) === String(artist))?.name || t('lyrion.artist'), () => (artist = ''))
+    return out
+  })
 
   let onDevice = $derived(!!player.remote && player.remote.server === server.id)
 
@@ -319,11 +356,12 @@
       <button onclick={() => (mirror = true)} title={t('lyrion.mirror')}><Icon name="download" size={16} /><span class="lbl">{t('lyrion.mirror')}</span></button>
     {/snippet}
   </PageBar>
+  <FilterBar items={filterChips} onclear={clearFilters} />
 
   {#if loading && !albums.length}
     <p class="dim">{t('app.loading')}</p>
   {:else if !albums.length && !error}
-    <div class="empty card"><Icon name="disc" size={44} /><p>{unresolved ? t('lyrion.artistNotFound', { name: unresolved }) : q || fav || artist ? t('music.noneFiltered') : t('lyrion.noAlbums')}</p></div>
+    <div class="empty card"><Icon name="disc" size={44} /><p>{unresolved ? t('lyrion.artistNotFound', { name: unresolved }) : filterChips.length ? t('music.noneFiltered') : t('lyrion.noAlbums')}</p>{#if unresolved || filterChips.length}<button onclick={clearFilters}>{t('photos.filter.clear')}</button>{/if}</div>
   {:else if albums.length}
     <p class="dim small">{t('music.albumsCount', { n: total })}</p>
     <!-- Pfeiltasten (lib/listnav.js): nur Fokus, Enter öffnet das Album. -->

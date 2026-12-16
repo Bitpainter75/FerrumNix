@@ -43,13 +43,15 @@ export function sectionPrefFrom(list, key, defaults) {
 // useSectionViewPref meldet einen Bereich an: apply(pref) kommt sofort mit dem bekannten Stand
 // (oder der Vorgabe) und noch einmal, wenn der Stand vom Server da ist, solange der Nutzer bis
 // dahin nichts geändert hat. save(teil) übernimmt Änderungen (view, sort, desc), merkt sie sofort
-// im Speicher und speichert sie gedrosselt auf dem Server; ohne Netz bleiben sie lokal.
+// im Speicher und speichert sie gedrosselt auf dem Server; ohne Netz bleiben sie lokal. ready ist
+// erfüllt, sobald ein Stand bekannt ist: wer damit wartet, lädt nicht zweimal.
 export function useSectionViewPref(key, defaults, apply) {
   if (!sectionViewKeys[key]) throw new Error('unknown view key: ' + key)
   let current = sectionPrefFrom(cachedPrefs(0), key, defaults)
   let touched = false
   apply?.({ ...current })
-  loadPrefs(0).then((list) => {
+  const known = !!cachedPrefs(0)
+  const loaded = loadPrefs(0).then((list) => {
     if (touched) return
     const next = sectionPrefFrom(list, key, defaults)
     if (next.view === current.view && next.sort === current.sort && next.desc === current.desc) return
@@ -57,6 +59,7 @@ export function useSectionViewPref(key, defaults, apply) {
     apply?.({ ...current })
   })
   return {
+    ready: known ? Promise.resolve() : loaded,
     get current() {
       return { ...current }
     },

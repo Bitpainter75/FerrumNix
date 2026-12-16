@@ -8,7 +8,10 @@
   import { onMount, tick, untrack } from 'svelte'
   import { onDestroy } from 'svelte'
   import FolderTabs from '../files/FolderTabs.svelte'
-  import { globalSearch, setSearchText, focusSearch } from '../../lib/searchstore.svelte.js'
+  import { clearSearchField, globalSearch, setSearchText, focusSearch, takeSubmittedSearch } from '../../lib/searchstore.svelte.js'
+  import { keepSection, openSection } from '../../lib/sectionmemory.svelte.js'
+  import { slotOfRoute } from '../../lib/sectionmemory.js'
+  import FilterBar from '../FilterBar.svelte'
   import { setPageStatus } from '../../lib/statusbar.svelte.js'
   import { loadTabs, saveTabs, initialTabs, addTab, closeTab, activateTab, updateActive, pruneTabs, activeTab } from '../../lib/foldertabs.js'
   import AppFrame from '../AppFrame.svelte'
@@ -45,11 +48,11 @@
   import { startDrag, currentDrag, endDrag, finePointer } from '../files/dnd.js'
   import { iconFor } from '../files/icons.js'
   import { get, post } from '../../lib/api.js'
-  import { docData } from '../../lib/docstore.svelte.js'
+  import { docData, ensureDocData } from '../../lib/docstore.svelte.js'
   import { docViewerItem, docEditKind, bulkDocs, getDocById } from '../../lib/docs.js'
   import { t, errorText, currentLanguage } from '../../lib/i18n.js'
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
-  import { navigate } from '../../lib/router.svelte.js'
+  import { arrival, navigate, route } from '../../lib/router.svelte.js'
   import { loadPref, savePref } from '../../lib/theme.js'
   import { viewKeyFor, resolveViewPref, cachedPrefs, loadPrefs, rememberPref, forgetPrefs } from '../../lib/viewprefs.js'
   import { showInFolder } from '../../lib/reveal.js'
@@ -161,14 +164,74 @@
   const searchKindIcons = { image: 'image', video: 'video', audio: 'audio', document: 'file-text' }
   let bookmarkHits = $state([])
   let searchTimer
+  // Eine wiedergeholte Suche läuft noch: bis dahin steht weder der Ordner noch "Nichts gefunden" da.
+  let finding = $state(false)
   // Das Suchfeld sitzt im Rahmen (SearchField); die Ablage übernimmt bei jeder Eingabe das Wort.
+  let seenInput = untrack(() => globalSearch.seq)
   $effect(() => {
-    globalSearch.seq
+    const n = globalSearch.seq
+    if (n === seenInput) return
+    seenInput = n
     untrack(() => {
+      takeSubmittedSearch()
       query = globalSearch.query
       onSearchInput()
     })
   })
+
+  // Suche und Art wie beim letzten Verlassen (lib/sectionmemory.js), getrennt für Dateien, Dokumente
+  // und Eingang. Der zuletzt offene Ordner gehört nicht dazu.
+  let slot = $derived(slotOfRoute(route.current) || 'files')
+  function startFind(find, kind = '') {
+    clearTimeout(searchTimer)
+    if (!find.trim()) {
+      if (query || hits) clearFind()
+      return
+    }
+    query = find
+    searchKind = kind
+    setSearchText(find)
+    hits = []
+    finding = true
+    // Filterwörter (tag:Name) brauchen die Listen der Sicht Dokumente.
+    ensureDocData().then(search).finally(() => (finding = false))
+  }
+  function clearFind() {
+    clearTimeout(searchTimer)
+    query = ''
+    searchKind = ''
+    hits = null
+    bookmarkHits = []
+    setSearchText('')
+  }
+  let seenArrival = untrack(() => arrival.current.seq)
+  let seenSlot = untrack(() => slot)
+  untrack(() => {
+    const kept = openSection(slot)
+    const asked = takeSubmittedSearch()
+    startFind(asked ?? kept?.find ?? '', asked === null ? kept?.findKind : '')
+  })
+  // Erst nach dem Abmelden des vorigen Bereichs, der das Feld dabei leert.
+  onMount(() => setSearchText(query))
+  $effect(() => {
+    const a = arrival.current
+    const here = slot
+    untrack(() => {
+      const moved = here !== seenSlot
+      if (!moved && a.seq === seenArrival) return
+      seenArrival = a.seq
+      seenSlot = here
+      // Innerhalb der Ablage zurück: die Suche bleibt, wie sie ist.
+      if (!moved && (a.kind === 'pop' || a.kind === 'keep')) return
+      const kept = openSection(here)
+      startFind(kept?.find || '', kept?.findKind)
+    })
+  })
+  keepSection(() => slot, () => ({ path: slot === 'files' ? '/' : '', state: { find: query.trim() ? query : '', findKind: searchKind } }))
+  onMount(() => clearSearchField)
+
+  // Art und Filterwörter stehen als eigene Knöpfe unter der Zeile.
+  let findChips = $derived(hits !== null && query.trim() ? [{ icon: 'search', label: t('bookmarks.searchFor', { q: query.trim() }), clear: clearFind }] : [])
 
   let dragging = $state(false)
   let viewer = $state(null)
@@ -1992,7 +2055,7 @@
             <strong>{t('files.kind.filter.' + loc.kind)}</strong>
           {:else if hits}
             <span class="crumb-ico"><Icon name="search" size={18} /></span>
-            <strong>{t('files.results', { n: hits.length + bookmarkHits.length })}</strong>
+            <strong>{finding ? t('app.loading') : t('files.results', { n: hits.length + bookmarkHits.length })}</strong>
           {:else}
             <span class="crumb-ico"><Icon name={area?.own ? 'home' : area?.kind === 'mount' ? 'hdd' : area?.kind === 'personal' ? 'share' : 'folder'} size={18} /></span>
             <button
@@ -2074,6 +2137,7 @@
             <TrashPage bind:this={trashPage} bind:count={trashCount} area={trashArea} {areas} {areaLabel} onchange={() => treeVersion++} ongo={go} />
           {/if}
         {:else if hits}
+          <FilterBar items={findChips} onclear={clearFind} />
           <div class="search-chips">
             {#each filterKinds as k (k)}
               <button class="schip kind" class:on={searchKind === k} aria-pressed={searchKind === k} onclick={() => toggleSearchKind(k)}>
@@ -2123,7 +2187,8 @@
               </span>
             </button>
           {:else}
-            {#if !bookmarkHits.length}<p class="dim empty-text">{t('files.noResults')}</p>{/if}
+            {#if finding}<p class="dim empty-text">{t('app.loading')}</p>
+            {:else if !bookmarkHits.length}<p class="dim empty-text">{t('files.noResults')}</p>{/if}
           {/each}
         {:else if items.length === 0}
           {#if !loading}

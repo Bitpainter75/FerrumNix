@@ -147,6 +147,16 @@ export function activeFilters(s) {
   return filterKeys.filter((k) => s[k] !== e[k])
 }
 
+// keptFilters: die Filter, die nicht in der Adresse stehen und je Tab gemerkt werden
+// (lib/sectionmemory.js). flat: ohne Unterordner.
+export const keptFilters = ({ q, from, to, camera, type, kind, sub }) => ({ q, from, to, camera, type, kind, flat: !sub })
+
+// withKept setzt gemerkte Filter in einen Zustand ein (null: keine).
+export function withKept(s, kept) {
+  const { flat = false, ...rest } = kept || keptFilters(emptyPhotoState())
+  return { ...s, ...rest, sub: !flat }
+}
+
 export function clearFilters(s) {
   const e = emptyPhotoState()
   const out = { ...s }

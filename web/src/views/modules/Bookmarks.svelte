@@ -6,7 +6,9 @@
   import SortMenu from '../SortMenu.svelte'
   import { useSectionViewPref } from '../../lib/sectionviews.js'
   import { nearEnd } from '../../lib/paging.js'
-  import { useSectionSearch, focusSearch } from '../../lib/searchstore.svelte.js'
+  import { useSectionSearch, focusSearch, setSearchText } from '../../lib/searchstore.svelte.js'
+  import { keepSection, onSectionLink, openSection } from '../../lib/sectionmemory.svelte.js'
+  import FilterBar from '../FilterBar.svelte'
   import { onMount, untrack } from 'svelte'
   import { offline, isMarked as offlineMarked, mark as offlineMark, unmark as offlineUnmark } from '../../lib/offlinestore.svelte.js'
   import { offlineBookmarks } from '../../lib/offline.js'
@@ -75,7 +77,7 @@
   let total = $state(0)
   let totalAll = $state(null)
   let unfiled = $state(null)
-  let loading = $state(false)
+  let loading = $state(true)
   let error = $state('')
   let selected = $state(new Set())
   let anchor = null
@@ -102,9 +104,11 @@
       order = p.desc ? 'desc' : 'asc'
     },
   )
-  let activeTags = $state([])
-  let query = $state('')
-  let q = $state('')
+  // Filter wie beim letzten Verlassen (lib/sectionmemory.js); der Ordner steht in der Adresse.
+  const kept = openSection('bookmarks')
+  let activeTags = $state(kept?.tags || [])
+  let query = $state(kept?.q || '')
+  let q = $state(kept?.q.trim() || '')
   let searchTimer
 
   let dialog = $state(null)
@@ -140,6 +144,9 @@
       ])
       folders = f
       tags = tg
+      // Gemerkte Schlagworte, die es nicht mehr gibt, fallen weg.
+      const known = activeTags.filter((a) => tg.some((x) => x.name.toLowerCase() === a.toLowerCase()))
+      if (known.length < activeTags.length) activeTags = known
       totalAll = all.total
       unfiled = none.total
     } catch (err) {
@@ -197,8 +204,12 @@
 
   onMount(loadSide)
 
-  // Neu laden, wenn Ordner, Schlagworte, Suche oder Sortierung wechseln.
+  // Neu laden, wenn Ordner, Schlagworte, Suche oder Sortierung wechseln; zuerst mit der gemerkten
+  // Sortierung, sonst käme die Liste zweimal.
+  let prefReady = $state(false)
+  viewPref.ready.then(() => (prefReady = true))
   $effect(() => {
+    if (!prefReady) return
     folder
     activeTags
     q
@@ -216,7 +227,7 @@
 
   // Ein Ordner, den es nicht (mehr) gibt: zurück zu allen.
   $effect(() => {
-    if (folder && folders.length && !folders.some((f) => f.id === folder)) untrack(() => navigate(bookmarksPath(null)))
+    if (folder && folders.length && !folders.some((f) => f.id === folder)) untrack(() => navigate(bookmarksPath(null), { replace: true }))
   })
 
   // Geteiltes vom Handy oder vom Bookmarklet: Dialog zum Anlegen gleich öffnen.
@@ -229,12 +240,12 @@
   function goFolder(f) {
     drawer = false
     activeTags = f === null ? [] : activeTags
-    navigate(bookmarksPath(f))
+    navigate(bookmarksPath(f), { keep: true })
   }
 
   function toggleTag(name) {
     drawer = false
-    if (tool) navigate(bookmarksPath(null))
+    if (tool) navigate(bookmarksPath(null), { keep: true })
     const has = activeTags.some((a) => a.toLowerCase() === name.toLowerCase())
     activeTags = has ? activeTags.filter((a) => a.toLowerCase() !== name.toLowerCase()) : [...activeTags, name]
   }
@@ -244,7 +255,27 @@
   $effect(() => useSectionSearch('bookmarks', () => t('search.in', { area: t('bookmarks.title') }), (v) => {
     query = v
     onSearchInput()
-  }))
+  }, () => query))
+
+  // Der Ordner bleibt die gemerkte Stelle, auch wenn gerade eine Seite der Werkzeuge offen ist.
+  let listPath = bookmarksPath(null)
+  keepSection('bookmarks', () => {
+    if (!tool && loc.view !== 'new') listPath = bookmarksPath(folder)
+    return { path: listPath, state: { q: query, tags: activeTags } }
+  })
+
+  function clearFilters() {
+    activeTags = []
+    query = ''
+    q = ''
+    setSearchText('')
+  }
+  onSectionLink('bookmarks', clearFilters)
+
+  let filterChips = $derived([
+    ...(q ? [{ icon: 'search', label: t('bookmarks.searchFor', { q }), clear: () => ((query = ''), (q = ''), setSearchText('')) }] : []),
+    ...activeTags.map((tag) => ({ icon: 'tag', label: tag, clear: () => toggleTag(tag) })),
+  ])
 
   function onSearchInput() {
     clearTimeout(searchTimer)
@@ -344,7 +375,7 @@
       if (wasShared.popup) {
         window.close()
       }
-      navigate(bookmarksPath(null))
+      navigate(bookmarksPath(null), { keep: true })
     }
     reload()
     if (b && !wasShared) selected = new Set([b.id])
@@ -355,7 +386,7 @@
     dialog = null
     if (wasShared) {
       if (wasShared.popup) window.close()
-      navigate(bookmarksPath(null))
+      navigate(bookmarksPath(null), { keep: true })
     }
   }
 
@@ -456,7 +487,7 @@
     if (!(await askConfirm(msg, { okLabel: t('bookmarks.delete'), danger: true }))) return
     try {
       await deleteFolder(node.id)
-      if (folder === node.id || isInside(folders, folder, node.id)) navigate(bookmarksPath(null))
+      if (folder === node.id || isInside(folders, folder, node.id)) navigate(bookmarksPath(null), { keep: true })
       reload()
     } catch (err) {
       error = errorText(err)
@@ -627,7 +658,7 @@
 
   function goTool(id) {
     drawer = false
-    navigate(bookmarkToolPath(id))
+    navigate(bookmarkToolPath(id), { keep: true })
   }
 
   async function toggleBookmarksOffline() {
@@ -696,10 +727,6 @@
         {:else}
           <strong class="place">{place}</strong>
         {/if}
-        {#each activeTags as tag (tag)}
-          <span class="chip"><Icon name="tag" size={12} />{tag}<button aria-label={t('bookmarks.removeTag')} onclick={() => toggleTag(tag)}><Icon name="close" size={12} /></button></span>
-        {/each}
-        {#if q}<span class="dim small">{t('bookmarks.searchFor', { q })}</span>{/if}
         <span class="dim small total">{t('bookmarks.count', { n: total })}</span>
       </div>
       <div class="tool-group card">
@@ -714,6 +741,7 @@
       </div>
     </div>
     </HeaderSlot>
+    <FilterBar items={filterChips} onclear={clearFilters} />
 
     {#if selected.size > 0}
       <div class="selbar card">
@@ -752,6 +780,8 @@
             <p>{q || activeTags.length ? t('bookmarks.noResults') : t('bookmarks.empty')}</p>
             {#if !q && !activeTags.length}
               <button class="accent" onclick={openNew}><Icon name="plus" size={16} /> {t('bookmarks.new')}</button>
+            {:else}
+              <button onclick={clearFilters}>{t('photos.filter.clear')}</button>
             {/if}
           </div>
         {/if}
@@ -963,26 +993,6 @@
 
   .total {
     margin-left: auto;
-  }
-
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 4px 2px 8px;
-    border-radius: 999px;
-    background: var(--accent-soft);
-    color: var(--accent);
-    font-size: 0.82rem;
-    font-weight: 600;
-  }
-
-  .chip button {
-    display: inline-flex;
-    padding: 2px;
-    border: none;
-    background: none;
-    color: inherit;
   }
 
   .selbar {

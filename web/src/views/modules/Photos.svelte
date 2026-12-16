@@ -26,8 +26,10 @@
   import { canShareLinks } from '../../lib/shares.js'
   import { MAX_SEND, canSendFiles, sendFiles, shareRefs } from '../../lib/photoshare.js'
   import { t, errorText, currentLanguage } from '../../lib/i18n.js'
-  import { navigate } from '../../lib/router.svelte.js'
-  import { useSectionSearch } from '../../lib/searchstore.svelte.js'
+  import { arrival, navigate } from '../../lib/router.svelte.js'
+  import { keepSection, openSection } from '../../lib/sectionmemory.svelte.js'
+  import FilterBar from '../FilterBar.svelte'
+  import { setSearchText, useSectionSearch } from '../../lib/searchstore.svelte.js'
   import { useSectionViewPref } from '../../lib/sectionviews.js'
   import { setHeaderActions } from '../../lib/headerbar.svelte.js'
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
@@ -37,6 +39,7 @@
   import { errorList } from '../../lib/progress.js'
   import { offline } from '../../lib/offlinestore.svelte.js'
   import { formatBytes } from '../../lib/format.js'
+  import { formatDocDate } from '../../lib/docs.js'
   import {
     photoLabels,
     labelOf,
@@ -67,6 +70,8 @@
     pathFor,
     activeFilters,
     clearFilters,
+    keptFilters,
+    withKept,
     pagesFor,
     rangeKeys,
     markKey,
@@ -87,9 +92,10 @@
   let lang = $derived(currentLanguage())
   let rootsPage = $derived(new URLSearchParams(query || '').get('tab') === 'roots')
 
-  // Zustand: Ansicht und Filter aus der Adresse, Sortierung aus den gemerkten Einstellungen.
+  // Zustand: Ansicht und Filter aus der Adresse, die übrigen Filter wie beim letzten Verlassen,
+  // Sortierung aus den gemerkten Einstellungen.
   // svelte-ignore state_referenced_locally
-  let s = $state(stateFromQuery(query))
+  let s = $state(withKept(stateFromQuery(query), openSection('photos')))
   let groups = $state.raw([])
   let items = $state.raw([])
   let total = $state(0)
@@ -177,6 +183,8 @@
   async function loadFacets() {
     try {
       facets = await getPhotoFacets()
+      // Ein gelöschtes Stichwort (gemerkt oder in einer alten Adresse) fällt weg.
+      if (s.keyword > 0 && !facets.keywords?.some((k) => k.id === s.keyword)) go({ ...s, keyword: 0 })
     } catch {
       // Die Leiste bleibt ohne Zahlen.
     }
@@ -216,7 +224,11 @@
   }
 
   onMount(() => {
-    load()
+    // Erst mit der gemerkten Sortierung laden, sonst käme die Liste zweimal.
+    pref.ready.then(() => {
+      mounted = true
+      load()
+    })
     const timer = setInterval(pollMeta, 4000)
     pollMeta()
     return () => clearInterval(timer)
@@ -247,7 +259,6 @@
   }
 
   let mounted = false
-  onMount(() => (mounted = true))
 
   // Sortierung und Ansicht je Konto gemerkt (viewprefs, Schlüssel photos).
   const pref = useSectionViewPref('photos', { view: 'day', sort: 'taken', desc: true }, (p) => {
@@ -258,18 +269,20 @@
     if (changed && mounted) load()
   })
 
-  // Andere Adresse (Leiste, Zurück im Browser): Filter und Ansicht übernehmen.
+  // Andere Adresse (Leiste, Zurück im Browser): Filter und Ansicht übernehmen; ein gezielter Link
+  // (auch das Symbol "Fotos" in der Navigation) nimmt die übrigen Filter weg.
+  let seen = untrack(() => arrival.current.seq)
   $effect(() => {
     const q = query
+    const a = arrival.current
     untrack(() => {
+      const fresh = a.kind === 'link' && a.seq !== seen
+      seen = a.seq
       if (new URLSearchParams(q || '').get('tab')) return
-      const next = stateFromQuery(q, { ...s, group: new URLSearchParams(q || '').get('view') ? s.group : pref.current.view })
-      next.q = s.q
-      next.from = s.from
-      next.to = s.to
-      next.camera = s.camera
-      next.type = s.type
-      next.kind = s.kind
+      const next = withKept(stateFromQuery(q, { ...s, group: new URLSearchParams(q || '').get('view') ? s.group : pref.current.view }), fresh ? null : keptFilters(s))
+      // "Unterordner einbeziehen" gilt für den gewählten Ordner, ein anderer beginnt wieder damit.
+      if (next.folderArea !== s.folderArea || next.folder !== s.folder) next.sub = true
+      if (fresh) setSearchText('')
       if (JSON.stringify(next) === JSON.stringify(s)) return
       s = next
       clearSelection()
@@ -284,12 +297,15 @@
       s.q = v
       clearTimeout(searchTimer)
       searchTimer = setTimeout(() => load(), 250)
-    }),
+    }, () => s.q),
   )
+
+  // Ohne Ansicht in der Adresse: die merkt sich das Konto (viewprefs).
+  keepSection('photos', () => ({ path: pathFor({ ...s, group: 'day' }), state: keptFilters(s) }))
 
   function go(next) {
     drawer = false
-    navigate(pathFor(next))
+    navigate(pathFor(next), { keep: true })
   }
 
   function setGroup(g) {
@@ -325,7 +341,8 @@
   function resetFilters() {
     // Selbst laden: Zeitraum, Kamera und Art stehen nicht in der Adresse, ein Wechsel der Adresse
     // allein lädt also nicht immer (und s ist hier schon der neue Stand).
-    s = clearFilters(s)
+    s = { ...clearFilters(s), q: '' }
+    setSearchText('')
     clearSelection()
     load()
     go(s)
@@ -696,7 +713,7 @@
   function filterItems() {
     const f = facets || {}
     const out = []
-    if (filtersOn) out.push({ icon: 'close', label: t('photos.filter.clear'), action: resetFilters }, { divider: true })
+    if (filtersOn || s.q) out.push({ icon: 'close', label: t('photos.filter.clear'), action: resetFilters }, { divider: true })
     out.push({ icon: 'heart', label: t('photos.filter.fav'), active: s.fav, action: () => setFilter({ fav: !s.fav }) })
     out.push({ section: t('photos.filter.date') })
     out.push({ icon: 'history', label: t('photos.discover.today'), active: s.today, action: () => setFilter({ today: !s.today }) })
@@ -747,6 +764,28 @@
   }
 
   let here = $derived(activeFilters(s))
+
+  // Wirksame Filter für die Zeile über dem Raster.
+  let filterChips = $derived.by(() => {
+    const out = []
+    const add = (on, icon, label, patch) => on && out.push({ icon, label, clear: () => setFilter(patch) })
+    if (s.q.trim()) out.push({ icon: 'search', label: t('bookmarks.searchFor', { q: s.q.trim() }), clear: () => (setSearchText(''), setFilter({ q: '' })) })
+    add(s.hidden, 'eye-slash', t('photos.discover.hidden'), { hidden: false })
+    add(s.today, 'history', t('photos.discover.today'), { today: false })
+    add(s.fav, 'heart', t('photos.filter.fav'), { fav: false })
+    const year = s.from.slice(0, 4)
+    const whole = year && s.from === `${year}-01-01` && s.to === `${year}-12-31`
+    add(s.from || s.to, 'calendar', whole ? year : [s.from && t('photos.filter.from') + ' ' + formatDocDate(s.from), s.to && t('photos.filter.to') + ' ' + formatDocDate(s.to)].filter(Boolean).join(' '), { from: '', to: '' })
+    add(s.kind, s.kind === 'video' ? 'video' : 'image', t('photos.kind.' + s.kind), { kind: '' })
+    add(s.minRating, 'star', t('photos.filter.minRating', { n: s.minRating }), { minRating: 0 })
+    add(s.label, 'palette', s.label === 'any' ? t('photos.filter.anyLabel') : t('photos.label.' + (labelOf(s.label)?.id || '')), { label: '' })
+    add(s.keyword, 'tag', s.keyword === -1 ? t('photos.kw.untagged') : facets?.keywords?.find((k) => k.id === s.keyword)?.name || t('photos.kw.title'), { keyword: 0 })
+    add(s.camera, 'camera', s.camera === '-' ? t('photos.noCamera') : s.camera, { camera: '' })
+    add(s.type, 'file', s.type, { type: '' })
+    const f = folders.find((x) => x.area === s.folderArea && x.path === s.folder)
+    add(s.folderArea, 'folder', f ? folderLabel(f) : s.folder.split('/').pop() || t('photos.view.folder'), { folderArea: 0, folder: '', sub: true })
+    return out
+  })
 </script>
 
 <svelte:window onkeydown={onkey} />
@@ -793,7 +832,7 @@
         <button class="item" class:here={s.keyword === -1} onclick={() => discover({ keyword: s.keyword === -1 ? 0 : -1 })}><Icon name="tag" size={18} /><span class="dim">{t('photos.kw.untagged')}</span><span class="count">{facets.untagged}</span></button>
       {/if}
       <div class="section">{t('photos.tools')}</div>
-      <button class="item" class:here={rootsPage} onclick={() => ((drawer = false), navigate('/photos?tab=roots'))}><Icon name="folder" size={18} /><span>{t('photos.roots.title')}</span></button>
+      <button class="item" class:here={rootsPage} onclick={() => ((drawer = false), navigate('/photos?tab=roots', { keep: true }))}><Icon name="folder" size={18} /><span>{t('photos.roots.title')}</span></button>
     </nav>
   {/snippet}
 
@@ -820,6 +859,7 @@
       {#if rootsSet && !loading}<span class="dim count-info">{(total === 1 ? t('photos.countOne') : t('photos.count', { n: total }))}</span>{/if}
     {/snippet}
     <PageBar icon="image" {title} info={info} tools={rootsSet ? tools : null} />
+    {#if rootsSet}<FilterBar items={filterChips} onclear={resetFilters} />{/if}
 
     {#if error}<p class="error">{error} <button class="plain" onclick={() => (error = '')} aria-label={t('files.close')}><Icon name="close" size={14} /></button></p>{/if}
     {#if rootsSet && meta && meta.pending > 0}
@@ -835,7 +875,7 @@
           <Icon name="image" size={32} />
           <h2>{t('photos.roots.emptyTitle')}</h2>
           <p class="dim">{t('photos.roots.emptyText')}</p>
-          <button class="accent" onclick={() => navigate('/photos?tab=roots')}>{t('photos.roots.pick')}</button>
+          <button class="accent" onclick={() => navigate('/photos?tab=roots', { keep: true })}>{t('photos.roots.pick')}</button>
         </div>
       {:else if loading && !items.length}
         <p class="dim">{t('app.loading')}</p>
@@ -843,7 +883,7 @@
         <div class="empty card">
           <Icon name="image" size={44} />
           <p>{s.hidden && here.length === 1 && !s.q ? t('photos.hiddenNone') : s.today && here.length === 1 && !s.q ? t('photos.todayNone') : library ? t('photos.noneFiltered') : t('photos.none')}</p>
-          {#if filtersOn}<button onclick={resetFilters}>{t('photos.filter.clear')}</button>{/if}
+          {#if filtersOn || s.q}<button onclick={resetFilters}>{t('photos.filter.clear')}</button>{/if}
         </div>
       {:else}
         <PhotoGrid

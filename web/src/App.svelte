@@ -10,7 +10,8 @@
   import { instance, loadInstance } from './lib/instance.svelte.js'
   import { offline, startOffline } from './lib/offlinestore.svelte.js'
   import { lockVault, sessionUserId } from './lib/vaultstore.svelte.js'
-  import { setAppBadgeEnabled, setNavLayout, setPlayerBarAlways, setSections } from './lib/navstate.svelte.js'
+  import { hasSection, setAppBadgeEnabled, setNavLayout, setPlayerBarAlways, setSections } from './lib/navstate.svelte.js'
+  import { bindSections, clearSections } from './lib/sectionmemory.svelte.js'
   import { clearAppBadge } from './lib/appbadge.js'
   import { stopUploads } from './lib/uploads.svelte.js'
   import { resetActivities } from './lib/progress.svelte.js'
@@ -57,6 +58,8 @@
       me = await get('/me')
       // Bereiche je Konto: was abgeschaltet ist, blendet die Oberfläche aus.
       setSections(me.sections)
+      // Gemerkte Filter gelten nur für dieses Konto.
+      bindSections(me, hasSection)
       setNavLayout(me.navLayout)
       // Zahl am App-Symbol (ungelesene Mails), je Konto abschaltbar.
       setAppBadgeEnabled(me.appBadge)
@@ -78,6 +81,7 @@
       phase = e instanceof ApiError && e.status === 401 ? 'login' : 'error'
       if (phase === 'login') {
         lockVault()
+        clearSections()
         stopUploads()
         resetActivities()
         // Abgemeldet: keine Zahl mehr am App-Symbol.

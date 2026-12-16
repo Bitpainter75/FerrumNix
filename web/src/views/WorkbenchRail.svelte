@@ -20,6 +20,7 @@
   import { wikiData } from '../lib/wikistore.svelte.js'
   import { ensureDocData, startInboxRefresh } from '../lib/docstore.svelte.js'
   import { logoUrl } from '../lib/instance.svelte.js'
+  import { openFromMenu } from '../lib/sectionmemory.svelte.js'
 
   let { grid = false, column = false, onpick = null, helpHref = '', account = false } = $props()
 
@@ -67,6 +68,18 @@
     navigate(path)
   }
 
+  // Ein Bereich öffnet, wie man ihn verlassen hat; der Eintrag des offenen setzt ihn zurück.
+  function pick(e) {
+    onpick?.()
+    openFromMenu(e, active === e.id, entries)
+  }
+
+  function goHome() {
+    const e = entries.find((x) => x.path === home)
+    if (e) pick(e)
+    else go(home)
+  }
+
   function wikiItems(e) {
     return e.menu.map((w) => ({ icon: w.published ? 'globe' : 'book-open', label: w.text, active: currentWiki === 'wiki:' + w.id, action: () => go(w.path) }))
   }
@@ -76,7 +89,7 @@
   <div class="grid">
     {#each entries as e (e.id)}
       {@const n = countOf(e)}
-      <button class="cell" class:here={active === e.id} onclick={() => go(e.path)}>
+      <button class="cell" class:here={active === e.id} onclick={() => pick(e)}>
         <span class="ico"><Icon name={e.icon} size={22} />{#if n > 0}<span class="badge">{badgeText(n)}</span>{/if}</span>
         <span class="lbl">{t(e.label)}</span>
       </button>
@@ -96,7 +109,7 @@
   </div>
 {:else}
   <nav class="rail" class:column aria-label={t('nav.all')}>
-    {#if !column}<a class="logo" href={home} onclick={(e) => { e.preventDefault(); go(home) }} aria-label={t(homeLabel)}>
+    {#if !column}<a class="logo" href={home} onclick={(e) => { e.preventDefault(); goHome() }} aria-label={t(homeLabel)}>
       <img src={logoUrl()} alt="" />
     </a>{/if}
     {#each entries as e (e.id)}
@@ -109,7 +122,7 @@
         </div>
       {:else}
         <div class="slot" class:here={active === e.id} role="presentation" oncontextmenu={(ev) => openCtx(ev, e)}>
-          <button class="btn" title={t(e.label) + (e.hint ? ': ' + t(e.hint) : '')} aria-label={t(e.label)} onclick={() => go(e.path)}>
+          <button class="btn" title={t(e.label) + (e.hint ? ': ' + t(e.hint) : '')} aria-label={t(e.label)} onclick={() => pick(e)}>
             <Icon name={e.icon} size={20} />
             {#if n > 0}<span class="badge">{badgeText(n)}</span>{/if}
             {#if badgeDot(e.badge, nav.fresh, section)}<span class="dot"></span>{/if}

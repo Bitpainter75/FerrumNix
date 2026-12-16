@@ -3,7 +3,9 @@
   // Buchstabenleiste, rechts der gewählte Kontakt (Anzeige oder Bearbeiten). Auf dem Handy eine
   // Spalte: die Liste, nach einem Tipp der Kontakt mit Weg zurück.
   import { jumpKeys, navIndex, revealItem } from '../../lib/gridnav.js'
-  import { useSectionSearch } from '../../lib/searchstore.svelte.js'
+  import { setSearchText, useSectionSearch } from '../../lib/searchstore.svelte.js'
+  import { keepSection, onSectionLink, openSection } from '../../lib/sectionmemory.svelte.js'
+  import FilterBar from '../FilterBar.svelte'
   import { onMount } from 'svelte'
   import AppFrame from '../AppFrame.svelte'
   import Icon from '../Icon.svelte'
@@ -40,9 +42,11 @@
   let books = $state([])
   let items = $state([])
   let groups = $state([])
-  let book = $state(0)
-  let group = $state('')
-  let q = $state('')
+  // Filter wie beim letzten Verlassen (lib/sectionmemory.js).
+  const kept = openSection('contacts')
+  let book = $state(kept?.book || 0)
+  let group = $state(kept?.group || '')
+  let q = $state(kept?.q || '')
   let loading = $state(true)
   let error = $state('')
   let selected = $state(null) // voller Kontakt
@@ -71,6 +75,11 @@
       items = res.items
       groups = res.groups
       error = ''
+      // Eine Gruppe ohne Kontakte gibt es nicht (mehr): der Filter fällt weg.
+      if (group && !q.trim() && !items.length && !groups.some((g) => g.toLowerCase() === group.toLowerCase())) {
+        group = ''
+        load()
+      }
     } catch (err) {
       if (n === run) error = errorText(err)
     } finally {
@@ -84,6 +93,8 @@
     } catch (err) {
       error = errorText(err)
     }
+    // Ein gemerktes Adressbuch, das es nicht mehr gibt, fällt weg.
+    if (book && books.length && !bookOf(book)) book = 0
     load()
     // Verweis aus dem Mail-Client: /contacts?id=<nummer> öffnet den Kontakt gleich.
     const id = Number(new URLSearchParams(location.search).get('id'))
@@ -96,7 +107,28 @@
   $effect(() => useSectionSearch('contacts', () => t('search.in', { area: t('contacts.title') }), (v) => {
     q = v
     onsearch()
-  }))
+  }, () => q))
+
+  keepSection('contacts', () => ({ path: '/contacts', state: { q, book, group } }))
+
+  function clearFilters() {
+    if (!q && !book && !group) return
+    q = ''
+    book = 0
+    group = ''
+    setSearchText('')
+    load()
+  }
+  onSectionLink('contacts', clearFilters)
+
+  let filterChips = $derived.by(() => {
+    const out = []
+    const add = (on, icon, label, clear) => on && out.push({ icon, label, clear: () => (clear(), load()) })
+    add(q.trim(), 'search', t('bookmarks.searchFor', { q: q.trim() }), () => ((q = ''), setSearchText('')))
+    add(book, 'contacts', books.find((b) => b.id === book)?.name || t('contacts.books'), () => (book = 0))
+    add(group, 'tag', group, () => (group = ''))
+    return out
+  })
 
   function onsearch() {
     clearTimeout(timer)
@@ -104,7 +136,7 @@
   }
 
   function pickBook(id) {
-    if (sub) navigate('/contacts')
+    if (sub) navigate('/contacts', { keep: true })
     book = id
     group = ''
     drawer = false
@@ -112,7 +144,7 @@
   }
 
   function pickGroup(g) {
-    if (sub) navigate('/contacts')
+    if (sub) navigate('/contacts', { keep: true })
     group = group === g ? '' : g
     drawer = false
     load()
@@ -230,7 +262,7 @@
 
   function go(path) {
     drawer = false
-    navigate(path)
+    navigate(path, { keep: true })
   }
 </script>
 
@@ -279,15 +311,17 @@
       </Menu>
     {/snippet}
   </PageBar>
+  <FilterBar items={filterChips} onclear={clearFilters} />
 
-  <div class="layout" class:detail-open={selected || mode === 'new'} style={panelStyle('contacts-list')}>
+  <div class="layout" class:detail-open={selected || mode === 'new'} class:filtered={filterChips.length > 0} style={panelStyle('contacts-list')}>
     <section class="list card">
       {#if loading && items.length === 0}
         <p class="dim pad">{t('app.loading')}</p>
       {:else if items.length === 0}
         <div class="empty">
           <Icon name="contacts" size={40} />
-          <p>{q || group ? t('contacts.noneFiltered') : t('contacts.none')}</p>
+          <p>{filterChips.length ? t('contacts.noneFiltered') : t('contacts.none')}</p>
+          {#if filterChips.length}<button onclick={clearFilters}>{t('photos.filter.clear')}</button>{/if}
         </div>
       {:else}
         <div class="scroll">
@@ -434,6 +468,11 @@
     gap: var(--gap-edge, 16px);
     align-items: start;
     min-height: 0;
+  }
+
+  /* Über der Liste steht die Zeile mit den Filtern (FilterBar). */
+  .layout.filtered .list {
+    max-height: calc(var(--page-fill) - 42px);
   }
 
   .list {

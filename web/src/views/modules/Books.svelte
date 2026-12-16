@@ -10,7 +10,9 @@
   import SortMenu from '../SortMenu.svelte'
   import { useSectionViewPref } from '../../lib/sectionviews.js'
   import ToolMenu from '../ToolMenu.svelte'
-  import { useSectionSearch } from '../../lib/searchstore.svelte.js'
+  import { setSearchText, useSectionSearch } from '../../lib/searchstore.svelte.js'
+  import { keepSection, onSectionLink, openSection } from '../../lib/sectionmemory.svelte.js'
+  import FilterBar from '../FilterBar.svelte'
   import PageBar from '../PageBar.svelte'
   import { onMount, untrack } from 'svelte'
   import AppFrame from '../AppFrame.svelte'
@@ -70,10 +72,12 @@
   let uncategorized = $state(0)
   let loading = $state(true)
   let error = $state('')
-  let q = $state('')
-  let status = $state('')
-  let author = $state('')
-  let serie = $state('')
+  // Filter wie beim letzten Verlassen (lib/sectionmemory.js).
+  const kept = openSection('books')
+  let q = $state(kept?.q || '')
+  let status = $state(kept?.status || '')
+  let author = $state(kept?.author || '')
+  let serie = $state(kept?.series || '')
   // Kategorie aus der Adresse (?category=<n> bzw. none), damit Zurück im Browser wirkt.
   // svelte-ignore state_referenced_locally
   let category = $state(categoryFromQuery(query))
@@ -166,6 +170,8 @@
       categories = res.categories || []
       uncategorized = res.uncategorized || 0
       reading = (cont.items || []).slice(0, 8)
+      // Eine gelöschte Kategorie (gemerkt oder in einer alten Adresse) fällt weg.
+      if (category && category !== 'none' && !categories.some((c) => String(c.id) === category)) navigate('/books', { keep: true })
       // Ausgewählte, die es nicht mehr gibt (gelöscht, aus dem Filter gefallen), fallen weg.
       const keep = new Set([...items, ...reading].map(bookKey))
       if ([...selected].some((k) => !keep.has(k))) selected = new Set([...selected].filter((k) => keep.has(k)))
@@ -179,8 +185,11 @@
 
   let mounted = false
   onMount(() => {
-    mounted = true
-    load()
+    // Erst mit der gemerkten Sortierung laden, sonst käme die Liste zweimal.
+    sortPref.ready.then(() => {
+      mounted = true
+      load()
+    })
   })
 
   // Sortierung je Konto gemerkt (viewprefs, Schlüssel books); kommt sie nach dem ersten Laden,
@@ -206,8 +215,42 @@
       if (c) {
         status = ''
       }
-      load()
+      if (mounted) load()
     })
+  })
+
+  keepSection('books', () => ({ path: categoryPath(category), state: { q, status, author, series: serie } }))
+
+  function clearKept() {
+    q = ''
+    status = ''
+    author = ''
+    serie = ''
+    setSearchText('')
+  }
+
+  // Gezielter Link bei offenen Büchern, auch ein Klick auf "Bücher" in der Navigation.
+  onSectionLink('books', () => {
+    if (!q && !status && !author && !serie) return
+    clearKept()
+    load()
+  })
+
+  function clearFilters() {
+    clearKept()
+    if (category) navigate('/books', { keep: true })
+    else load()
+  }
+
+  let filterChips = $derived.by(() => {
+    const out = []
+    const add = (on, icon, label, clear) => on && out.push({ icon, label, clear: () => (clear(), load()) })
+    add(q.trim(), 'search', t('bookmarks.searchFor', { q: q.trim() }), () => ((q = ''), setSearchText('')))
+    add(status, 'book', t('books.status.' + status), () => (status = ''))
+    if (category) out.push({ icon: 'tag', label: currentCategory?.name || (category === 'none' ? t('books.cat.uncategorized') : t('books.cat.title')), clear: () => navigate('/books', { keep: true }) })
+    add(author, 'user', author, () => (author = ''))
+    add(serie, 'book', serie, () => (serie = ''))
+    return out
   })
 
   let timer
@@ -216,7 +259,7 @@
   $effect(() => useSectionSearch('books', () => t('search.in', { area: t('books.title') }), (v) => {
     q = v
     onsearch()
-  }))
+  }, () => q))
 
   function onsearch() {
     clearTimeout(timer)
@@ -229,11 +272,12 @@
       // Ein Stand zeigt die ganze Bibliothek: Kategorie, Autor und Serie fallen weg.
       if (category || rootsPage) {
         drawer = false
-        navigate('/books')
+        navigate('/books', { keep: true })
+        if (!category) load()
         return
       }
     }
-    if (rootsPage) navigate(categoryPath(category))
+    if (rootsPage) navigate(categoryPath(category), { keep: true })
     if (kind === 'author') author = author === value ? '' : value
     if (kind === 'series') serie = serie === value ? '' : value
     drawer = false
@@ -242,7 +286,7 @@
 
   function pickCategory(c) {
     drawer = false
-    navigate(categoryPath(category === c && !rootsPage ? '' : c))
+    navigate(categoryPath(category === c && !rootsPage ? '' : c), { keep: true })
   }
 
   function openBook(b) {
@@ -392,7 +436,7 @@
     if (!(await askConfirm(t('books.cat.confirmDelete', { name: c.name }), { danger: true, okLabel: t('books.cat.delete') }))) return
     try {
       await deleteBookCategory(c.id)
-      if (category === String(c.id)) navigate('/books')
+      if (category === String(c.id)) navigate('/books', { keep: true })
       else load()
     } catch (err) {
       error = errorText(err)
@@ -542,7 +586,7 @@
         {/each}
       {/if}
       <div class="section">{t('books.tools')}</div>
-      <button class="item" class:here={rootsPage} onclick={() => ((drawer = false), navigate('/books?tab=roots'))}>
+      <button class="item" class:here={rootsPage} onclick={() => ((drawer = false), navigate('/books?tab=roots', { keep: true }))}>
         <Icon name="folder" size={18} /><span>{t('books.roots.title')}</span>
       </button>
     </nav>
@@ -572,6 +616,7 @@
     title={currentCategory?.name || (category === 'none' ? t('books.cat.uncategorized') : '') || author || serie || t('books.status.' + (status || 'all'))}
     tools={rootsSet ? bookTools : null}
   />
+  {#if rootsSet}<FilterBar items={filterChips} onclear={clearFilters} />{/if}
 
   {#if error}<p class="error">{error} <button class="plain" onclick={() => (error = '')} aria-label={t('files.close')}><Icon name="close" size={14} /></button></p>{/if}
 
@@ -617,7 +662,7 @@
       <Icon name="folder" size={32} />
       <h2>{t('books.roots.emptyTitle')}</h2>
       <p class="dim">{t('books.roots.emptyText')}</p>
-      <button class="accent" onclick={() => navigate('/books?tab=roots')}>{t('books.roots.pick')}</button>
+      <button class="accent" onclick={() => navigate('/books?tab=roots', { keep: true })}>{t('books.roots.pick')}</button>
     </div>
   {:else if loading && items.length === 0}
     <p class="dim">{t('app.loading')}</p>
@@ -625,6 +670,7 @@
     <div class="empty card">
       <Icon name="book" size={44} />
       <p>{noFilter ? t('books.none') : t('books.noneFiltered')}</p>
+      {#if !noFilter}<button onclick={clearFilters}>{t('photos.filter.clear')}</button>{/if}
     </div>
   {:else}
     <div class="grid" style="--tile: {tileW}px">

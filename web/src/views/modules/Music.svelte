@@ -13,7 +13,9 @@
   // Form action=tags|convert geht ebenso).
   import SortMenu from '../SortMenu.svelte'
   import { useSectionViewPref } from '../../lib/sectionviews.js'
-  import { useSectionSearch } from '../../lib/searchstore.svelte.js'
+  import { setSearchText, useSectionSearch } from '../../lib/searchstore.svelte.js'
+  import { keepSection, openSection } from '../../lib/sectionmemory.svelte.js'
+  import FilterBar from '../FilterBar.svelte'
   import PageBar from '../PageBar.svelte'
   import ToolMenu from '../ToolMenu.svelte'
   import { onMount, onDestroy, untrack } from 'svelte'
@@ -43,7 +45,7 @@
   import { hasSection } from '../../lib/navstate.svelte.js'
   import { t, errorText } from '../../lib/i18n.js'
   import { get } from '../../lib/api.js'
-  import { navigate } from '../../lib/router.svelte.js'
+  import { arrival, navigate } from '../../lib/router.svelte.js'
   import { baseName, parentPath, fileUrl, routeFor } from '../../lib/files.js'
   import { askText, askConfirm } from '../../lib/ask.svelte.js'
   import {
@@ -97,7 +99,10 @@
   let total = $state(0)
   let artists = $state([])
   let lists = $state([])
-  let q = $state('')
+  // Suchwort wie beim letzten Verlassen (lib/sectionmemory.js); Kategorie und Filter stehen in der
+  // Adresse, zu der die Navigation zurückführt.
+  const kept = openSection('music')
+  let q = $state(kept?.q || '')
   let artist = $state('')
   // Kachelgröße für Alben und Interpreten (Mindestbreite in px), je Browser gemerkt
   // (fnx-music-tiles); Mittel entspricht der früheren festen Breite.
@@ -364,8 +369,7 @@
         .then((l) => {
           lyrionServers = l || []
           if (!lyrion && lyrionServers.length) {
-            history.replaceState(history.state, '', '/music?lyrion=' + lyrionServers[0].id)
-            navigate('/music?lyrion=' + lyrionServers[0].id)
+            navigate('/music?lyrion=' + lyrionServers[0].id, { replace: true })
           }
         })
         .catch(() => {})
@@ -380,7 +384,11 @@
       })
       .catch(() => (roots = []))
     getLyrionServers()
-      .then((l) => (lyrionServers = l || []))
+      .then((l) => {
+        lyrionServers = l || []
+        // Gemerkter Server, den es nicht mehr gibt: zurück an den Anfang.
+        if (lyrion && kept && !lyrionServers.some((s) => s.id === lyrion)) navigate('/music', { replace: true })
+      })
       .catch(() => {})
     getArtists()
       .then((a) => (artists = a || []))
@@ -388,9 +396,44 @@
   })
 
   // Abfrage der Adresse auswerten (auch bei Sprüngen aus der Player-Leiste).
+  // Erst mit den gemerkten Sortierungen, sonst käme die Liste zweimal.
+  let prefsReady = $state(false)
+  Promise.all([albumPref.ready, trackPref.ready]).then(() => (prefsReady = true))
+  let seen = untrack(() => arrival.current.seq)
+  let applied = $state(null) // die zuletzt ausgewertete Abfrage
   $effect(() => {
     const p = new URLSearchParams(query || '')
-    untrack(() => applyQuery(p))
+    const a = arrival.current
+    if (!prefsReady) return
+    untrack(() => {
+      // Ein gezielter Link auf eine Liste (Interpret aus dem Player, Klick auf "Musik" in der
+      // Navigation) zeigt genau sie, ohne das alte Suchwort. Ein Album lässt die Liste dahinter stehen.
+      const fresh = a.kind === 'link' && a.seq !== seen
+      const same = a.seq !== seen && applied === (query || '')
+      seen = a.seq
+      applied = query || ''
+      const clear = fresh && q && !['album', 'list', 'area'].some((k) => p.get(k))
+      if (clear) {
+        q = ''
+        setSearchText('')
+      }
+      if (!same || clear) applyQuery(p)
+    })
+  })
+
+  // listPath: die zuletzt gezeigte Liste (Kategorie mit Filtern bzw. Lyrion-Server). Ein geöffnetes
+  // Album, eine Wiedergabeliste und die Werkzeuge merkt sich niemand.
+  let listPath = '/music'
+  keepSection('music', () => {
+    if (applied === null) return {}
+    if (lyrion) listPath = '/music?lyrion=' + lyrion
+    else if (tabIcons[tab] && !album && !list) {
+      const p = new URLSearchParams()
+      if (tab !== 'albums') p.set('tab', tab)
+      for (const [k, v] of Object.entries({ artist, genre, year, decade })) if (v) p.set(k, String(v))
+      listPath = '/music' + (p.toString() ? '?' + p : '')
+    }
+    return { path: listPath, state: lyrion ? { q } : { q, lyrionQ: '', lyrionFav: false, lyrionArtist: '' } }
   })
 
   async function applyQuery(p) {
@@ -422,18 +465,23 @@
   }
 
   // Filter setzen und in der Kategorie bleiben (Interpret, Genre, Jahr, Jahrzehnt).
+  // Das Suchwort fällt weg: die Kachel, auf die man klickt, meint alles von diesem Interpreten.
   function filterBy(params, toTab = 'albums') {
+    q = ''
+    setSearchText('')
     setQuery({ tab: toTab, ...params })
   }
 
   function go(path) {
     drawer = false
-    navigate(path)
+    navigate(path, { keep: true })
   }
 
   function setQuery(params) {
-    const s = new URLSearchParams(params).toString()
-    navigate('/music' + (s ? '?' + s : ''))
+    // Alben sind die Vorgabe: je Liste eine Adresse, damit Zurück die gemerkten Filter findet.
+    const { tab: to, ...rest } = params
+    const s = new URLSearchParams(to && to !== 'albums' ? { tab: to, ...rest } : rest).toString()
+    navigate('/music' + (s ? '?' + s : ''), { keep: true })
   }
 
   // Ordner der Ablage als Album öffnen: der Server kennt das Album zum Ordner.
@@ -742,7 +790,7 @@
     // Gesucht wird in Alben oder Titeln; aus anderen Ansichten geht es zu den Alben.
     if ((tab !== 'albums' && tab !== 'tracks') || album || list) go('/music')
     onsearch()
-  }))
+  }, () => q))
 
   // Sortierung der Alben: gleiches Feld kehrt die Richtung um.
   function pickAlbumSort(id) {
@@ -775,6 +823,33 @@
       decade ? t('music.decadeFilter', { n: decade }) : '',
     ].filter(Boolean),
   )
+  // Wirksame Filter für die Zeile über der Liste. Das Suchwort wirkt nur in Alben und Titeln.
+  let filterChips = $derived.by(() => {
+    const out = []
+    const rest = (without) => {
+      const p = { tab }
+      for (const [k, v] of Object.entries({ artist, genre, year, decade })) if (v && k !== without) p[k] = v
+      setQuery(p)
+    }
+    if (q.trim() && (spec.albums || tab === 'tracks')) out.push({ icon: 'search', label: t('bookmarks.searchFor', { q: q.trim() }), clear: () => (clearSearch(), onsearch()) })
+    if (artist) out.push({ icon: 'users', label: artist, clear: () => rest('artist') })
+    if (genre) out.push({ icon: 'tag', label: genre, clear: () => rest('genre') })
+    if (year) out.push({ icon: 'calendar', label: String(year), clear: () => rest('year') })
+    if (decade) out.push({ icon: 'calendar', label: t('music.decade', { n: decade }), clear: () => rest('decade') })
+    return out
+  })
+
+  function clearSearch() {
+    q = ''
+    setSearchText('')
+  }
+
+  function clearFilters() {
+    const had = q
+    clearSearch()
+    if (filterTexts.length) setQuery({ tab: tab === 'artists' ? 'artists' : tab })
+    else if (had) onsearch()
+  }
   let barTitle = $derived.by(() => {
     const base = tab === 'lists' ? t('music.allLists') : tabIcons[tab] ? t('music.cat.' + tab) : t('music.title')
     return filterTexts.length ? base + ' · ' + filterTexts.join(', ') : base
@@ -847,12 +922,8 @@
       {#if tab === 'lists'}<button onclick={startImport} title={t('music.importM3u')}><Icon name="upload" size={18} /><span class="lbl">{t('music.importM3u')}</span></button>{/if}
     {/snippet}
     <PageBar tools={tileTool || tab === 'albums' || tab === 'lists' ? musicTools : null} icon={tabIcons[tab] || 'music'} title={barTitle} newLabel={tab === 'lists' ? t('music.newList') : ''} onnew={tab === 'lists' ? newList : null}>
-      {#snippet info()}
-        {#if filterTexts.length}
-          <button class="plain clearf" title={t('music.clearFilter')} aria-label={t('music.clearFilter')} onclick={() => setQuery({ tab: tab === 'artists' ? 'artists' : 'albums' })}><Icon name="close" size={14} /></button>
-        {/if}
-      {/snippet}
     </PageBar>
+    {#if rootsActive}<FilterBar items={filterChips} onclear={clearFilters} />{/if}
   {/if}
   {#if error}<p class="error">{error}</p>{/if}
   {#if message}<p class="dim">{message}</p>{/if}
@@ -1049,7 +1120,7 @@
       {#if loading && !albums.length}
         <p class="dim">{t('app.loading')}</p>
       {:else if !albums.length && !spec.tracks}
-        <div class="empty card"><Icon name="music" size={44} /><p>{q || artist || genre || year || decade ? t('music.noneFiltered') : t('music.none')}</p></div>
+        <div class="empty card"><Icon name="music" size={44} /><p>{filterChips.length ? t('music.noneFiltered') : t('music.none')}</p>{#if filterChips.length}<button onclick={clearFilters}>{t('photos.filter.clear')}</button>{/if}</div>
       {:else if albums.length}
         {#if spec.tracks}<h3 class="sub">{t('music.albums')}</h3>{/if}
         <p class="dim small">{t('music.albumsCount', { n: total })}</p>
@@ -1526,13 +1597,6 @@
     align-items: center;
     gap: 10px;
     margin-bottom: 14px;
-  }
-
-  /* Filter aufheben: kleines Kreuz hinter dem Titel in der Leiste. */
-  .clearf {
-    display: inline-flex;
-    padding: 4px;
-    color: var(--text-dim);
   }
 
   .artists,
