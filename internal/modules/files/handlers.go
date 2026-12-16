@@ -568,13 +568,16 @@ func (m *Module) handleUpload(w http.ResponseWriter, r *http.Request) {
 }
 
 // reindex bringt einen Pfad im Index auf den Stand der Platte und stößt den Textleser an.
-// Es läuft im Hintergrund: die Antwort an den Browser wartet nicht darauf.
-func (m *Module) reindex(a Area, p string) {
+// Es läuft im Hintergrund: die Antwort an den Browser wartet nicht darauf. after läuft danach.
+func (m *Module) reindex(a Area, p string, after ...func()) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
 		if _, err := m.index.Scan(ctx, a, p); err != nil {
 			m.log.Warn("reindex", "area", a.ID, "error", err)
+		}
+		for _, f := range after {
+			f()
 		}
 		m.wake()
 	}()
@@ -1187,7 +1190,12 @@ func (m *Module) handleTrashRestore(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, err)
 		return
 	}
-	m.reindex(a, dst)
+	m.reindex(a, dst, func() {
+		// Ein Foto soll gleich wieder in der Sicht Fotos stehen, nicht erst nach deren Gültigkeit.
+		if it.IsDir || photoKindOf(dst) != "" {
+			m.photoMetaChanged()
+		}
+	})
 	// Zurück in einem Eingang: gleich aufnehmen statt erst beim nächsten Lauf (Issue 15).
 	m.kickIfInbox(r.Context(), a.ID, parentOf(dst))
 	out := map[string]any{"path": dst}

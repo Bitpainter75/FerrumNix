@@ -9,7 +9,8 @@ import { t } from './i18n.js'
 import { playList, enqueue } from './player.svelte.js'
 import { openTags, openConvert } from './musicactions.svelte.js'
 import { navigate } from './router.svelte.js'
-import { routeFor, parentPath } from './files.js'
+import { routeFor } from './files.js'
+import { showInFolder } from './reveal.js'
 import { isTagEditable, storageTracks } from './music.js'
 import { coverOriginalUrl } from './musickix.js'
 
@@ -28,7 +29,7 @@ export function trackMenuItems(list, extra = {}) {
   if (!extra.inQueue) more.push({ icon: 'queue-music', label: t('music.addQueue'), action: () => enqueue(list) })
   if (extra.addToList && local.length) more.push({ icon: 'plus', label: t('music.addList'), action: () => extra.addToList(local) })
   if (extra.album) more.push({ icon: 'disc', label: t('music.menu.openAlbum'), action: extra.album })
-  if (local.length === 1) more.push({ icon: 'folder', label: t('files.showInFolder'), action: () => navigate(routeFor(local[0].area, parentPath(local[0].path))) })
+  if (local.length === 1) more.push({ icon: 'folder', label: t('files.showInFolder'), action: () => showInFolder(local[0].area, local[0].path) })
   if (more.length) items.push({ divider: true }, ...more)
   if (extra.remove) items.push({ divider: true }, { icon: 'close', label: extra.removeLabel || t('music.menu.remove'), danger: true, action: extra.remove })
   return items

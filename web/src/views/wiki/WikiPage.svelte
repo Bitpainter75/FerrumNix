@@ -20,6 +20,7 @@
   import { refreshWikis } from '../../lib/wikistore.svelte.js'
   import { navigate } from '../../lib/router.svelte.js'
   import { t, errorText, currentLanguage } from '../../lib/i18n.js'
+  import { showInFolder } from '../../lib/reveal.js'
   import { post } from '../../lib/api.js'
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
   import { renderMarkdown, enhanceMarkdown } from '../../lib/markdown.js'
@@ -391,7 +392,7 @@
         { icon: 'edit', label: t('files.rename'), action: () => renameNode(n) },
       )
     }
-    items.push({ icon: 'folder', label: t('wiki.showInFiles'), action: () => navigate(routeFor(wiki.areaId, parentPath(n.path))) })
+    items.push({ icon: 'folder', label: t('wiki.showInFiles'), action: () => showInFolder(wiki.areaId, n.path) })
     if (canWrite) items.push({ divider: true }, { icon: 'trash', label: t('files.delete'), danger: true, action: () => removeNode(n) })
     menu = { x: e.clientX, y: e.clientY, title: n.title, items }
   }
@@ -561,7 +562,7 @@
     ...(offline.supported && wikiOffline
       ? [{ icon: 'download', label: offlineMarked(wikiOffline) ? t('offline.unmark') : t('offline.markWiki'), action: toggleWikiOffline }]
       : []),
-    { icon: 'folder', label: t('wiki.showInFiles'), action: () => navigate(routeFor(wiki.areaId, current ? parentPath(current) : wiki.path)) },
+    { icon: 'folder', label: t('wiki.showInFiles'), action: () => (current ? showInFolder(wiki.areaId, current) : navigate(routeFor(wiki.areaId, wiki.path))) },
     ...publishItems,
     ...(wiki?.canManage
       ? [{ divider: true }, { icon: 'edit', label: t('wiki.alias'), action: changeAlias }, { icon: 'close', label: t('wiki.unmark'), danger: true, action: unmark }]

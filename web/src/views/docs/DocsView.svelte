@@ -37,6 +37,7 @@
   import { sizesOf, edgeMax } from '../../lib/srcset.js'
   import { iconFor } from '../files/icons.js'
   import { t, errorText } from '../../lib/i18n.js'
+  import { showInFolder } from '../../lib/reveal.js'
   import SelectionBar from '../SelectionBar.svelte'
   import { setHeaderActions } from '../../lib/headerbar.svelte.js'
   import { coarsePointer, longpress } from '../files/press.js'
@@ -698,7 +699,7 @@
     if (one) {
       out.push({ icon: 'eye', label: t('files.open'), action: () => onopen?.(d, items) })
       out.push({ icon: 'download', label: t('files.download'), href: docFileUrl(d.id, true) })
-      out.push({ icon: 'folder', label: t('files.showInFolder'), action: () => ongoto?.(d.areaId, parentPath(d.path)) })
+      out.push({ icon: 'folder', label: t('files.showInFolder'), action: () => showInFolder(d.areaId, d.path) })
       if (hasSection('calendar')) out.push({ icon: 'calendar', label: t('calendar.fromDocument'), action: () => navigate(calendarLink({ doc: { area: d.areaId, path: d.path } })) })
       const ek = editKind?.(d)
       if (ek) out.push({ icon: ek === 'pdf' ? 'pages' : 'crop', label: t(ek === 'pdf' ? 'pdf.edit' : 'image.edit'), action: () => oneditdoc?.(d) })
@@ -926,7 +927,7 @@
               <td class="tags"><div class="chips"><TagChips ids={d.tagIds} small /></div></td>
               <td class="where dim">{place(d)}</td>
               <td class="go">
-                <button class="plain" title={t('files.showInFolder')} onclick={(e) => { e.stopPropagation(); ongoto?.(d.areaId, parentPath(d.path)) }}>
+                <button class="plain" title={t('files.showInFolder')} onclick={(e) => { e.stopPropagation(); showInFolder(d.areaId, d.path) }}>
                   <Icon name="folder" size={16} />
                 </button>
               </td>

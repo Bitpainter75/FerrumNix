@@ -1,8 +1,12 @@
 import { describe, it, expect } from 'vitest'
+import { t } from './i18n.js'
 import {
   tileBadge,
   tileBadges,
   tileTier,
+  deleteQuestion,
+  topAfter,
+  photoKey,
   hasCompanion,
   thumbOrder,
   columnsFor,
@@ -218,5 +222,34 @@ describe('hidden photos', () => {
     expect(stateFromQuery('', s).hidden).toBe(false)
     expect(activeFilters(s)).toEqual(['hidden'])
     expect(clearFilters(s).hidden).toBe(false)
+  })
+})
+
+describe('deleting photos', () => {
+  const plan = (p) => ({ photos: 1, files: 1, pairs: 0, live: 0, sidecars: 0, errors: [], ...p })
+  it('names photos, files and that RAW and JPEG both go', () => {
+    const one = deleteQuestion(plan(), 'a.jpg', t)
+    expect(one.message).toBe(t('files.deleteOne', { name: 'a.jpg' }))
+    expect(one.details).toBe(t('photos.delete.trash'))
+    const pair = deleteQuestion(plan({ files: 3, pairs: 1, sidecars: 1 }), 'a.cr2', t)
+    expect(pair.message).toContain(t('photos.delete.pair'))
+    expect(pair.details).toContain(t('photos.delete.files', { n: 3 }))
+    const many = deleteQuestion(plan({ photos: 4, files: 9, pairs: 2, live: 1 }), 'x', t, 'b.jpg: nein')
+    expect(many.message).toBe(t('photos.delete.many', { n: 4 }) + '\n\n' + t('photos.delete.pairs', { n: 2 }))
+    expect(many.details.split('\n')).toEqual([
+      t('photos.delete.files', { n: 9 }),
+      t('photos.delete.live', { n: 1 }),
+      t('photos.delete.kept', { list: 'b.jpg: nein' }),
+      t('photos.delete.trash'),
+    ])
+  })
+  it('keeps the list where it was', () => {
+    const items = ['a', 'b', 'c', 'd', 'e'].map((p) => ({ area: 1, path: p }))
+    const key = (p) => photoKey({ area: 1, path: p })
+    expect(topAfter(items, 2, new Set([key('a')]))).toEqual({ key: key('c'), index: 1 })
+    expect(topAfter(items, 2, new Set([key('a'), key('c'), key('e')]))).toEqual({ key: key('d'), index: 1 })
+    expect(topAfter(items, 3, new Set([key('d'), key('e')]))).toEqual({ key: '', index: 3 })
+    const sparse = [items[0], undefined, undefined, items[3]]
+    expect(topAfter(sparse, 2, new Set([key('a')]))).toEqual({ key: '', index: 1 })
   })
 })

@@ -56,7 +56,39 @@ export const bulkPhotoKeywords = (items, { add = [], remove = [], create = [] })
   api('POST', `${base}/keywords/bulk`, { items: refs(items), add, remove, create })
 export const photoZip = (items) => api('POST', `${base}/zip`, { items: refs(items) })
 
-function refs(items) {
+// Löschen: was dazugehört (RAW mit JPEG, Live-Video, XMP), entscheidet der Server. previewPhotoDelete
+// nennt es für die Rückfrage, gelöscht wird über runFileOp mit deletePath und refs.
+export const previewPhotoDelete = (items) => api('POST', `${base}/delete/preview`, { items: refs(items) })
+export const deletePath = `${base}/delete`
+
+// deleteQuestion baut die Rückfrage aus der Antwort von previewPhotoDelete: message mit der Zahl der
+// Fotos und, wo es zutrifft, dass RAW und JPEG beide gehen; details mit den Dateien.
+export function deleteQuestion(plan, name, t, kept = '') {
+  const one = plan.photos === 1
+  const message = [one ? t('files.deleteOne', { name }) : t('photos.delete.many', { n: plan.photos })]
+  if (plan.pairs) message.push(one ? t('photos.delete.pair') : plan.pairs === 1 ? t('photos.delete.pairOne') : t('photos.delete.pairs', { n: plan.pairs }))
+  const details = []
+  if (plan.files > 1) details.push(t('photos.delete.files', { n: plan.files }))
+  if (plan.live) details.push(t('photos.delete.live', { n: plan.live }))
+  if (plan.sidecars) details.push(t('photos.delete.sidecars', { n: plan.sidecars }))
+  if (kept) details.push(t('photos.delete.kept', { list: kept }))
+  details.push(t('photos.delete.trash'))
+  return { message: message.join('\n\n'), details: details.join('\n') }
+}
+
+// topAfter: womit die Liste nach dem Entfernen von Einträgen oben beginnen soll. index ist der erste
+// sichtbare Eintrag, gone die Schlüssel der entfernten. Rückgabe: Schlüssel des ersten, der bleibt, und
+// seine voraussichtliche neue Stelle.
+export function topAfter(items, index, gone) {
+  const isGone = (it) => !!it && gone.has(photoKey(it))
+  let i = index
+  while (i < items.length && isGone(items[i])) i++
+  let before = 0
+  for (let k = 0; k < i; k++) if (isGone(items[k])) before++
+  return { key: items[i] ? photoKey(items[i]) : '', index: Math.max(0, i - before) }
+}
+
+export function refs(items) {
   return items.map((i) => ({ area: i.area, path: i.path }))
 }
 

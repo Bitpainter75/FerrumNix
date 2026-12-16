@@ -11,10 +11,11 @@
   import { longpress } from '../files/press.js'
   import { panelStyle } from '../../lib/panels.svelte.js'
   import { t, errorText, currentLanguage } from '../../lib/i18n.js'
+  import { showInFolder } from '../../lib/reveal.js'
   import { formatBytes } from '../../lib/format.js'
   import { when, relativeTime } from '../../lib/backup.js'
   import { navigate } from '../../lib/router.svelte.js'
-  import { routeFor, parentPath } from '../../lib/files.js'
+  import { routeFor } from '../../lib/files.js'
   import { listEvents, listSnapshots, getSnapshot, releasesUrl, sourceUrl, openSource, intervalText, watchState, patternFromName } from '../../lib/watch.js'
 
   let { watch, checking = false, version = 0, onclose, onedit, onduplicate, oncheck, ontoggle, ondelete } = $props()
@@ -108,6 +109,11 @@
     navigate(routeFor(r.area, path))
   }
 
+  // Eine geladene Datei in ihrem Ordner auswählen.
+  function showAsset(path) {
+    if (watch.release?.area) showInFolder(watch.release.area, path)
+  }
+
   function eventTitle(e) {
     if (e.kind === 'release' && e.release) return e.release.name && e.release.name !== e.release.tag ? `${e.release.tag}: ${e.release.name}` : e.release.tag
     if (e.kind === 'change') return t('watch.event.change')
@@ -129,7 +135,7 @@
     if (r.noMatch || r.unmatchedPatterns?.length) items.push({ icon: 'edit', label: t('watch.adjustPatterns'), action: () => adjust() })
     const done = (r.assets || []).filter((as) => as.downloaded && as.path)
     if (done.length && items.length) items.push({ divider: true })
-    for (const as of done) items.push({ icon: 'folder', label: as.name, action: () => openFolder(parentPath(as.path)) })
+    for (const as of done) items.push({ icon: 'folder', label: as.name, action: () => showAsset(as.path) })
     return items
   }
 
@@ -243,7 +249,7 @@
                         <Icon name={as.downloaded ? 'check' : as.error ? 'close' : 'download'} size={14} />
                       </span>
                       {#if as.downloaded && as.path}
-                        <button class="link aname" title={as.path} onclick={() => openFolder(parentPath(as.path))}>{as.name}</button>
+                        <button class="link aname" title={as.path} onclick={() => showAsset(as.path)}>{as.name}</button>
                       {:else if pick && !as.error}
                         {@const p = patternFromName(as.name, e.release.tag)}
                         <button class="link aname" title={t('watch.usePattern', { p })} onclick={() => adjust(p)}>{as.name}</button>

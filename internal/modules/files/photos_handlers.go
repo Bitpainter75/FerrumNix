@@ -51,6 +51,8 @@ func (m *Module) routesPhotos(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /photos/keywords/{id}", m.handlePhotoKeywordRename)
 	mux.HandleFunc("DELETE /photos/keywords/{id}", m.handlePhotoKeywordDelete)
 	mux.HandleFunc("POST /photos/keywords/bulk", m.handlePhotoKeywordBulk)
+	mux.HandleFunc("POST /photos/delete", m.handlePhotoDelete)
+	mux.HandleFunc("POST /photos/delete/preview", m.handlePhotoDeletePreview)
 	mux.HandleFunc("POST /photos/zip", m.handlePhotoZipCreate)
 	mux.HandleFunc("GET /photos/zip/{token}", m.handlePhotoZip)
 	mux.HandleFunc("GET /photos/roots", func(w http.ResponseWriter, r *http.Request) { m.handleRootsGet(w, r, photoRootSet) })
@@ -82,12 +84,14 @@ type photoItem struct {
 	PairPath string  `json:"pairPath,omitempty"` // Pfad des Begleiters
 	Live     string  `json:"live,omitempty"`     // Pfad des Videos eines Live Photos
 	Kw       []int64 `json:"kw,omitempty"`       // eigene Stichwörter
+	// CanDelete: Schreibrecht im Ordner, die Oberfläche bietet Löschen an.
+	CanDelete bool `json:"canDelete,omitempty"`
 }
 
 func itemOf(r photoRow) photoItem {
 	e := r.E
 	return photoItem{Area: e.Area, Path: e.Path, Name: e.Name, Taken: e.Taken, Mtime: e.Mtime, Size: e.Size, W: e.W, H: e.H,
-		Kind: e.Kind, Fav: r.Mark.Fav, Rating: r.Mark.Rating, Label: r.Mark.Label, Hidden: r.Mark.Hidden, Pair: e.PairExt, PairPath: e.Pair, Live: e.Live, Kw: r.Kw}
+		Kind: e.Kind, Fav: r.Mark.Fav, Rating: r.Mark.Rating, Label: r.Mark.Label, Hidden: r.Mark.Hidden, Pair: e.PairExt, PairPath: e.Pair, Live: e.Live, Kw: r.Kw, CanDelete: e.CanDelete}
 }
 
 // photoMarks liest die Markierungen des Kontos.

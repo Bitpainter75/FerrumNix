@@ -11,6 +11,7 @@ import {
   entryPointFor,
   routeFor,
   parseRest,
+  revealRoute,
   trashRoute,
   snippetParts,
   kindRoute,
@@ -218,5 +219,17 @@ describe('canDropInto', () => {
   it('refuses empty drags', () => {
     expect(canDropInto(null, 1, 'x')).toBe(false)
     expect(canDropInto({ area: 1, paths: [] }, 1, 'x')).toBe(false)
+  })
+})
+
+describe('show in folder', () => {
+  it('names the file in the address of its folder', () => {
+    const r = revealRoute(7, 'Fotos 2024/ä#?%&=.jpg')
+    expect(parseRest(r.slice('/m/files/'.length))).toEqual({ area: 7, path: 'Fotos 2024', select: 'ä#?%&=.jpg' })
+    expect(parseRest(revealRoute(7, 'a.jpg').slice('/m/files/'.length))).toEqual({ area: 7, path: '', select: 'a.jpg' })
+  })
+  it('ignores names with a slash and keeps open apart', () => {
+    expect(parseRest('7/x?select=a%2Fb')).toEqual({ area: 7, path: 'x' })
+    expect(parseRest('7/x?open=a.jpg')).toEqual({ area: 7, path: 'x', open: 'a.jpg' })
   })
 })

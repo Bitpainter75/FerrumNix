@@ -5,7 +5,7 @@
   // /m/files/<Bereich>/<Pfad> bzw. /m/files/kind/<Art> hält den Ort fest.
   import SortMenu from '../SortMenu.svelte'
   import { offline, isMarked, mark, unmark } from '../../lib/offlinestore.svelte.js'
-  import { onMount, untrack } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import { onDestroy } from 'svelte'
   import FolderTabs from '../files/FolderTabs.svelte'
   import { globalSearch, setSearchText, focusSearch } from '../../lib/searchstore.svelte.js'
@@ -52,6 +52,7 @@
   import { navigate } from '../../lib/router.svelte.js'
   import { loadPref, savePref } from '../../lib/theme.js'
   import { viewKeyFor, resolveViewPref, cachedPrefs, loadPrefs, rememberPref, forgetPrefs } from '../../lib/viewprefs.js'
+  import { showInFolder } from '../../lib/reveal.js'
   import { uploadFile, relativeName, filesFromDrop } from '../../lib/upload.js'
   import ConflictDialog from '../files/ConflictDialog.svelte'
   import { runFileOp, setProgressLift } from '../../lib/progress.svelte.js'
@@ -171,6 +172,7 @@
   let viewer = $state(null)
   let editor = $state(null)
   let pendingOpen = null
+  let pendingSelect = null // Datei, die nach dem Laden ausgewählt wird (Im Ordner zeigen)
   let pendingEdit = false
   let dialog = $state(null)
   let ctx = $state(null)
@@ -258,6 +260,7 @@
   let paneRefs = $state([null, null])
   let paneTokens = $state([0, 0])
   let paneCursors = $state([null, null])
+  let paneWants = $state.raw([null, null]) // Datei, die eine Hälfte auswählen soll {area, path, name}
 
   // Der Office-Editor (Ebene über der App) hat gespeichert: Ansicht neu laden (neue Datei bei
   // alten Formaten, Größe und Zeit).
@@ -785,12 +788,57 @@
       return
     }
     untrack(() => {
+      if (l.select) {
+        selectFromAddress(l)
+        return
+      }
       if (l.open) pendingOpen = l.open
       load()
     })
   })
 
+  // Im Ordner zeigen (lib/reveal.js): die Datei vormerken und die Abfrage gleich aus der Adresse
+  // nehmen, damit Neuladen und Zurück sie nicht noch einmal auswählen; der Wechsel der Adresse lädt
+  // dann den Ordner. In der Zwei-Fenster-Ansicht zeigt ihn die aktive Hälfte (nie der Server).
+  function selectFromAddress(l) {
+    viewer = null
+    hits = null
+    query = ''
+    setSearchText('')
+    drawer = false
+    selected = new Set()
+    if (dual.on && !narrow) {
+      const side = dual.active === 1 && me?.isAdmin && dual.remote ? 0 : dual.active
+      paneWants = paneWants.map((w, i) => (i === side ? { area: l.area, path: l.path, name: l.select } : w))
+      locatePane(side, l.area, l.path)
+      paneTokens[side]++
+    } else pendingSelect = l.select
+    navigate(routeFor(l.area, l.path), { replace: true })
+  }
+
+  // revealEntry wählt einen Eintrag des offenen Ordners aus und rollt ihn in die Mitte. Erst muss die
+  // Ansicht des Ordners feststehen (Raster oder Liste, Sortierung), sonst stimmt die Lage nicht.
+  async function revealEntry(name) {
+    const k = viewKey
+    const id = viewKeyId
+    if (!cachedPrefs(k.area)) {
+      await loadPrefs(k.area)
+      if (viewKeyId !== id) return
+      applyViewPref(k)
+    }
+    if (!entries.some((e) => e.name === name)) return
+    selected = new Set([name])
+    anchor = name
+    navKey = name
+    await tick()
+    const el = document.querySelector(`[data-nav-key="${CSS.escape(name)}"]`)
+    el?.focus({ preventScroll: true })
+    el?.scrollIntoView({ block: 'center' })
+  }
+
   async function load() {
+    const wanted = pendingSelect
+    pendingSelect = null
     loading = true
     try {
       const q = new URLSearchParams({ area: String(loc.area), path: loc.path })
@@ -816,6 +864,7 @@
     } finally {
       loading = false
     }
+    if (wanted) await revealEntry(wanted)
   }
 
   async function loadKind(kind) {
@@ -1277,6 +1326,19 @@
     go(h.areaId, parentPath(h.path))
   }
 
+  // Kontextmenü eines Treffers: öffnen oder im Ordner auswählen.
+  function hitContext(e, h) {
+    e?.preventDefault?.()
+    ctx = { x: e && !coarsePointer() ? e.clientX : null, y: e && !coarsePointer() ? e.clientY : null, item: { name: h.name }, hit: h }
+  }
+
+  function hitMenu(h) {
+    return [
+      { icon: h.isDir ? 'folder' : iconFor(h.name), label: t('files.open'), action: () => openHit(h) },
+      { icon: 'folder', label: t('files.showInFolder'), action: () => showInFolder(h.areaId, h.path) },
+    ]
+  }
+
   // --- Wiki ---
 
   // markWiki markiert einen Ordner als Wiki; der Anzeigename ist frei wählbar (Vorgabe Ordnername).
@@ -1573,7 +1635,7 @@
       musicConvert: { icon: 'convert', label: it.isDir ? t('music.menu.convertAlbum') : t('music.menu.convert'), action: () => navigate(musicActionLink('convert', it)) },
       download: { icon: 'download', label: t('files.download'), href: fileUrl(it.area, it.path, true) },
       downloadZip: { icon: 'archive', label: t('files.downloadZip'), href: zipUrl(it.area, it.path) },
-      showInFolder: { icon: 'folder', label: t('files.showInFolder'), action: () => go(it.area, parentPath(it.path)) },
+      showInFolder: { icon: 'folder', label: t('files.showInFolder'), action: () => showInFolder(it.area, it.path) },
       newFolder: { icon: 'folder-plus', label: t('files.newFolder'), action: () => askName('mkdir', '', o.inside) },
       newNote: { icon: 'file-plus', label: t('files.newNote'), action: () => askName('newfile', '', o.inside) },
       uploadFiles: { icon: 'upload', label: t('files.uploadFiles'), action: () => startPick(fileInput, o.inside) },
@@ -1861,6 +1923,7 @@
               {areas}
               active={dual.active === side}
               token={paneTokens[side]}
+              want={paneWants[side]}
               {areaLabel}
               onactivate={() => dual.active !== side && setDual({ active: side })}
               onlocate={(a, p) => locatePane(side, a, p)}
@@ -2022,7 +2085,7 @@
             {#if hits.length}<div class="hit-group dim">{t('module.files')}</div>{/if}
           {/if}
           {#each hits as h (h.areaId + ':' + h.path)}
-            <button class="hit" onclick={() => openHit(h)}>
+            <button class="hit" onclick={() => openHit(h)} oncontextmenu={(e) => hitContext(e, h)} use:longpress={() => hitContext(null, h)}>
               <Icon name={h.isDir ? 'folder' : iconFor(h.name)} size={20} />
               <span class="hit-text">
                 <strong>{h.name}</strong>
@@ -2067,7 +2130,6 @@
         isAdmin={me.isAdmin}
         onclose={toggleDocDetails}
         onopen={(d) => openDoc(d, docSel.list.some((x) => x.id === d.id) ? docSel.list : [d])}
-        ongoto={go}
         onchanged={docUpdated}
         onfiled={(id, doc) => window.dispatchEvent(new CustomEvent('fnx-doc-filed', { detail: { id, doc } }))}
         editKind={(d) => docEditKind(d, pdfOk)}
@@ -2124,7 +2186,7 @@
 {/if}
 
 {#if ctx}
-  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.x === null ? ctx.item.name : ''} items={ctx.background ? backgroundMenu() : ctx.tree ? treeMenu(ctx) : ctx.remote ? remoteMenu(ctx.item) : ctx.dual !== undefined ? dualMenu(ctx.item, ctx.dual) : menuFor(ctx.item)} onclose={() => (ctx = null)} />
+  <ContextMenu x={ctx.x} y={ctx.y} title={ctx.x === null ? ctx.item.name : ''} items={ctx.background ? backgroundMenu() : ctx.hit ? hitMenu(ctx.hit) : ctx.tree ? treeMenu(ctx) : ctx.remote ? remoteMenu(ctx.item) : ctx.dual !== undefined ? dualMenu(ctx.item, ctx.dual) : menuFor(ctx.item)} onclose={() => (ctx = null)} />
 {/if}
 
 {#if ['mkdir', 'rename', 'newfile', 'newsheet', 'newdoc', 'newslide', 'newdiagram'].includes(dialog?.kind)}

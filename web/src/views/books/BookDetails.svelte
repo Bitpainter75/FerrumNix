@@ -10,10 +10,10 @@
   import CategoryPicker from './CategoryPicker.svelte'
   import { panelStyle } from '../../lib/panels.svelte.js'
   import { isMarked, isLoading, toggleMark, offline } from '../../lib/offlinestore.svelte.js'
-  import { fileUrl, parentPath, routeFor, thumbUrl, thumbSrcset } from '../../lib/files.js'
+  import { fileUrl, parentPath, thumbUrl, thumbSrcset } from '../../lib/files.js'
   import { formatBytes, formatDateTime } from '../../lib/format.js'
-  import { navigate } from '../../lib/router.svelte.js'
   import { t, currentLanguage } from '../../lib/i18n.js'
+  import { showInFolder } from '../../lib/reveal.js'
   import { relativeTime } from '../../lib/backup.js'
   import { percent, hasCoverThumb, formatLabel, libraryOfflineItem } from '../../lib/books.js'
 
@@ -87,7 +87,7 @@
         <dt>{t('files.size')}</dt><dd>{formatBytes(book.size)}</dd>
         <dt>{t('files.location')}</dt>
         <dd class="path">
-          <button class="link" title={t('files.showInFolder')} onclick={() => navigate(routeFor(book.areaId, parentPath(book.path)))}>{place}</button><br /><span class="dim">{book.name}</span>
+          <button class="link" title={t('files.showInFolder')} onclick={() => showInFolder(book.areaId, book.path)}>{place}</button><br /><span class="dim">{book.name}</span>
         </dd>
         <dt>{t('books.details.modified')}</dt><dd>{date(book.mtime)}</dd>
       </dl>
@@ -114,7 +114,7 @@
       </div>
 
       <div class="more">
-        <button onclick={() => navigate(routeFor(book.areaId, parentPath(book.path)))}><Icon name="folder" size={16} />{t('files.showInFolder')}</button>
+        <button onclick={() => showInFolder(book.areaId, book.path)}><Icon name="folder" size={16} />{t('files.showInFolder')}</button>
         {#if offline.supported && offlineItem}
           <button class:on={isMarked(offlineItem)} disabled={isLoading(offlineItem)} onclick={() => toggleMark(offlineItem)}><Icon name="download" size={16} />{isMarked(offlineItem) ? t('offline.unmark') : t('offline.mark')}</button>
         {/if}

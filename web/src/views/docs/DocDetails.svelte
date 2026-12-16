@@ -20,6 +20,7 @@
   import { navigate } from '../../lib/router.svelte.js'
   import { calendarLink } from '../../lib/calendar.js'
   import { t, errorText } from '../../lib/i18n.js'
+  import { showInFolder } from '../../lib/reveal.js'
   import ShareDialog from '../files/ShareDialog.svelte'
   import { canShareLinks } from '../../lib/shares.js'
   import { canSendMail, mailDocsPath } from '../../lib/docmail.js'
@@ -30,13 +31,13 @@
   import { docData } from '../../lib/docstore.svelte.js'
 
   // docs: die ausgewählten Dokumente (Einträge der Liste); areas für den Namen des Bereichs.
-  // onopen(doc) zeigt ein Dokument im Betrachter, ongoto(area, dir) öffnet den Ordner,
+  // onopen(doc) zeigt ein Dokument im Betrachter,
   // onchanged(doc) meldet einen gespeicherten Stand.
   // onfiled(id, doc): aus der Leiste abgelegt; die Liste wählt dann das nächste Dokument.
   // editKind(doc) nennt den passenden Editor ('pdf', 'image' oder null), onedit(doc) öffnet ihn.
   // onbulk(mode) öffnet bei mehreren den Dialog der Massenbearbeitung, onfilemany(fields) legt sie ab.
   // preview: Vorschaubild zeigen; neben Kacheln am Rechner nicht, dort steht es schon größer.
-  let { docs = [], areas = [], isAdmin = false, onclose, onopen, ongoto, onchanged, onfiled = null, editKind = null, onedit = null, onbulk = null, onfilemany = null, preview = true } = $props()
+  let { docs = [], areas = [], isAdmin = false, onclose, onopen, onchanged, onfiled = null, editKind = null, onedit = null, onbulk = null, onfilemany = null, preview = true } = $props()
 
   let doc = $derived(docs.length === 1 ? docs[0] : null)
   let ek = $derived(doc ? editKind?.(doc) : null)
@@ -189,7 +190,7 @@
       <div class="more">
         {#if ek}<button data-write onclick={() => onedit?.(doc)}><Icon name={ek === 'pdf' ? 'pages' : 'crop'} size={16} />{t(ek === 'pdf' ? 'pdf.edit' : 'image.edit')}</button>{/if}
         {#if doc.id && doc.status === 'inbox' && doc.ocr === 'waiting' && (doc.level || 0) >= 2}<button data-write title={t('docs.recognizeHint')} onclick={recognize}><Icon name="scan" size={16} />{t('docs.recognize')}</button>{/if}
-        <button onclick={() => ongoto?.(doc.areaId, parentPath(doc.path))}><Icon name="folder" size={16} />{t('files.showInFolder')}</button>
+        <button onclick={() => showInFolder(doc.areaId, doc.path)}><Icon name="folder" size={16} />{t('files.showInFolder')}</button>
         {#if hasSection('calendar')}<button onclick={() => navigate(calendarLink({ doc: { area: doc.areaId, path: doc.path } }))}><Icon name="calendar" size={16} />{t('calendar.fromDocument')}</button>{/if}
         {#if offline.supported && doc.id}
           <button class:on={offlineOn} disabled={!!offline.job} onclick={toggleOffline}><Icon name="download" size={16} />{offlineOn ? t('offline.unmark') : t('offline.mark')}</button>

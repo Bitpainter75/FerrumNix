@@ -234,6 +234,19 @@
     }
   }
 
+  // Lage der Liste über ein Neuladen mit anderen Gruppen hinweg (Löschen, Ausblenden): topRow nennt den
+  // ersten sichtbaren Eintrag und den Abstand, scrollToItem stellt beides wieder her.
+  export function topRow() {
+    const row = layout.rows[Math.min(rowAt(layout.rows, scroller?.scrollTop || 0, layout.size), layout.rows.length - 1)]
+    return row ? { index: row.start, dy: scroller.scrollTop - row.y } : { index: 0, dy: 0 }
+  }
+  export function scrollToItem(index, dy = 0) {
+    const row = rowOf(layout.rows, index)
+    if (!row || !scroller) return
+    scroller.scrollTop = Math.max(0, row.y + dy)
+    scrollTop = scroller.scrollTop
+  }
+
   // --- Drücken, Klicken ---
 
   let timer = 0

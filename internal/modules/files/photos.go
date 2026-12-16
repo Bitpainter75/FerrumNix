@@ -104,6 +104,8 @@ type photoEntry struct {
 	Live     string // Pfad des Videos eines Live Photos, sonst leer
 	LiveSize int64
 	LiveMeta liveInfo
+	// CanDelete: Schreibrecht im Ordner (für das Angebot der Oberfläche; geprüft wird beim Löschen).
+	CanDelete bool
 }
 
 // companions sind die weiteren Dateien eines Eintrags.
@@ -166,6 +168,7 @@ type photoBuild struct {
 	done  chan struct{}
 	lib   *photoLib
 	err   error
+	gone  map[string]bool // während des Baus gelöschte Dateien (photosRemoved)
 }
 
 // ttl: eine kleine Bibliothek gilt eine Minute, eine große umso länger, je länger ihr Bau dauert.
@@ -307,9 +310,15 @@ func (m *Module) buildPhotoLib(ctx context.Context, v *Viewer, b *photoBuild, ge
 	if err != nil {
 		b.err = err
 	} else {
+		keep := m.photos.epoch == b.epoch
+		if next, ok := lib.without(b.gone); ok {
+			lib = next
+		} else {
+			keep = false
+		}
 		b.lib = lib
 		lib.used = m.now()
-		if m.photos.epoch == b.epoch {
+		if keep {
 			if m.photos.libs == nil {
 				m.photos.libs = map[int64]*photoLib{}
 			}
@@ -358,6 +367,7 @@ func (m *Module) fillPhotoLib(ctx context.Context, v *Viewer, lib *photoLib) err
 	}
 	var all []photoEntry
 	var stale []int
+	writable := map[string]bool{} // je Ordner
 	for rows.Next() {
 		var e photoEntry
 		var mMtime, mSize, taken, w, h, iso sql.NullInt64
@@ -383,6 +393,13 @@ func (m *Module) fillPhotoLib(ctx context.Context, v *Viewer, lib *photoLib) err
 			e.Name = e.Path[len(e.Path)-len(e.Name):]
 		}
 		e.Dir = parentOf(e.Path)
+		place := photoKey(e.Area, e.Dir)
+		can, known := writable[place]
+		if !known {
+			can = v.Level(a, e.Dir) >= Write
+			writable[place] = can
+		}
+		e.CanDelete = can
 		e.Ext = once(strings.ToUpper(strings.TrimPrefix(path.Ext(e.Name), ".")))
 		if mMtime.Valid && mMtime.Int64 == e.Mtime && mSize.Int64 == e.Size {
 			e.applyMeta(photoMetaRow{Taken: taken.Int64, Src: once(src.String), W: int(w.Int64), H: int(h.Int64), Make: once(mk.String),

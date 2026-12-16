@@ -9,8 +9,9 @@
   import ContextMenu from '../files/ContextMenu.svelte'
   import { longpress } from '../files/press.js'
   import { t, errorText } from '../../lib/i18n.js'
+  import { showInFolder } from '../../lib/reveal.js'
   import { navigate } from '../../lib/router.svelte.js'
-  import { routeFor, parentPath } from '../../lib/files.js'
+  import { routeFor } from '../../lib/files.js'
   import { getConversions, cancelConversion, clearConversions, trackFromFile, jobOutputs } from '../../lib/music.js'
   import { convStatus } from '../../lib/musickix.js'
   import { enqueue } from '../../lib/player.svelte.js'
@@ -60,6 +61,13 @@
     open = s
   }
 
+  // Eine einzelne fertige Datei wird im Ordner ausgewählt, bei mehreren genügt der Ordner.
+  function showJob(j) {
+    const out = outputs(j)
+    if (out.length === 1) showInFolder(j.area, out[0])
+    else navigate(routeFor(j.area, j.dir))
+  }
+
   let ctx = $state(null) // Kontextmenü {x, y, title, items}
 
   // Kontextmenü eines Auftrags mit den Knöpfen seiner Zeile.
@@ -68,7 +76,7 @@
     const running = j.status === 'queued' || j.status === 'running'
     const items = [{ icon: 'convert', label: t('files.open'), action: () => navigate('/music?tab=convert&job=' + j.id) }]
     if (outputs(j).length) items.push({ icon: 'queue-music', label: t('music.addQueue'), action: () => enqueue(outputs(j).map((o) => trackFromFile(j.area, o))) })
-    items.push({ icon: 'folder', label: t('files.showInFolder'), action: () => navigate(routeFor(j.area, j.dir)) })
+    items.push({ icon: 'folder', label: t('files.showInFolder'), action: () => showJob(j) })
     items.push({ divider: true })
     items.push(running ? { icon: 'stop', label: t('convert.cancel'), danger: true, action: () => cancel(j) } : { icon: 'close', label: t('convert.remove'), danger: true, action: () => cancel(j) })
     ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : t('conv.fmt.' + j.format), items }
@@ -109,7 +117,7 @@
         {#if outputs(j).length}
           <button onclick={() => enqueue(outputs(j).map((o) => trackFromFile(j.area, o)))} title={t('music.addQueue')} aria-label={t('music.addQueue')}><Icon name="queue-music" size={14} /></button>
         {/if}
-        <button onclick={() => navigate(routeFor(j.area, j.dir))} title={t('files.showInFolder')} aria-label={t('files.showInFolder')}><Icon name="folder" size={14} /></button>
+        <button onclick={() => showJob(j)} title={t('files.showInFolder')} aria-label={t('files.showInFolder')}><Icon name="folder" size={14} /></button>
         {#if running}
           <button onclick={() => cancel(j)}><Icon name="stop" size={14} /> {t('convert.cancel')}</button>
         {:else}
@@ -122,7 +130,7 @@
             <li class="small">
               <span class="name" title={it.path}>{it.name}</span>
               {#if it.status === 'done'}
-                <button class="link" onclick={() => navigate(routeFor(j.area, parentPath(it.output)))} title={it.output}>{it.output.split('/').pop()}</button>
+                <button class="link" onclick={() => showInFolder(j.area, it.output)} title={it.output}>{it.output.split('/').pop()}</button>
               {:else if it.status === 'failed'}
                 <span class="error">{errorText({ code: it.error })}</span>
               {:else}

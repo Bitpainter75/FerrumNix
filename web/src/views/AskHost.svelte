@@ -18,6 +18,19 @@
     answer(req?.kind === 'text' ? null : req?.kind === 'choice' ? -1 : false)
   }
 
+  // Svelte setzt autofocus nur, wenn nichts den Fokus hat. Steht er noch auf einer Kachel oder Zeile,
+  // träfe die Eingabetaste diese statt der Rückfrage; danach bekommt sie ihn zurück.
+  function takeFocus(node) {
+    const before = document.activeElement
+    const timer = setTimeout(() => node.focus())
+    return {
+      destroy() {
+        clearTimeout(timer)
+        if (before?.isConnected && before !== document.body) before.focus({ preventScroll: true })
+      },
+    }
+  }
+
   function submit(e) {
     e.preventDefault()
     answer(req.kind === 'text' ? value : req.kind === 'choice' ? choice : true)
@@ -38,16 +51,20 @@
       {/if}
       {#if req.kind === 'text' && req.code}
         <!-- svelte-ignore a11y_autofocus -->
-        <input name="code" type="text" bind:value use:codepaste inputmode="numeric" autocomplete="one-time-code" maxlength="16" aria-label={req.message} required autofocus />
+        <input name="code" type="text" bind:value use:codepaste inputmode="numeric" autocomplete="one-time-code" maxlength="16" aria-label={req.message} required autofocus use:takeFocus />
       {:else if req.kind === 'text'}
         <!-- svelte-ignore a11y_autofocus -->
-        <input type={req.password ? 'password' : 'text'} bind:value autofocus />
+        <input type={req.password ? 'password' : 'text'} bind:value autofocus use:takeFocus />
       {/if}
     </form>
     {#snippet actions()}
       <button type="button" onclick={cancel}>{req.cancelLabel || t('files.cancel')}</button>
-      <!-- svelte-ignore a11y_autofocus -->
-      <button class="accent" class:danger={req.danger} form="ask-form" autofocus={req.kind !== 'text'}>{req.okLabel || t('files.ok')}</button>
+      {#if req.kind === 'text'}
+        <button class="accent" class:danger={req.danger} form="ask-form">{req.okLabel || t('files.ok')}</button>
+      {:else}
+        <!-- svelte-ignore a11y_autofocus -->
+        <button class="accent" class:danger={req.danger} form="ask-form" autofocus use:takeFocus>{req.okLabel || t('files.ok')}</button>
+      {/if}
     {/snippet}
   </Dialog>
 {/if}

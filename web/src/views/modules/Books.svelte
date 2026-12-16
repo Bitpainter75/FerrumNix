@@ -22,8 +22,9 @@
   import BookDetails from '../books/BookDetails.svelte'
   import CategoriesDialog from '../books/CategoriesDialog.svelte'
   import { t, errorText, currentLanguage } from '../../lib/i18n.js'
+  import { showInFolder } from '../../lib/reveal.js'
   import { navigate } from '../../lib/router.svelte.js'
-  import { thumbUrl, thumbSrcset, fileUrl, parentPath, routeFor } from '../../lib/files.js'
+  import { thumbUrl, thumbSrcset, fileUrl } from '../../lib/files.js'
   import { sizesOf, edgeMax } from '../../lib/srcset.js'
   import { relativeTime } from '../../lib/backup.js'
   import {
@@ -413,7 +414,7 @@
     if (one) {
       items.push({ icon: 'book-open', label: t('books.read'), action: () => openBook(b) })
       items.push({ icon: 'download', label: t('files.download'), href: fileUrl(b.areaId, b.path, true) })
-      items.push({ icon: 'folder', label: t('files.showInFolder'), action: () => navigate(routeFor(b.areaId, parentPath(b.path))) })
+      items.push({ icon: 'folder', label: t('files.showInFolder'), action: () => showInFolder(b.areaId, b.path) })
       items.push({ divider: true })
     }
     items.push({ icon: 'tag', label: t('books.cat.title'), action: () => (bulkCats = true) })

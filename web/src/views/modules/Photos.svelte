@@ -7,7 +7,7 @@
   // Farbetikett, Alt+0 keines) und im Betrachter unter dem Bild.
   // Die Liste kommt seitenweise: der Server nennt Gruppen und Gesamtzahl, das Raster fordert
   // fehlende Seiten an, sobald sie ins Bild kommen.
-  import { onMount, untrack } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import AppFrame from '../AppFrame.svelte'
   import PageBar from '../PageBar.svelte'
   import Icon from '../Icon.svelte'
@@ -31,7 +31,11 @@
   import { useSectionViewPref } from '../../lib/sectionviews.js'
   import { setHeaderActions } from '../../lib/headerbar.svelte.js'
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
-  import { fileUrl, parentPath, routeFor } from '../../lib/files.js'
+  import { fileUrl } from '../../lib/files.js'
+  import { showInFolder as revealInFolder } from '../../lib/reveal.js'
+  import { runFileOp } from '../../lib/progress.svelte.js'
+  import { errorList } from '../../lib/progress.js'
+  import { offline } from '../../lib/offlinestore.svelte.js'
   import { formatBytes } from '../../lib/format.js'
   import {
     photoLabels,
@@ -49,6 +53,11 @@
     getPhotoItem,
     getPhotoMetaStatus,
     markPhotos,
+    previewPhotoDelete,
+    deletePath,
+    deleteQuestion,
+    topAfter,
+    refs,
     renamePhotoKeyword,
     deletePhotoKeyword,
     bulkPhotoKeywords,
@@ -427,8 +436,51 @@
       return
     }
     clearSelection()
-    await load(true, viewerIndex)
+    await reloadWithout(list)
+  }
+
+  // Neu laden, nachdem Einträge die Liste verlassen haben: das Raster bleibt, wo es war, im Betrachter
+  // rückt das nächste Foto nach (beim letzten das vorige, ohne weiteres schließt er).
+  async function reloadWithout(list) {
+    const { index, dy } = grid?.topRow() ?? { index: 0, dy: 0 }
+    const top = topAfter(items, index, new Set(list.map(photoKey)))
+    await load(true, viewerIndex >= 0 ? viewerIndex : top.index)
     if (viewerIndex >= total) viewerIndex = total - 1
+    await tick()
+    const i = top.key ? items.findIndex((x) => x && photoKey(x) === top.key) : -1
+    grid?.scrollToItem(i >= 0 ? i : Math.min(top.index, total - 1), dy)
+  }
+
+  // Löschen in den Papierkorb, mit allem, was zu den Fotos gehört (das bestimmt der Server).
+  const canDelete = (list) => list.some((i) => i.canDelete)
+  let deleting = false
+  async function removePhotos(list) {
+    if (deleting || offline.active || !canDelete(list)) return
+    deleting = true
+    error = ''
+    try {
+      const plan = await previewPhotoDelete(list)
+      const kept = errorList({ result: plan }, t)
+      if (!plan.photos) {
+        error = t('photos.delete.failed', { list: kept })
+        return
+      }
+      const name = list.find((i) => !plan.errors.some((e) => e.path === i.path))?.name || list[0].name
+      const q = deleteQuestion(plan, name, t, kept)
+      if (!(await askConfirm(q.message, { details: q.details, danger: true, okLabel: t('files.delete') }))) return
+      const res = await runFileOp(deletePath, { items: refs(list) })
+      const next = new Set(selected)
+      for (const i of list) next.delete(photoKey(i))
+      syncSelection(next)
+      anchor = -1
+      await reloadWithout(list)
+      // Erst danach: ein gelungenes Laden räumt die Meldung weg.
+      if (res?.errors?.length && !res.inCard) error = t('photos.delete.failed', { list: errorList({ result: res }, t) })
+    } catch (err) {
+      error = errorText(err)
+    } finally {
+      deleting = false
+    }
   }
 
   const hideLabel = () => t(s.hidden ? 'photos.unhide' : 'photos.hide')
@@ -493,8 +545,13 @@
     }
   }
 
-  function showInFolder(it) {
-    navigate(routeFor(it.area, parentPath(it.path)))
+  // Aus dem Betrachter heraus schließt der zuerst, damit sein Eintrag im Verlauf weg ist.
+  async function showInFolder(it) {
+    if (viewerIndex >= 0) {
+      viewerIndex = -1
+      await tick()
+    }
+    revealInFolder(it.area, it.path)
   }
 
   // --- Tasten ---
@@ -514,6 +571,10 @@
     }
     if (viewerIndex >= 0) return
     if (e.key === 'Escape' && selecting) clearSelection()
+    else if (e.key === 'Delete' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && canDelete(selectedList)) {
+      e.preventDefault()
+      removePhotos(selectedList)
+    }
     else if ((e.ctrlKey || e.metaKey) && e.key === 'a' && rootsSet && total) {
       e.preventDefault()
       selectAll()
@@ -522,7 +583,7 @@
 
   // --- Betrachter ---
 
-  let viewerItems = $derived(items.map((it) => (it ? { area: it.area, path: it.path, name: it.name, size: it.size, mtime: it.mtime, live: it.live ? fileUrl(it.area, it.live) : '' } : { area: 0, path: '', name: '', size: 0, mtime: 0 })))
+  let viewerItems = $derived(items.map((it) => (it ? { area: it.area, path: it.path, name: it.name, size: it.size, mtime: it.mtime, canDelete: !!it.canDelete, live: it.live ? fileUrl(it.area, it.live) : '' } : { area: 0, path: '', name: '', size: 0, mtime: 0 })))
 
   async function openViewer(index) {
     await ensure(index, index)
@@ -582,6 +643,7 @@
     entries.push({ icon: s.hidden ? 'eye' : 'eye-slash', label: hideLabel(), action: () => setHidden(list, !s.hidden) })
     entries.push({ icon: 'download', label: t('files.download'), action: () => download(list) })
     if (one) entries.push({ icon: 'folder', label: t('files.showInFolder'), action: () => showInFolder(it) })
+    if (canDelete(list)) entries.push({ divider: true }, { icon: 'trash', label: t('files.delete'), danger: true, action: () => removePhotos(list) })
     ctx = { x: e?.clientX ?? null, y: e?.clientY ?? null, title: one ? it.name : t('files.selected', { n: list.length }), items: entries }
   }
 
@@ -832,6 +894,9 @@
     {#if selectedList.length === 1}
       <button data-prio="4" title={t('files.showInFolder')} onclick={() => showInFolder(selectedList[0])}><Icon name="folder" size={16} /><span class="lbl">{t('files.showInFolder')}</span></button>
     {/if}
+    {#if canDelete(selectedList)}
+      <button data-prio="3" data-write class="danger-text" title={t('files.delete')} onclick={() => removePhotos(selectedList)}><Icon name="trash" size={16} /><span class="lbl">{t('files.delete')}</span></button>
+    {/if}
     <span class="sep"></span>
     <button data-prio="6" title={t('select.all')} onclick={selectAll}><Icon name="check-square" size={16} /><span class="lbl">{t('select.all')}</span></button>
   </SelectionBar>
@@ -865,18 +930,20 @@
 {#if viewerIndex >= 0}
   {#snippet viewerFoot(file)}
     {@const it = items[viewerIndex]}
+    {#if error}<p class="verror" role="alert">{error} <button class="vbtn" onclick={() => (error = '')} aria-label={t('files.close')}><Icon name="close" size={14} /></button></p>{/if}
     {#if it && file?.path === it.path}
       <div class="vfootrow">
         <MarksBar item={it} info={viewerInfo || takenText(it.taken, lang) + ' · ' + formatBytes(it.size)} onchange={(c) => mark([it], c)} />
         <span class="vshare">
           <button class="vbtn" data-write title={hideLabel()} aria-label={hideLabel()} onclick={() => setHidden([it], !s.hidden)}><Icon name={s.hidden ? 'eye' : 'eye-slash'} size={18} /></button>
+          <button class="vbtn" title={t('files.showInFolder')} aria-label={t('files.showInFolder')} onclick={() => showInFolder(it)}><Icon name="folder" size={18} /></button>
           {#if canShareLinks()}<button class="vbtn" title={t('share.action')} aria-label={t('share.action')} onclick={() => shareLink([it])}><Icon name="share" size={18} /></button>{/if}
           {#if canSend}<button class="vbtn" disabled={sending} title={t('photos.sendHint')} aria-label={t('photos.sendHint')} onclick={() => sendToApps([it])}><Icon name="send" size={18} /></button>{/if}
         </span>
       </div>
     {/if}
   {/snippet}
-  <Viewer items={viewerItems} index={viewerIndex} onclose={closeViewer} onindex={onViewerIndex} footer={viewerFoot} />
+  <Viewer items={viewerItems} index={viewerIndex} onclose={closeViewer} onindex={onViewerIndex} footer={viewerFoot} canEdit ondelete={() => items[viewerIndex] && removePhotos([items[viewerIndex]])} />
 {/if}
 
 <style>
@@ -903,6 +970,15 @@
     border-radius: 8px;
     background: none;
     color: #e7ecf0;
+  }
+
+  .verror {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0 0 4px;
+    color: #ffb4a8;
+    font-size: 0.9rem;
   }
 
   .vbtn:hover {

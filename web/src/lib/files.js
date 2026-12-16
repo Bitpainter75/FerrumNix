@@ -136,6 +136,12 @@ export function routeFor(area, path) {
   return `/m/files/${area}${tail}`
 }
 
+// revealRoute führt zu einer Datei in ihrem Ordner: die Ablage wählt sie dort aus (Abfrage select)
+// und nimmt die Abfrage gleich wieder aus der Adresse. Anders als open öffnet das nichts.
+export function revealRoute(area, path) {
+  return routeFor(area, parentPath(path)) + '?select=' + encodeURIComponent(path.split('/').pop())
+}
+
 // Schnellfilter der linken Leiste: alle Fotos, Videos, Musik oder Dokumente über alle Bereiche.
 export const filterKinds = ['image', 'video', 'audio', 'document']
 
@@ -217,8 +223,12 @@ export function parseRest(rest) {
   if (!Number.isInteger(area) || area <= 0) return { area: null, path: '' }
   // open: Name einer Datei im Ordner, die gleich im Betrachter erscheinen soll (Links aus der
   // Übersicht).
-  const open = new URLSearchParams(query || '').get('open')
-  const extra = open && !open.includes('/') ? { open } : {}
+  // select: Name eines Eintrags, der ausgewählt werden soll (revealRoute).
+  const extra = {}
+  for (const k of ['open', 'select']) {
+    const name = new URLSearchParams(query || '').get(k)
+    if (name && !name.includes('/')) extra[k] = name
+  }
   try {
     return { area, path: parts.slice(1).map(decodeURIComponent).join('/'), ...extra }
   } catch {

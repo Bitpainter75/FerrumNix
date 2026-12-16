@@ -5,10 +5,10 @@
   import { onMount } from 'svelte'
   import Icon from '../Icon.svelte'
   import { t, errorText } from '../../lib/i18n.js'
+  import { showInFolder } from '../../lib/reveal.js'
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
   import { formatDateTime } from '../../lib/format.js'
   import { listShares, updateShare, deleteShare, shareLink, copyText, allowedExpiry, expiresAtFor, isExpired, shareLabel, canShareLinks } from '../../lib/shares.js'
-  import { parentPath } from '../../lib/files.js'
   import { listnav } from '../../lib/listnav.js'
   import ContextMenu from './ContextMenu.svelte'
   import { longpress } from './press.js'
@@ -72,7 +72,8 @@
     if (s.docId && onopendoc) onopendoc(s.docId)
     // Eine Auswahl hat keinen Ort in der Ablage: der Link selbst zeigt sie.
     else if (s.kind === 'set') window.open(shareLink(s.token), '_blank', 'noopener')
-    else onopen(s.areaId, s.isDir ? s.path : parentPath(s.path))
+    else if (s.isDir) onopen(s.areaId, s.path)
+    else showInFolder(s.areaId, s.path)
   }
 
   // Kontextmenü (Rechtsklick, auf dem Handy langes Drücken) mit den Knöpfen der Zeile; die Wahl

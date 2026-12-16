@@ -26,6 +26,7 @@
     areas,
     active = false,
     token = 0,
+    want = null, // Datei, die nach dem Laden ausgewählt wird {area, path, name} (Im Ordner zeigen)
     areaLabel,
     onactivate,
     onlocate,
@@ -57,6 +58,7 @@
   // Nach "hoch" soll der Zeiger auf dem Ordner stehen, aus dem man kam; gesetzt wird er, sobald
   // die Liste geladen ist (kein Zustand, nur ein Merker zwischen Ereignis und Laden).
   let pendingCursor = null
+  let wantDone = null
 
   let areaObj = $derived(areas.find((a) => a.id === area))
   let entry = $derived(entryPointFor(areaObj, path))
@@ -135,6 +137,17 @@
     } finally {
       loading = false
     }
+    if (want && want !== wantDone && want.area === a && want.path === p) {
+      const name = want.name
+      wantDone = want
+      // Erst die Ansicht des Ordners, sonst stimmt die Lage nicht.
+      if (!cachedPrefs(a)) await loadPrefs(a)
+      if (a !== area || p !== path || !entries.some((e) => e.name === name)) return
+      applyPref(a, p)
+      marks = new Set()
+      cursor = name
+      scrollToCursor('center')
+    }
   }
 
   function setSort(by) {
@@ -157,9 +170,9 @@
     onlocate?.(a, p)
   }
 
-  async function scrollToCursor() {
+  async function scrollToCursor(block = 'nearest') {
     await tick()
-    listEl?.querySelector(`[data-key="${CSS.escape(cursor ?? '')}"], [data-nav-key="${CSS.escape(cursor ?? '')}"]`)?.scrollIntoView({ block: 'nearest' })
+    listEl?.querySelector(`[data-key="${CSS.escape(cursor ?? '')}"], [data-nav-key="${CSS.escape(cursor ?? '')}"]`)?.scrollIntoView({ block })
   }
 
   function openItem(it) {
