@@ -10,7 +10,8 @@ import (
 )
 
 // Live Photos (Issue 26): ein iPhone legt zu einem Foto (HEIC oder JPEG) ein kurzes Video (MOV)
-// gleichen Namens daneben. Beide tragen dieselbe Kennung von Apple: im Foto in den Herstellerangaben
+// gleichen Namens daneben. Exporte und andere Programme machen daraus oft eine MP4 (Issue 43); sie
+// zählt genauso, beide sind ISO BMFF mit moov und mvhd. Beide tragen dieselbe Kennung von Apple: im Foto in den Herstellerangaben
 // des EXIF, im Video in den Metadaten von QuickTime. Stimmt sie überein, sind sie ein Eintrag. Fehlt
 // sie auf einer Seite (Programme zum Umwandeln lassen sie weg), genügt ein Video, das so kurz ist wie
 // bei einem Live Photo. Zwei verschiedene Kennungen gehören nie zusammen, und ohne gelesene Angaben
@@ -19,7 +20,7 @@ import (
 const (
 	liveMaxSeconds = 5.0     // länger ist das Video eines Live Photos nie (gewöhnlich rund 3 s)
 	liveMoovMax    = 2 << 20 // so viel vom Kasten moov wird höchstens gelesen
-	liveMaxBoxes   = 64      // Kästen auf oberster Ebene einer MOV
+	liveMaxBoxes   = 64      // Kästen auf oberster Ebene einer MOV oder MP4
 )
 
 // liveInfo ist, was zum Zusammenfassen nötig ist: Kennung, Dauer (nur Video) und ob die Datei
@@ -30,7 +31,11 @@ type liveInfo struct {
 	Read bool
 }
 
-func isLiveVideo(name string) bool { return strings.EqualFold(path.Ext(name), ".mov") }
+// isLiveVideo sagt, ob eine Datei das Video eines Live Photos sein kann (MOV oder MP4).
+func isLiveVideo(name string) bool {
+	ext := path.Ext(name)
+	return strings.EqualFold(ext, ".mov") || strings.EqualFold(ext, ".mp4")
+}
 
 // photoStem ist der Schlüssel "gleicher Name im selben Ordner" ohne Endung und Groß/Klein.
 func photoStem(area int64, p string) string {
@@ -49,8 +54,13 @@ func liveGroups(n int, at func(int) (int64, string)) map[string]*liveGroup {
 	videos := map[string]*liveGroup{}
 	for i := range n {
 		if a, p := at(i); isLiveVideo(p) {
-			if k := photoStem(a, p); videos[k] == nil {
+			// Liegen MOV und MP4 gleichen Namens nebeneinander, gilt die MOV (das Original vom
+			// iPhone); die andere bleibt ein eigener Eintrag.
+			k := photoStem(a, p)
+			if g := videos[k]; g == nil {
 				videos[k] = &liveGroup{video: i}
+			} else if _, q := at(g.video); !strings.EqualFold(path.Ext(q), ".mov") && strings.EqualFold(path.Ext(p), ".mov") {
+				g.video = i
 			}
 		}
 	}
@@ -139,7 +149,7 @@ func appleLiveID(note []byte) string {
 	return ""
 }
 
-// readLiveVideo liest Dauer und Kennung einer MOV. Die Bilddaten werden übersprungen, nicht gelesen.
+// readLiveVideo liest Dauer und Kennung einer MOV oder MP4. Die Bilddaten werden übersprungen, nicht gelesen.
 func readLiveVideo(r io.ReaderAt, size int64) liveInfo {
 	info := liveInfo{Read: true}
 	hdr := make([]byte, 16)

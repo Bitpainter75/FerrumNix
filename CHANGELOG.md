@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Photos: a photo (HEIC or JPEG) with a short MP4 video of the same name in the same folder is now one Live Photo entry too, as with MOV. The video has to belong to the photo (same identifier from the iPhone) or be at most 5 seconds long; longer videos stay entries of their own. Photos read earlier are checked again in the background.
+
 ## 0.9.22
 
 - Inbox: with several documents selected, the details panel now has "File" at the same place as for a single one. Above the button you see the target folders with the number of documents, and what stays in the inbox and why. Each document uses its own storage path, and suggested tags are added unless you dropped them. Whatever was not filed stays selected, otherwise the next document is selected.
