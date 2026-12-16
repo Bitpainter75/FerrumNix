@@ -104,6 +104,24 @@ func TestNavLayoutRoutes(t *testing.T) {
 			t.Fatalf("bad %v: %d %v", bad, st, body)
 		}
 	}
+	// Untere Leiste: setzen, ohne das Feld behalten, mit leerer Liste zurückstellen.
+	if st, body := e.call("PUT", "/api/me/nav-layout", map[string]any{"order": []string{}, "hidden": []string{}, "bottom": []string{"mail", "overview"}}); st != 200 || len(body["bottom"].([]any)) != 2 {
+		t.Fatalf("bottom: %d %v", st, body)
+	}
+	if st, body := e.call("PUT", "/api/me/nav-layout", layout); st != 200 || len(body["bottom"].([]any)) != 2 {
+		t.Fatalf("bottom lost: %d %v", st, body)
+	}
+	if _, me := e.call("GET", "/api/me", nil); me["navLayout"].(map[string]any)["bottom"].([]any)[0] != "mail" {
+		t.Fatalf("me bottom: %v", me["navLayout"])
+	}
+	for _, bad := range [][]string{{"admin"}, {"mail", "mail"}, {"overview", "files", "docs", "mail", "calendar"}} {
+		if st, body := e.call("PUT", "/api/me/nav-layout", map[string]any{"bottom": bad}); st != 400 || body["error"] != "invalid_nav_layout" {
+			t.Fatalf("bad bottom %v: %d %v", bad, st, body)
+		}
+	}
+	if st, body := e.call("PUT", "/api/me/nav-layout", map[string]any{"bottom": []string{}}); st != 200 || len(body["bottom"].([]any)) != 0 {
+		t.Fatalf("bottom reset: %d %v", st, body)
+	}
 	if st, _ := e.raw("PUT", "/api/me/nav-layout", layout, false); st != 403 {
 		t.Fatalf("without csrf: %d", st)
 	}

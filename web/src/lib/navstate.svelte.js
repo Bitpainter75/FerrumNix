@@ -16,7 +16,8 @@ import { appBadgeCount, applyAppBadge } from './appbadge.js'
 
 // sections: die für das Konto eingeschalteten Bereiche aus GET /api/me (lib/sections.js); null,
 // solange unbekannt (dann gilt alles als an).
-// layout: eigene Anordnung der Symbolleiste (Reihenfolge, ausgeblendet; lib/appnav.js).
+// layout: eigene Anordnung der Symbolleiste (Reihenfolge, ausgeblendet) und eigene Auswahl der
+// unteren Leiste (lib/appnav.js).
 export const nav = $state({ plugins: null, modules: null, mail: null, watch: null, seen: null, fresh: { docs: 0, mail: 0, watch: 0, watchErrors: 0 }, sections: null, layout: emptyNavLayout(), appBadge: true, playerBarAlways: false })
 
 // setPlayerBarAlways übernimmt die Einstellung "Musikleiste immer anzeigen" des Kontos
@@ -48,11 +49,16 @@ export function setNavLayout(l) {
 const LAYOUT_SAVE_MS = 600
 let layoutTimer = null
 let layoutSaving = Promise.resolve()
+// Die untere Leiste geht nur mit, wenn sie hier geändert wurde: sonst überschriebe ein Umsortieren
+// des Hauptmenüs die Auswahl, die ein anderes Gerät inzwischen gespeichert hat.
+let bottomChanged = false
 
 // updateNavLayout setzt die Anordnung sofort (die Leisten folgen gleich) und speichert sie kurz
-// danach. Scheitert das Speichern, bleibt der Stand auf diesem Gerät bis zum Neuladen.
+// danach; was in l fehlt, bleibt. Scheitert das Speichern, bleibt der Stand auf diesem Gerät bis
+// zum Neuladen.
 export function updateNavLayout(l) {
-  nav.layout = normalizeNavLayout(l)
+  nav.layout = normalizeNavLayout({ ...nav.layout, ...l })
+  if (l.bottom) bottomChanged = true
   clearTimeout(layoutTimer)
   layoutTimer = setTimeout(flushNavLayout, LAYOUT_SAVE_MS)
 }
@@ -63,9 +69,14 @@ export function flushNavLayout() {
   clearTimeout(layoutTimer)
   layoutTimer = null
   const body = { order: nav.layout.order, hidden: nav.layout.hidden }
+  if (bottomChanged) body.bottom = nav.layout.bottom
+  bottomChanged = false
   layoutSaving = api('PUT', '/me/nav-layout', body).then(
     () => true,
-    () => false,
+    () => {
+      if (body.bottom) bottomChanged = true
+      return false
+    },
   )
   return layoutSaving
 }

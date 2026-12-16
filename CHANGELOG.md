@@ -7,6 +7,7 @@
 - Inbox: "Sort" orders an inbox by arrival, document date, title or correspondent, on cards and on tiles, and each account keeps its choice. The newest arrivals now come first; the time of arrival is shown with each document. A new filter narrows the inbox to what arrived today, in the last 7 days or earlier.
 - Documents: All documents can be sorted by arrival as well. Sorting by date from oldest to newest works now; before, the list always started with the newest.
 - Documents: with tiles on a computer, the details panel no longer repeats the preview.
+- Navigation: the bottom bar on the phone can have its own entries. Under Account, Navigation, "Bottom bar on the phone", choose "Own selection" and pick one to four entries in your own order, including ones hidden in the main menu. The main menu does not change. Without your own selection, everything stays as before. "Reset main menu to default" leaves the bottom bar alone.
 
 ## 0.9.21
 

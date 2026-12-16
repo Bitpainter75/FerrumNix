@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { activeNav, bottomTabs, logoPath, moveNavEntry, normalizeNavLayout, orderRail, railEntries, railActive, visibleRail } from './appnav.js'
+import { activeNav, bottomChoice, bottomTabs, logoPath, moveBottomEntry, moveNavEntry, normalizeNavLayout, orderRail, railEntries, railActive, toggleBottomEntry, visibleRail } from './appnav.js'
+import { moreCount } from './navseen.js'
 import { startPath } from './sections.js'
 import { parseRoute } from './routes.js'
 
@@ -100,9 +101,9 @@ describe('nav layout', () => {
 
   it('takes the first four visible for the bottom bar', () => {
     const l = { order: ['music', 'mail', 'overview', 'files', 'docs', 'calendar', 'books', 'watch'], hidden: ['overview'] }
-    expect(ids(bottomTabs(visibleRail(all, l)))).toEqual(['music', 'mail', 'files', 'docs'])
-    expect(ids(bottomTabs(visibleRail(all, { ...l, hidden: [] })))).toEqual(['overview', 'music', 'mail', 'files'])
-    expect(ids(bottomTabs(visibleRail(railEntries(['settings'], [], ['overview']), null)))).toEqual(['overview'])
+    expect(ids(bottomTabs(all, l))).toEqual(['music', 'mail', 'files', 'docs'])
+    expect(ids(bottomTabs(all, { ...l, hidden: [] }))).toEqual(['overview', 'music', 'mail', 'files'])
+    expect(ids(bottomTabs(railEntries(['settings'], [], ['overview']), null))).toEqual(['overview'])
   })
 
   it('starts at the next visible entry when files is hidden', () => {
@@ -130,7 +131,8 @@ describe('nav layout', () => {
   })
 
   it('normalizes server answers', () => {
-    expect(normalizeNavLayout({ order: ['a', 'a', 3], hidden: 'x' })).toEqual({ order: ['a'], hidden: [] })
+    expect(normalizeNavLayout({ order: ['a', 'a', 3], hidden: 'x' })).toEqual({ order: ['a'], hidden: [], bottom: [] })
+    expect(normalizeNavLayout({ order: [], hidden: [], bottom: ['mail', 'mail', 1] }).bottom).toEqual(['mail'])
   })
 })
 
@@ -144,5 +146,58 @@ describe('logoPath', () => {
   })
   it('fällt ohne passenden Eintrag auf die Startseite zurück', () => {
     expect(logoPath([e('overview', '/overview'), e('admin', '/m/settings')], '/overview')).toBe('/overview')
+  })
+})
+
+describe('bottom bar', () => {
+  const mods = ['mail', 'calendar', 'music', 'watch', 'settings']
+  const all = railEntries(mods, [], null)
+  const ids = (list) => list.map((e) => e.id)
+
+  it('uses an own choice for the bottom bar, whatever the main menu does', () => {
+    const l = { order: ['mail', 'files'], hidden: ['watch', 'overview'], bottom: ['watch', 'music', 'overview'] }
+    expect(ids(bottomTabs(all, l))).toEqual(['watch', 'music', 'overview'])
+    // Hauptmenü, Logo und Startseite bleiben, wie sie ohne die Auswahl wären.
+    const menu = { ...l, bottom: [] }
+    expect(visibleRail(all, l)).toEqual(visibleRail(all, menu))
+    expect(logoPath(visibleRail(all, l))).toBe(logoPath(visibleRail(all, menu)))
+    expect(startPath(visibleRail(all, l), null)).toBe(startPath(visibleRail(all, menu), null))
+  })
+
+  it('drops missing entries from the bottom bar without filling up', () => {
+    const l = { order: [], hidden: [], bottom: ['vault', 'x:linux', 'mail', 'wiki'] }
+    expect(ids(bottomTabs(all, l))).toEqual(['mail'])
+    // Bleibt nichts, gilt das Hauptmenü; die feste Verwaltung zählt nie.
+    expect(ids(bottomTabs(all, { ...l, bottom: ['vault'] }))).toEqual(['overview', 'files', 'docs', 'mail'])
+    expect(ids(bottomTabs(all, { ...l, bottom: ['admin'] }))).toEqual(['overview', 'files', 'docs', 'mail'])
+    expect(bottomChoice(all, null)).toEqual([])
+    const withWiki = railEntries(mods, [{ id: 3, alias: 'W' }], null, [{ id: 'linux', name: 'Linux', nav: [{ label: { en: 'Linux' } }] }])
+    expect(ids(bottomTabs(withWiki, l))).toEqual(['x:linux', 'mail', 'wiki'])
+  })
+
+  it('counts at "More" only what the drawer shows and the bottom bar does not', () => {
+    const l = { order: [], hidden: ['watch'], bottom: ['mail', 'files'] }
+    const fresh = { docs: 2, mail: 5, watch: 7 }
+    expect(moreCount(visibleRail(all, l), ids(bottomTabs(all, l)), fresh, '')).toBe(2)
+  })
+
+  it('adds and removes bottom entries between one and four', () => {
+    const have = ids(all)
+    expect(toggleBottomEntry(['mail'], 'overview', have)).toEqual(['mail', 'overview'])
+    expect(toggleBottomEntry(['mail', 'overview'], 'mail', have)).toEqual(['overview'])
+    expect(toggleBottomEntry(['mail'], 'mail', have)).toEqual(['mail'])
+    expect(toggleBottomEntry(['mail', 'docs', 'files', 'music'], 'watch', have)).toEqual(['mail', 'docs', 'files', 'music'])
+    // Fehlendes bleibt gespeichert, zählt nicht und weicht erst, wenn der Platz gebraucht wird.
+    expect(toggleBottomEntry(['vault', 'mail'], 'mail', have)).toEqual(['vault', 'mail'])
+    expect(toggleBottomEntry(['vault', 'mail'], 'docs', have)).toEqual(['vault', 'mail', 'docs'])
+    expect(toggleBottomEntry(['vault', 'mail', 'x:a', 'docs'], 'files', have)).toEqual(['vault', 'mail', 'docs', 'files'])
+  })
+
+  it('moves bottom entries freely, the overview too', () => {
+    const have = ids(all)
+    expect(moveBottomEntry(['mail', 'overview', 'docs'], 'overview', 2, have)).toEqual(['mail', 'docs', 'overview'])
+    expect(moveBottomEntry(['mail', 'overview', 'docs'], 'docs', -1, have)).toEqual(['docs', 'mail', 'overview'])
+    expect(moveBottomEntry(['mail', 'vault', 'docs'], 'docs', 0, have)).toEqual(['docs', 'vault', 'mail'])
+    expect(moveBottomEntry(['mail', 'vault'], 'vault', 0, have)).toEqual(['mail', 'vault'])
   })
 })

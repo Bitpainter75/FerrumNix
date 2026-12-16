@@ -108,19 +108,21 @@ export const isFixedNav = (id) => fixedNav.includes(id)
 // lässt sich weder verschieben noch ausblenden. Die Übersicht (overview) steht immer zuerst und
 // lässt sich nicht verschieben, wohl aber ausblenden (Patrick, 2026-12-04); dann steht der
 // nächste Eintrag oben. Die Wikis sind ein Eintrag (die Liste als Block).
+// bottom ist die eigene Auswahl der unteren Leiste auf dem Handy (Issue 42), unabhängig von order
+// und hidden; leer heißt "wie das Hauptmenü".
 
 // pinnedNav: die Kennung, die immer an erster Stelle steht.
 export const pinnedNav = 'overview'
 
 // emptyNavLayout ist die Vorgabe.
 export function emptyNavLayout() {
-  return { order: [], hidden: [] }
+  return { order: [], hidden: [], bottom: [] }
 }
 
 // normalizeNavLayout macht aus einer Antwort des Servers (oder nichts) eine gültige Anordnung.
 export function normalizeNavLayout(l) {
   const list = (v) => (Array.isArray(v) ? v.filter((x, i) => typeof x === 'string' && v.indexOf(x) === i) : [])
-  return { order: list(l?.order), hidden: list(l?.hidden) }
+  return { order: list(l?.order), hidden: list(l?.hidden), bottom: list(l?.bottom) }
 }
 
 // orderRail ordnet die Einträge nach order. Einträge ohne Platz in order (neue Bereiche späterer
@@ -148,7 +150,7 @@ export function orderRail(entries, layout) {
   return [...first, ...out, ...admin]
 }
 
-// visibleRail: die Einträge, die in Symbolleiste, unterer Leiste und Schublade stehen. Wäre kein
+// visibleRail: die Einträge, die in Symbolleiste und Schublade stehen. Wäre kein
 // Eintrag außer "Einstellungen" mehr sichtbar, gilt hidden nicht (mindestens einer bleibt).
 export function visibleRail(entries, layout) {
   const ordered = orderRail(entries, layout)
@@ -157,25 +159,63 @@ export function visibleRail(entries, layout) {
   return shown.some((e) => !isFixedNav(e.id)) ? shown : ordered
 }
 
-// moveNavEntry verschiebt in der Liste ids den Eintrag id an die Stelle to und liefert die neue
-// Liste (für Ziehen und die Pfeilknöpfe der Seite "Navigation"). Übersicht und "Einstellungen"
-// bewegen sich nicht, nichts kommt vor die Übersicht und nichts hinter die Einstellungen.
-export function moveNavEntry(ids, id, to) {
-  const from = ids.indexOf(id)
-  if (from < 0 || id === pinnedNav || isFixedNav(id)) return ids.slice()
-  const out = ids.slice()
-  out.splice(from, 1)
-  const min = out[0] === pinnedNav ? 1 : 0
-  let max = out.length
-  while (max > 0 && isFixedNav(out[max - 1])) max--
+// moveWithin verschiebt in der Liste ids den Eintrag id an die Stelle to, höchstens bis an die
+// Grenzen min und max (Stellen in der Liste ohne ihn), und liefert die neue Liste.
+function moveWithin(ids, id, to, min = 0, max = ids.length - 1) {
+  const out = ids.filter((x) => x !== id)
   out.splice(Math.max(min, Math.min(to, max)), 0, id)
   return out
 }
 
-// bottomTabs: die Einträge der unteren Leiste auf dem Handy, die ersten vier sichtbaren ohne
-// "Einstellungen" (die stehen in der Schublade).
-export function bottomTabs(visible, n = 4) {
-  return (visible || []).filter((e) => !isFixedNav(e.id)).slice(0, n)
+// moveNavEntry verschiebt einen Eintrag des Hauptmenüs (für Ziehen und die Pfeilknöpfe der Seite
+// "Navigation"). Übersicht und "Einstellungen" bewegen sich nicht, nichts kommt vor die Übersicht
+// und nichts hinter die Einstellungen.
+export function moveNavEntry(ids, id, to) {
+  if (!ids.includes(id) || id === pinnedNav || isFixedNav(id)) return ids.slice()
+  const rest = ids.filter((x) => x !== id)
+  let max = rest.length
+  while (max > 0 && isFixedNav(rest[max - 1])) max--
+  return moveWithin(ids, id, to, rest[0] === pinnedNav ? 1 : 0, max)
+}
+
+// bottomMax: so viele Einträge stehen neben "Mehr" in der unteren Leiste (auth.MaxBottomNav).
+export const bottomMax = 4
+
+// bottomChoice: die Einträge der eigenen Auswahl, die es für das Konto gerade gibt, in ihrer
+// Reihenfolge. Abgeschaltete Bereiche und verschwundene Plugins fehlen, aufgefüllt wird nicht.
+// Im Hauptmenü Ausgeblendetes zählt mit, die festen Einträge der Verwaltung nie.
+export function bottomChoice(entries, layout) {
+  return (layout?.bottom || []).map((id) => (entries || []).find((e) => e.id === id && !isFixedNav(id))).filter(Boolean)
+}
+
+// bottomTabs: die Einträge der unteren Leiste auf dem Handy aus allen Einträgen des Kontos
+// (railEntries): die eigene Auswahl, sonst (auch wenn von ihr nichts übrig ist) die ersten vier
+// sichtbaren des Hauptmenüs ohne "Einstellungen" (die stehen in der Schublade).
+export function bottomTabs(entries, layout) {
+  const own = bottomChoice(entries, layout)
+  if (own.length) return own
+  return visibleRail(entries, layout).filter((e) => !isFixedNav(e.id)).slice(0, bottomMax)
+}
+
+// toggleBottomEntry nimmt id in die eigene Auswahl auf (ans Ende) oder heraus und liefert die neue
+// Auswahl. available sind die Kennungen, die es gerade gibt: nur sie zählen für "höchstens vier"
+// und "der letzte bleibt". Was gerade fehlt, bleibt gespeichert, bis sein Platz gebraucht wird.
+export function toggleBottomEntry(bottom, id, available) {
+  const here = bottom.filter((x) => available.includes(x))
+  if (bottom.includes(id)) return here.length > 1 ? bottom.filter((x) => x !== id) : bottom.slice()
+  if (here.length >= bottomMax) return bottom.slice()
+  const out = [...bottom, id]
+  while (out.length > bottomMax) out.splice(out.findLastIndex((x) => !available.includes(x) && x !== id), 1)
+  return out
+}
+
+// moveBottomEntry verschiebt id an die Stelle to unter den verfügbaren Einträgen; was gerade fehlt,
+// behält seinen Platz.
+export function moveBottomEntry(bottom, id, to, available) {
+  const here = bottom.filter((x) => available.includes(x))
+  if (!here.includes(id)) return bottom.slice()
+  const moved = moveWithin(here, id, to)
+  return bottom.map((x) => (available.includes(x) ? moved.shift() : x))
 }
 
 // Module der Verwaltung, die unter dem Eintrag "Einstellungen" liegen ("deploy" ist die Seite

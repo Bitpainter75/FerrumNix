@@ -131,10 +131,10 @@
   let railHere = $derived(railActive(activeNav(route.current)))
   // Das Konto hat keinen Eintrag in der Symbolleiste, aber einen Namen über seiner Leiste.
   let sectionLabel = $derived(rail.find((e) => e.id === railHere)?.label || (railHere === 'account' ? 'account.title' : ''))
-  // Untere Leiste auf dem Handy: die ersten vier sichtbaren Abschnitte in der eigenen
-  // Reihenfolge (Seite "Navigation"), dazu "Mehr" (Schublade mit allen sichtbaren).
+  // Untere Leiste auf dem Handy: die eigene Auswahl oder die ersten vier sichtbaren Abschnitte des
+  // Hauptmenüs (Seite "Navigation"), dazu "Mehr" (Schublade mit allen sichtbaren).
   let shown = $derived(visibleRail(rail, nav.layout))
-  let tabs = $derived(bottomTabs(shown))
+  let tabs = $derived(bottomTabs(rail, nav.layout))
   let tabIds = $derived(tabs.map((e) => e.id))
   // Zahl an "Mehr": was in sichtbaren Abschnitten neu ist, die nicht in der unteren Leiste stehen.
   let moreN = $derived(moreCount(shown, tabIds, nav.fresh, railHere))

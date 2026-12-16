@@ -98,3 +98,85 @@ func TestNavLayout(t *testing.T) {
 		t.Fatal("not removed")
 	}
 }
+
+// Eigene Auswahl der unteren Leiste (Issue 42).
+func TestNavLayoutBottom(t *testing.T) {
+	users, _ := newTestDB(t)
+	ctx := context.Background()
+	u, err := users.CreateFirstAdmin(ctx, "admin", "kennwort-1234")
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := func(l NavLayout) NavLayout {
+		t.Helper()
+		if _, err := users.SetNavLayout(ctx, u, l); err != nil {
+			t.Fatalf("%v: %v", l, err)
+		}
+		got, err := users.NavLayout(ctx, u)
+		if err != nil || got.Bottom == nil {
+			t.Fatalf("read: %v %v", got, err)
+		}
+		return got
+	}
+	rows := func() (n int) {
+		users.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM settings WHERE key = ?", navLayoutKey(u.ID)).Scan(&n)
+		return n
+	}
+
+	// Ein alter Eintrag ohne das Feld gilt weiter, die untere Leiste folgt dem Hauptmenü.
+	raw := `{"owner":` + strconv.FormatInt(u.CreatedAt.Unix(), 10) + `,"layout":{"order":["overview","mail"],"hidden":["watch"]}}`
+	if _, err := users.db.ExecContext(ctx, "INSERT INTO settings(key, value) VALUES(?, ?)", navLayoutKey(u.ID), raw); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := users.NavLayout(ctx, u); err != nil || got.Bottom == nil || len(got.Bottom) != 0 || len(got.Order) != 2 {
+		t.Fatalf("old entry: %v %v", got, err)
+	}
+
+	// Übersicht an beliebiger Stelle, Plugins und im Hauptmenü Ausgeblendetes sind erlaubt.
+	want := []string{"watch", "overview", "x:linux"}
+	got := set(NavLayout{Order: []string{"mail"}, Hidden: []string{"watch"}, Bottom: want})
+	if !slices.Equal(got.Bottom, want) || !slices.Equal(got.Order, []string{"overview", "mail"}) {
+		t.Fatalf("own choice: %v", got)
+	}
+	// Ohne das Feld bleibt sie, auch wenn die übrigen Listen leer sind.
+	if got = set(NavLayout{Order: []string{"files"}}); !slices.Equal(got.Bottom, want) {
+		t.Fatalf("lost without field: %v", got)
+	}
+	if got = set(NavLayout{}); !slices.Equal(got.Bottom, want) || len(got.Order) != 0 || rows() != 1 {
+		t.Fatalf("lost on reset of the menu: %v", got)
+	}
+	// Ein abgeschalteter Bereich bleibt gespeichert.
+	off := u
+	off.DisabledSections = []string{"watch"}
+	if got, err := users.NavLayout(ctx, off); err != nil || !slices.Equal(got.Bottom, want) {
+		t.Fatalf("disabled section dropped: %v %v", got, err)
+	}
+
+	for _, bad := range [][]string{
+		{"admin"}, {"backup"}, {"nope"}, {"mail", "mail"},
+		{"overview", "files", "docs", "mail", "calendar"},
+	} {
+		if _, err := users.SetNavLayout(ctx, u, NavLayout{Bottom: bad}); !errors.Is(err, ErrInvalidNavLayout) {
+			t.Fatalf("%v accepted: %v", bad, err)
+		}
+	}
+	if got, _ := users.NavLayout(ctx, u); !slices.Equal(got.Bottom, want) {
+		t.Fatalf("changed by invalid values: %v", got)
+	}
+
+	// Eine wiederverwendete Kontonummer erbt nichts, auch nicht beim Speichern ohne das Feld.
+	other := u
+	other.CreatedAt = u.CreatedAt.Add(time.Minute)
+	if got, err := users.SetNavLayout(ctx, other, NavLayout{Order: []string{"mail"}}); err != nil || len(got.Bottom) != 0 {
+		t.Fatalf("reused id inherits: %v %v", got, err)
+	}
+
+	// Die leere Liste stellt zurück; ohne weitere Angaben fällt der Eintrag weg.
+	set(NavLayout{Order: []string{"mail"}, Bottom: want})
+	if got = set(NavLayout{Order: []string{"mail"}, Bottom: []string{}}); len(got.Bottom) != 0 || len(got.Order) != 2 {
+		t.Fatalf("not reset: %v", got)
+	}
+	if set(NavLayout{Bottom: []string{}}); rows() != 0 {
+		t.Fatal("entry kept")
+	}
+}
