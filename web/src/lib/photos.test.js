@@ -3,6 +3,7 @@ import { t } from './i18n.js'
 import {
   tileBadge,
   tileBadges,
+  fileTypeOf,
   tileTier,
   deleteQuestion,
   topAfter,
@@ -177,6 +178,23 @@ describe('thumbOrder', () => {
   })
   it('liefert bei leerer Liste nichts', () => {
     expect(thumbOrder([], 100, 0, 500)).toEqual([])
+  })
+})
+
+describe('file type on the tile', () => {
+  it('puts the upper-case extension of the main file first', () => {
+    expect(fileTypeOf('a/b/IMG_1.jpg')).toBe('JPG')
+    expect(fileTypeOf('x.heic')).toBe('HEIC')
+    expect(fileTypeOf('a.b/noext')).toBe('')
+    expect(fileTypeOf('.hidden')).toBe('')
+    expect(fileTypeOf('trail.')).toBe('')
+    expect(fileTypeOf('')).toBe('')
+    expect(tileBadges({ path: 'a/DSC_1.nef', pair: 'JPG' }, true)).toEqual(['NEF', '+JPG'])
+    expect(tileBadges({ path: 'a/IMG_1.HEIC', live: 'a/IMG_1.MOV' }, true)).toEqual(['HEIC', 'Live'])
+    expect(tileBadges({ path: 'a/clip.mov' }, true)).toEqual(['MOV'])
+    // Ohne Schalter bleibt alles wie bisher.
+    expect(tileBadges({ path: 'a/DSC_1.nef', pair: 'JPG' })).toEqual(['+JPG'])
+    expect(tileBadge({ path: 'a/DSC_1.nef', pair: 'JPG' })).toBe('+JPG')
   })
 })
 

@@ -4164,6 +4164,7 @@ export default {
   'photos.zoomIn': "Größere Kacheln",
   'photos.zoomOut': "Kleinere Kacheln",
   'photos.zoomReset': "Kachelgröße zurücksetzen",
+  'photos.showType': "Dateityp zeigen",
   'sections.name.photos': "Fotos",
   'libroots.kind.photos': "Fotoordner",
   'error.photo_keyword_taken': "Ein Stichwort mit diesem Namen gibt es schon.",

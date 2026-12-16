@@ -4133,6 +4133,7 @@ export default {
   'photos.zoomIn': "Większe kafelki",
   'photos.zoomOut': "Mniejsze kafelki",
   'photos.zoomReset': "Przywróć rozmiar kafelków",
+  'photos.showType': "Pokaż typ pliku",
   'sections.name.photos': "Zdjęcia",
   'libroots.kind.photos': "Foldery ze zdjęciami",
   'error.photo_keyword_taken': "Słowo kluczowe o tej nazwie już istnieje.",

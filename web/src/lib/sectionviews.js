@@ -17,6 +17,7 @@ export const sectionViewKeys = {
   lyrion: { views: ['grid'], sorts: ['added', 'artist', 'album', 'year'] },
   books: { views: ['grid'], sorts: ['title', 'author', 'added', 'read'] },
   photos: { views: ['day', 'month', 'year', 'camera', 'type', 'folder'], sorts: ['taken', 'name', 'size', 'rating', 'camera'] },
+  'photos:tiles': { views: ['plain', 'type'], sorts: ['none'] },
   bookmarks: { views: ['list', 'grid'], sorts: ['created', 'title', 'url'] },
   watch: { views: ['list'], sorts: ['changed', 'name', 'checked', 'kind'] },
   remote: { views: ['list'], sorts: ['name', 'size', 'mtime'] },

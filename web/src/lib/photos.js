@@ -92,9 +92,17 @@ export function refs(items) {
   return items.map((i) => ({ area: i.area, path: i.path }))
 }
 
-// tileBadges: Zeichen eines Eintrags aus mehreren Dateien (RAW mit JPEG, Live Photo).
-export function tileBadges(it) {
-  return [it.live ? 'Live' : '', it.pair ? '+' + it.pair : ''].filter(Boolean)
+// tileBadges: Zeichen eines Eintrags aus mehreren Dateien (RAW mit JPEG, Live Photo). Mit
+// withType steht davor der Dateityp des Haupteintrags (Endung groß, etwa "NEF +JPG").
+export function tileBadges(it, withType = false) {
+  return [withType ? fileTypeOf(it.path) : '', it.live ? 'Live' : '', it.pair ? '+' + it.pair : ''].filter(Boolean)
+}
+
+// fileTypeOf: Endung einer Datei groß geschrieben, ohne Endung leer.
+export function fileTypeOf(path) {
+  const name = String(path || '').split('/').pop()
+  const dot = name.lastIndexOf('.')
+  return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1).toUpperCase() : ''
 }
 
 export const tileBadge = (it) => tileBadges(it).join(' ')

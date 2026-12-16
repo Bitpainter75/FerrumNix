@@ -4133,6 +4133,7 @@ export default {
   'photos.zoomIn': "Miniaturas más grandes",
   'photos.zoomOut': "Miniaturas más pequeñas",
   'photos.zoomReset': "Restablecer tamaño de miniaturas",
+  'photos.showType': "Mostrar tipo de archivo",
   'sections.name.photos': "Fotos",
   'libroots.kind.photos': "Carpetas de fotos",
   'error.photo_keyword_taken': "Ya existe una palabra clave con este nombre.",

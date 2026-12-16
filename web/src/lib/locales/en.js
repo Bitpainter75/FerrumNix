@@ -4165,6 +4165,7 @@ export default {
   'photos.zoomIn': "Larger tiles",
   'photos.zoomOut': "Smaller tiles",
   'photos.zoomReset': "Reset tile size",
+  'photos.showType': "Show file type",
   'sections.name.photos': "Photos",
   'libroots.kind.photos': "Photo folders",
   'error.photo_keyword_taken': "A keyword with this name already exists.",

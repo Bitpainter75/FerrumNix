@@ -4133,6 +4133,7 @@ export default {
   'photos.zoomIn': "Større felter",
   'photos.zoomOut': "Mindre felter",
   'photos.zoomReset': "Nulstil feltstørrelse",
+  'photos.showType': "Vis filtype",
   'sections.name.photos': "Fotos",
   'libroots.kind.photos': "Fotomapper",
   'error.photo_keyword_taken': "Der findes allerede et nøgleord med dette navn.",

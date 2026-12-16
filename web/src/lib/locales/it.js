@@ -4133,6 +4133,7 @@ export default {
   'photos.zoomIn': "Riquadri più grandi",
   'photos.zoomOut': "Riquadri più piccoli",
   'photos.zoomReset': "Ripristina dimensione riquadri",
+  'photos.showType': "Mostra tipo di file",
   'sections.name.photos': "Foto",
   'libroots.kind.photos': "Cartelle foto",
   'error.photo_keyword_taken': "Esiste già una parola chiave con questo nome.",

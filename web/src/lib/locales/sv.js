@@ -4133,6 +4133,7 @@ export default {
   'photos.zoomIn': "Större rutor",
   'photos.zoomOut': "Mindre rutor",
   'photos.zoomReset': "Återställ rutstorlek",
+  'photos.showType': "Visa filtyp",
   'sections.name.photos': "Foton",
   'libroots.kind.photos': "Fotomappar",
   'error.photo_keyword_taken': "Det finns redan ett nyckelord med det här namnet.",

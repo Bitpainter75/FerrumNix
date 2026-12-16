@@ -43,6 +43,8 @@
     selected = new Set(),
     selecting = false,
     zoom = 1,
+    // showType: Dateityp (Endung) oben links auf jeder Kachel, Schalter im Ansicht-Menü.
+    showType = false,
     lang = 'de',
     onneed,
     onopen,
@@ -414,8 +416,9 @@
               {#if it.label}<span class="tag" style:--label={it.label}></span>{/if}
               {#if it.kind === 'video'}
                 <span class="badge"><Icon name="play" size={18} /></span>
+                {#if showType}<span class="badges after-play">{#each tileBadges(it, true) as b (b)}<span class="pair">{b}</span>{/each}</span>{/if}
               {:else}
-                <span class="badges">{#each tileBadges(it) as b (b)}<span class="pair">{b}</span>{/each}</span>
+                <span class="badges">{#each tileBadges(it, showType) as b (b)}<span class="pair">{b}</span>{/each}</span>
               {/if}
               <button
                 class="fav"
@@ -636,6 +639,13 @@
     max-width: calc(100% - 39px);
   }
 
+  /* Bei Videos hinter dem Zeichen Abspielen. */
+  .badges.after-play {
+    left: 26px;
+    top: 5px;
+    max-width: calc(100% - 61px);
+  }
+
   .pair {
     padding: 1px 4px;
     border-radius: 4px;
@@ -689,6 +699,12 @@
     left: 2px;
     top: 2px;
     max-width: calc(100% - 36px);
+  }
+
+  .marks-small .badges.after-play {
+    left: 24px;
+    top: 3px;
+    max-width: calc(100% - 58px);
   }
 
   .marks-small .pair {

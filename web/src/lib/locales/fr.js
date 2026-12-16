@@ -4133,6 +4133,7 @@ export default {
   'photos.zoomIn': "Vignettes plus grandes",
   'photos.zoomOut': "Vignettes plus petites",
   'photos.zoomReset': "Réinitialiser la taille des vignettes",
+  'photos.showType': "Afficher le type de fichier",
   'sections.name.photos': "Photos",
   'libroots.kind.photos': "Dossiers de photos",
   'error.photo_keyword_taken': "Un mot-clé portant ce nom existe déjà.",

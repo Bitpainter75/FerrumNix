@@ -308,6 +308,15 @@
     navigate(pathFor(next), { keep: true })
   }
 
+  // Dateityp auf den Kacheln, je Konto gemerkt (viewprefs, Schlüssel photos:tiles).
+  let showType = $state(false)
+  const tilePref = useSectionViewPref('photos:tiles', { view: 'plain', sort: 'none' }, (p) => (showType = p.view === 'type'))
+
+  function toggleType() {
+    showType = !showType
+    tilePref.save({ view: showType ? 'type' : 'plain' })
+  }
+
   function setGroup(g) {
     pref.save({ view: g })
     go({ ...s, group: g })
@@ -848,6 +857,8 @@
         items={[
           ...photoGroups.map((g) => ({ label: t('photos.view.' + g), active: s.group === g, action: () => setGroup(g) })),
           { divider: true },
+          { icon: 'file', label: t('photos.showType'), active: showType, action: toggleType },
+          { divider: true },
           { icon: 'zoom-in', label: t('photos.zoomIn'), action: () => setZoom(zoom * 1.25) },
           { icon: 'zoom-out', label: t('photos.zoomOut'), action: () => setZoom(zoom / 1.25) },
           { label: t('photos.zoomReset'), action: () => setZoom(1) },
@@ -894,6 +905,7 @@
           {selected}
           {selecting}
           {zoom}
+          {showType}
           {lang}
           onneed={(a, b) => ensure(a, b)}
           onopen={openViewer}

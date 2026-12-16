@@ -4133,6 +4133,7 @@ export default {
   'photos.zoomIn': "Grotere tegels",
   'photos.zoomOut': "Kleinere tegels",
   'photos.zoomReset': "Tegelgrootte herstellen",
+  'photos.showType': "Bestandstype tonen",
   'sections.name.photos': "Foto's",
   'libroots.kind.photos': "Fotomappen",
   'error.photo_keyword_taken': "Er bestaat al een trefwoord met deze naam.",
