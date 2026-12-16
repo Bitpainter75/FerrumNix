@@ -47,6 +47,9 @@
     refresh()
   })
 
+  // Das Konto, dessen Daten diese Seite schon im Speicher haben kann.
+  let loadedAccount = ''
+
   async function refresh() {
     phase = 'loading'
     try {
@@ -55,7 +58,18 @@
         phase = 'setup'
         return
       }
-      me = await get('/me')
+      const next = await get('/me')
+      // Meldet sich ohne Neuladen ein anderes Konto an, fängt die Seite ganz neu an, bevor etwas von
+      // ihm erscheint: viele Module halten Listen und Einstellungen des Kontos im Speicher, und noch
+      // laufende Anfragen des vorigen könnten sie später überschreiben. Danach ist loadedAccount
+      // leer, es bleibt also bei einem Mal. Die Adresse bleibt.
+      const account = `${next.id}:${next.username}`
+      if (loadedAccount && loadedAccount !== account) {
+        location.reload()
+        return
+      }
+      loadedAccount = account
+      me = next
       // Bereiche je Konto: was abgeschaltet ist, blendet die Oberfläche aus.
       setSections(me.sections)
       // Gemerkte Filter gelten nur für dieses Konto.
