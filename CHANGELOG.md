@@ -14,6 +14,7 @@
 - Photos: you can delete photos now, from the selection bar, the context menu and the large view, or with the Del key. Everything that belongs to a photo in the same folder goes with it: RAW and JPEG or HEIC, the video of a Live Photo, and XMP files (photo.xmp and photo.cr2.xmp). An XMP file that another picture of the same name still needs stays. You are asked first and see how many photos and files it is. Everything goes to the trash; after restoring, favourite, stars, label and keywords are back. In the large view the next photo follows.
 - Photos: after deleting or hiding photos, the timeline stays where it was instead of jumping to the top.
 - "Show in folder" now selects the file and scrolls to it, in grid and list and with two panes. This works from Photos (now also below the large picture), Documents, Books, Music, finished conversions, downloads in Watch, My shares and the wiki. Search results in Files have it in their context menu.
+- Books: damaged or manipulated comics (CBR, CB7) that would unpack endlessly are stopped now and no longer hold up other comics.
 - Enter now always confirms a question that has just opened; before, it could open the entry you had clicked last.
 
 ## 0.9.21

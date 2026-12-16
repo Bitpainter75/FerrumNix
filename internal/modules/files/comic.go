@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -29,13 +30,14 @@ import (
 const (
 	maxComicEntries = 20000
 	maxComicImage   = 100 << 20 // ein Bild
-	maxComicSum     = 4 << 30   // alle Bilder zusammen
+	maxComicSum     = 4 << 30   // alle Bilder zusammen, samt allem, was dafür mit entpackt werden muss
 	maxComicDict    = 512 << 20 // Wörterbuch eines RAR (liegt beim Entpacken im Speicher)
 	// So viel darf vor einem einzelnen Eintrag (Cover, ComicInfo.xml) entpackt werden: in einem
 	// durchgehend gepackten ("solid") Archiv kommt man nur über alles davor an ihn heran.
 	maxComicSkip = 256 << 20
 
 	comicBuildTimeout = 10 * time.Minute
+	comicReadTimeout  = time.Minute // Angaben oder Cover eines Comics
 	comicRetention    = 7 * 24 * time.Hour
 	maxComicCache     = 2 << 30
 	// comicMetaBudget begrenzt, wie lange eine Anfrage der Bibliothek Angaben aus CBR und CB7 liest;
@@ -119,6 +121,15 @@ func rarOptions(r io.ReaderAt, size int64) []rardecode.Option {
 	return []rardecode.Option{rardecode.FileSystem(comicFS{r, size}), rardecode.MaxDictionarySize(maxComicDict)}
 }
 
+// unpackedSize ist die im Archiv angegebene Größe, gedeckelt, damit Summen nicht überlaufen. Unbekannt
+// oder unsinnig zählt als zu groß.
+func unpackedSize(n int64, unknown bool) int64 {
+	if unknown || n < 0 || n > maxComicSum {
+		return maxComicSum + 1
+	}
+	return n
+}
+
 // comicEntry ist eine Datei im Archiv; read liest sie mit Größengrenze, ohne mehr als maxComicSkip
 // davor zu entpacken.
 type comicEntry struct {
@@ -152,7 +163,7 @@ func listComic(r io.ReaderAt, size int64) ([]comicEntry, error) {
 		var before int64
 		for i, f := range files {
 			skip := before
-			before += max(f.UnPackedSize, 0)
+			before += unpackedSize(f.UnPackedSize, f.UnKnownSize)
 			if f.IsDir || f.LinkType != 0 || f.Encrypted {
 				continue
 			}
@@ -179,10 +190,10 @@ func listComic(r io.ReaderAt, size int64) ([]comicEntry, error) {
 		if len(zr.File) > maxComicEntries {
 			return nil, errComicLimit
 		}
-		before := map[int]uint64{} // je Strom, was vor dem Eintrag liegt
+		before := map[int]int64{} // je Strom, was vor dem Eintrag liegt
 		for _, f := range zr.File {
 			skip := before[f.Stream]
-			before[f.Stream] += f.UncompressedSize
+			before[f.Stream] += unpackedSize(int64(f.UncompressedSize), false)
 			if !f.Mode().IsRegular() {
 				continue
 			}
@@ -251,7 +262,9 @@ func readComicMeta(r io.ReaderAt, size int64) (m bookMeta, err error) {
 	if f := comicFormat(r); f != "rar" && f != "7z" {
 		return readCBZMeta(r, size)
 	}
-	entries, err := listComic(r, size)
+	ctx, cancel := context.WithTimeout(context.Background(), comicReadTimeout)
+	defer cancel()
+	entries, err := listComic(&ctxReaderAt{ctx, r}, size)
 	if err != nil {
 		return m, err
 	}
@@ -274,7 +287,9 @@ func readComicMeta(r io.ReaderAt, size int64) (m bookMeta, err error) {
 // readComicCover liest das Coverbild aus RAR oder 7z.
 func readComicCover(r io.ReaderAt, size int64, cover string) (data []byte, err error) {
 	defer guardComic(&err)
-	entries, err := listComic(r, size)
+	ctx, cancel := context.WithTimeout(context.Background(), comicReadTimeout)
+	defer cancel()
+	entries, err := listComic(&ctxReaderAt{ctx, r}, size)
 	if err != nil {
 		return nil, errNoThumb
 	}
@@ -292,14 +307,23 @@ func readComicCover(r io.ReaderAt, size int64, cover string) (data []byte, err e
 // repackComic schreibt die Seiten eines RAR oder 7z als ZIP ohne Kompression nach w.
 func repackComic(ctx context.Context, r io.ReaderAt, size int64, w io.Writer) (err error) {
 	defer guardComic(&err)
+	r = &ctxReaderAt{ctx, r}
 	zw := zip.NewWriter(w)
 	seen := map[string]bool{}
 	var sum int64
+	wanted := func(name string) bool {
+		name = comicName(name)
+		return isComicPage(name) && !seen[name]
+	}
+	// skip zählt mit, was nur entpackt wird, um an die nächste Seite zu kommen.
+	skip := func(n int64) error {
+		if sum += n; sum > maxComicSum {
+			return errComicLimit
+		}
+		return nil
+	}
 	add := func(name string, src io.Reader) error {
 		name = comicName(name)
-		if !isComicPage(name) || seen[name] {
-			return nil
-		}
 		seen[name] = true
 		dst, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Store})
 		if err != nil {
@@ -316,6 +340,11 @@ func repackComic(ctx context.Context, r io.ReaderAt, size int64, w io.Writer) (e
 	}
 	switch comicFormat(r) {
 	case "rar":
+		files, err := rardecode.List(comicFSName, rarOptions(r, size)...)
+		if err != nil {
+			return err
+		}
+		solid := slices.ContainsFunc(files, func(f *rardecode.File) bool { return f.Solid })
 		rc, err := rardecode.OpenReader(comicFSName, rarOptions(r, size)...)
 		if err != nil {
 			return err
@@ -335,7 +364,13 @@ func repackComic(ctx context.Context, r io.ReaderAt, size int64, w io.Writer) (e
 			if i >= maxComicEntries {
 				return errComicLimit
 			}
-			if h.IsDir || h.LinkType != 0 {
+			if h.IsDir || h.LinkType != 0 || !wanted(h.Name) {
+				// In einem durchgehend gepackten Archiv entpackt das nächste Next auch diesen Eintrag.
+				if solid {
+					if err := skip(unpackedSize(h.UnPackedSize, h.UnKnownSize)); err != nil {
+						return err
+					}
+				}
 				continue
 			}
 			if err := add(h.Name, rc); err != nil {
@@ -350,10 +385,18 @@ func repackComic(ctx context.Context, r io.ReaderAt, size int64, w io.Writer) (e
 		if len(zr.File) > maxComicEntries {
 			return errComicLimit
 		}
+		skipped := map[int]int64{} // je Strom, was seit der letzten Seite darin übergangen wurde
 		for _, f := range zr.File {
-			if !f.Mode().IsRegular() || !isComicPage(comicName(f.Name)) {
+			// Leere Seiten zeigt kein Leser; am Ende eines Stroms müsste er für jede noch einmal ganz
+			// entpackt werden.
+			if !f.Mode().IsRegular() || f.UncompressedSize == 0 || !wanted(f.Name) {
+				skipped[f.Stream] += unpackedSize(int64(f.UncompressedSize), false)
 				continue
 			}
+			if err := skip(skipped[f.Stream]); err != nil {
+				return err
+			}
+			skipped[f.Stream] = 0
 			rc, err := f.Open()
 			if err != nil {
 				return err
@@ -384,6 +427,21 @@ func (c *ctxReader) Read(p []byte) (int, error) {
 		return 0, err
 	}
 	return c.r.Read(p)
+}
+
+// ctxReaderAt bricht das Lesen aus dem Archiv ab, wenn der Kontext endet. Nötig an der Quelle: beim
+// Springen zum nächsten Eintrag entpacken die Bibliotheken selbst, bei RAR auch mehr, als im Kopf des
+// Eintrags steht, und dort greift keine Grenze von außen.
+type ctxReaderAt struct {
+	ctx context.Context
+	r   io.ReaderAt
+}
+
+func (c *ctxReaderAt) ReadAt(p []byte, off int64) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.ReadAt(p, off)
 }
 
 // comicDir ist der Zwischenspeicher der umgepackten Comics.
