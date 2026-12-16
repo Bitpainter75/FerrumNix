@@ -4,6 +4,9 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/binary"
+	"errors"
+	"hash/crc32"
 	"io"
 	"net/http"
 	"os"
@@ -162,5 +165,74 @@ func TestComicRoute(t *testing.T) {
 	}
 	if n := e.m.cleanComics(time.Now().Add(time.Hour), maxComicCache, ""); n != 1 {
 		t.Fatalf("clean by age: %d", n)
+	}
+}
+
+// with7zProps setzt in einem 7z mit unverpacktem Kopf die Angaben des Verfahrens (nach seiner Kennung)
+// neu und rechnet die Prüfsummen nach.
+func with7zProps(t *testing.T, data, method, props []byte) []byte {
+	t.Helper()
+	data = bytes.Clone(data)
+	start := 32 + int(binary.LittleEndian.Uint64(data[12:]))
+	head := data[start : start+int(binary.LittleEndian.Uint64(data[20:]))]
+	mark := append(append([]byte{0x20 | byte(len(method))}, method...), byte(len(props)))
+	if bytes.Count(head, mark) == 0 {
+		t.Fatal("method not found in header")
+	}
+	for at := 0; ; at += len(mark) {
+		i := bytes.Index(head[at:], mark)
+		if i < 0 {
+			break
+		}
+		at += i
+		copy(head[at+len(mark):], props)
+	}
+	binary.LittleEndian.PutUint32(data[28:], crc32.ChecksumIEEE(head))
+	binary.LittleEndian.PutUint32(data[8:], crc32.ChecksumIEEE(data[12:32]))
+	return data
+}
+
+// lzma.cb7, lzma2.cb7 und ppmd.cb7 enthalten dasselbe wie plain.cb7, der Kopf ist unverpackt.
+func TestComic7zDictionaryLimit(t *testing.T) {
+	lzmaProps := func(first byte, size uint32) []byte {
+		return binary.LittleEndian.AppendUint32([]byte{first}, size)
+	}
+	for _, c := range []struct {
+		file            string
+		method          []byte
+		allowed, denied []byte
+	}{
+		{"lzma.cb7", []byte{3, 1, 1}, lzmaProps(0x5d, maxComicDict), lzmaProps(0x5d, maxComicDict+1)},
+		{"lzma.cb7", []byte{3, 1, 1}, nil, lzmaProps(0x5d, 1<<32-1)},
+		{"lzma2.cb7", []byte{0x21}, []byte{34}, []byte{35}}, // 512 MiB, 768 MiB
+		{"lzma2.cb7", []byte{0x21}, nil, []byte{40}},
+		{"ppmd.cb7", []byte{3, 4, 1}, nil, lzmaProps(6, maxComicDict+1)},
+	} {
+		data := comicSample(t, c.file)
+		repack := func(data []byte) ([]byte, error) {
+			var buf bytes.Buffer
+			err := repackComic(context.Background(), bytes.NewReader(data), int64(len(data)), &buf)
+			return buf.Bytes(), err
+		}
+		ok := [][]byte{data}
+		if c.allowed != nil {
+			ok = append(ok, with7zProps(t, data, c.method, c.allowed))
+		}
+		for _, d := range ok {
+			out, err := repack(d)
+			if err != nil {
+				t.Fatalf("%s: %v", c.file, err)
+			}
+			if got := pagesOf(t, out); len(got) != 2 {
+				t.Fatalf("%s: pages %v", c.file, got)
+			}
+		}
+		bad := with7zProps(t, data, c.method, c.denied)
+		if _, err := repack(bad); !errors.Is(err, errComicLimit) {
+			t.Fatalf("%s: want limit, got %v", c.file, err)
+		}
+		if _, err := readComicCover(bytes.NewReader(bad), int64(len(bad)), "page2.PNG"); err == nil {
+			t.Fatalf("%s: cover read despite limit", c.file)
+		}
 	}
 }

@@ -31,7 +31,7 @@ const (
 	maxComicEntries = 20000
 	maxComicImage   = 100 << 20 // ein Bild
 	maxComicSum     = 4 << 30   // alle Bilder zusammen, samt allem, was dafür mit entpackt werden muss
-	maxComicDict    = 512 << 20 // Wörterbuch eines RAR (liegt beim Entpacken im Speicher)
+	maxComicDict    = 512 << 20 // Wörterbuch (liegt beim Entpacken im Speicher), für 7z siehe comic7z.go
 	// So viel darf vor einem einzelnen Eintrag (Cover, ComicInfo.xml) entpackt werden: in einem
 	// durchgehend gepackten ("solid") Archiv kommt man nur über alles davor an ihn heran.
 	maxComicSkip = 256 << 20
