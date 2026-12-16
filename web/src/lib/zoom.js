@@ -30,3 +30,19 @@ function axisClamp(t, pos, scaled, cStart, cSize) {
   if (scaled <= cSize) return cStart + (cSize - scaled) / 2 - pos
   return Math.min(cStart - pos, Math.max(cStart + cSize - scaled - pos, t))
 }
+
+// quarterTurn: 90 und 270 Grad tauschen Breite und Höhe.
+export const quarterTurn = (rotation) => rotation === 90 || rotation === 270
+
+// rotatedFit passt ein um rotation Grad gedrehtes Bild (natürliche Größe natW x natH) in einen
+// Rahmen boxW x boxH ein, ohne es zu vergrößern (wie max-width und max-height beim ungedrehten).
+// w und h: Größe des gedrehten Bildes auf dem Bildschirm, also der Fläche, die Zoom und
+// Verschieben bewegen; imgW und imgH: Größe des Bildes vor der Drehung.
+export function rotatedFit(natW, natH, boxW, boxH, rotation = 0) {
+  if (!natW || !natH || !boxW || !boxH) return { w: 0, h: 0, imgW: 0, imgH: 0 }
+  const q = quarterTurn(rotation)
+  const vw = q ? natH : natW
+  const vh = q ? natW : natH
+  const f = Math.min(1, boxW / vw, boxH / vh)
+  return { w: vw * f, h: vh * f, imgW: natW * f, imgH: natH * f }
+}

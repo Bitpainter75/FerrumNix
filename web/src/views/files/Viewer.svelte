@@ -42,6 +42,7 @@
   // ondelete(file): Löschen in der Kopfleiste (mit Rückfrage beim Aufrufer); nur gesetzt, wenn das Recht
   // vorhanden ist; einzelne Einträge können es mit canDelete: false abschalten.
   // file.live: Adresse des Videos eines Live Photos (Sicht Fotos); dann gibt es "Live abspielen".
+  // file.rotation: Drehung der Anzeige in Grad (Sicht Fotos), die Datei bleibt unverändert.
   // footer(file): eigene Leiste unter dem Bild (Sicht Fotos: Sterne, Favorit, Farbetikett).
   let { items, index, onclose, onindex, footer = null, canEdit = false, onedit, onopenpath, urls = null, canPdf = false, onpdfedit = null, canImage = false, onimageedit = null, pdfok = false, onextracted = null, ondelete = null, onoffice = null, officeok = {} } = $props()
   // Zurück-Taste bzw. -Geste schließt diese Ebene statt die Seite zu verlassen (lib/backlayer.js).
@@ -135,6 +136,8 @@
   // Inhaltsverzeichnis aus den Überschriften (h2, h3), wie im Leselayout veröffentlichter Seiten.
   // Hervorgehoben wird die Überschrift, die gerade oben im Bild steht.
   let stageEl = $state()
+  let stageW = $state(0)
+  let stageH = $state(0)
   let mdEl = $state()
   let toc = $state([])
   let activeId = $state('')
@@ -352,7 +355,7 @@
     </header>
 
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="stage" class:doc={kind === 'text' || kind === 'markdown'} class:mail={isMail} bind:this={stageEl} style:--md-width={readingPx(reading.width) + 'px'} onpointerdown={stageDown} onpointerup={stageUp}>
+    <div class="stage" class:doc={kind === 'text' || kind === 'markdown'} class:mail={isMail} bind:this={stageEl} bind:clientWidth={stageW} bind:clientHeight={stageH} style:--md-width={readingPx(reading.width) + 'px'} onpointerdown={stageDown} onpointerup={stageUp}>
       {#if isArchive}
         <ArchiveView {area} {path} canWrite={canEdit} {onextracted} />
       {:else if isMail}
@@ -363,10 +366,10 @@
           {/key}
         {/await}
       {:else if kind === 'image'}
-        <ZoomImage src={img.src} full={img.full} placeholder={img.placeholder} alt={file.name} bind:zoomed />
+        <ZoomImage src={img.src} full={img.full} placeholder={img.placeholder} alt={file.name} rotation={file.rotation || 0} bind:zoomed />
         {#if livePlaying && file.live}
           <!-- svelte-ignore a11y_media_has_caption -->
-          <video class="livevideo" src={file.live} autoplay playsinline onended={() => (livePlaying = false)} onerror={() => { livePlaying = false; liveFailed = true }}></video>
+          <video class="livevideo" class:quarter={file.rotation === 90 || file.rotation === 270} style:rotate={file.rotation ? file.rotation + 'deg' : null} style:--sw={stageW + 'px'} style:--sh={stageH + 'px'} src={file.live} autoplay playsinline onended={() => (livePlaying = false)} onerror={() => { livePlaying = false; liveFailed = true }}></video>
         {:else if liveFailed}
           <p class="livefail" role="status">{t('photos.liveFailed')}</p>
         {/if}
@@ -598,6 +601,12 @@
     z-index: 1;
     margin: auto;
     pointer-events: none;
+  }
+
+  /* Gedrehtes Live Photo (Sicht Fotos): bei 90 und 270 Grad gelten die Grenzen mit getauschten Seiten. */
+  .livevideo.quarter {
+    max-width: var(--sh);
+    max-height: var(--sw);
   }
 
   .livefail {

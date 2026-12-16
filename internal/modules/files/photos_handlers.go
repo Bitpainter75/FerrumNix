@@ -37,6 +37,7 @@ var (
 	errPhotoKeywordLimit = apiError{http.StatusConflict, "too_many_photo_keywords"}
 	errPhotoSelection    = apiError{http.StatusBadRequest, "too_many_photos"}
 	errPhotoLabel        = apiError{http.StatusBadRequest, "invalid_photo_label"}
+	errPhotoRotation     = apiError{http.StatusBadRequest, "invalid_photo_rotation"}
 )
 
 func (m *Module) routesPhotos(mux *http.ServeMux) {
@@ -80,6 +81,7 @@ type photoItem struct {
 	Rating   int     `json:"rating,omitempty"`
 	Label    string  `json:"label,omitempty"`
 	Hidden   bool    `json:"hidden,omitempty"`
+	Rotation int     `json:"rotation,omitempty"` // Drehung der Anzeige in Grad im Uhrzeigersinn
 	Pair     string  `json:"pair,omitempty"`     // Endung des Begleiters (etwa JPG)
 	PairPath string  `json:"pairPath,omitempty"` // Pfad des Begleiters
 	Live     string  `json:"live,omitempty"`     // Pfad des Videos eines Live Photos
@@ -91,12 +93,12 @@ type photoItem struct {
 func itemOf(r photoRow) photoItem {
 	e := r.E
 	return photoItem{Area: e.Area, Path: e.Path, Name: e.Name, Taken: e.Taken, Mtime: e.Mtime, Size: e.Size, W: e.W, H: e.H,
-		Kind: e.Kind, Fav: r.Mark.Fav, Rating: r.Mark.Rating, Label: r.Mark.Label, Hidden: r.Mark.Hidden, Pair: e.PairExt, PairPath: e.Pair, Live: e.Live, Kw: r.Kw, CanDelete: e.CanDelete}
+		Kind: e.Kind, Fav: r.Mark.Fav, Rating: r.Mark.Rating, Label: r.Mark.Label, Hidden: r.Mark.Hidden, Rotation: r.Mark.Rotation, Pair: e.PairExt, PairPath: e.Pair, Live: e.Live, Kw: r.Kw, CanDelete: e.CanDelete}
 }
 
 // photoMarks liest die Markierungen des Kontos.
 func (m *Module) photoMarks(ctx context.Context, uid int64) (map[string]photoMark, error) {
-	rows, err := m.db.QueryContext(ctx, `SELECT area_id, path, favorite, rating, label, hidden FROM photo_marks
+	rows, err := m.db.QueryContext(ctx, `SELECT area_id, path, favorite, rating, label, hidden, rotation FROM photo_marks
 		WHERE user_id = ? AND trash_id IS NULL`, uid)
 	if err != nil {
 		return nil, err
@@ -107,7 +109,7 @@ func (m *Module) photoMarks(ctx context.Context, uid int64) (map[string]photoMar
 		var a int64
 		var p string
 		var k photoMark
-		if err := rows.Scan(&a, &p, &k.Fav, &k.Rating, &k.Label, &k.Hidden); err != nil {
+		if err := rows.Scan(&a, &p, &k.Fav, &k.Rating, &k.Label, &k.Hidden, &k.Rotation); err != nil {
 			return nil, err
 		}
 		out[photoKey(a, p)] = k
@@ -338,8 +340,11 @@ func photoTargets(lib *photoLib, items []photoRef) ([]photoRef, []map[string]any
 	return out, errs
 }
 
-// POST /photos/marks {items, favorite?, rating?, label?, hidden?}: setzt die übergebenen Werte, die übrigen
-// bleiben. Gilt für RAW und JPEG eines Paars und für Foto und Video eines Live Photos gleich.
+// POST /photos/marks {items, favorite?, rating?, label?, hidden?, rotation?, rotate?}: setzt die übergebenen
+// Werte, die übrigen bleiben. Gilt für RAW und JPEG eines Paars und für Foto und Video eines Live Photos
+// gleich. rotation setzt die Drehung absolut (0, 90, 180, 270), rotate dreht jeden Eintrag um 90, -90 oder
+// 180 Grad weiter (gemischte Auswahl behält ihre Unterschiede); beides zugleich ist ein Fehler. Videos
+// werden nie gedreht, sie bleiben bei Drehungen still unberührt.
 func (m *Module) handlePhotoMarks(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Items    []photoRef `json:"items"`
@@ -347,6 +352,8 @@ func (m *Module) handlePhotoMarks(w http.ResponseWriter, r *http.Request) {
 		Rating   *int       `json:"rating"`
 		Label    *string    `json:"label"`
 		Hidden   *bool      `json:"hidden"`
+		Rotation *int       `json:"rotation"`
+		Rotate   *int       `json:"rotate"`
 	}
 	if err := readBody(w, r, &req); err != nil {
 		m.fail(w, err)
@@ -358,6 +365,11 @@ func (m *Module) handlePhotoMarks(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Rating != nil && (*req.Rating < 0 || *req.Rating > 5) {
 		m.fail(w, errBadRequest)
+		return
+	}
+	if (req.Rotation != nil && req.Rotate != nil) || (req.Rotation != nil && !validPhotoRotation(*req.Rotation)) ||
+		(req.Rotate != nil && *req.Rotate != 90 && *req.Rotate != -90 && *req.Rotate != 180) {
+		m.fail(w, errPhotoRotation)
 		return
 	}
 	if req.Label != nil {
@@ -385,6 +397,7 @@ func (m *Module) handlePhotoMarks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	targets, errs := photoTargets(lib, req.Items)
+	rotations := photoRotations(lib, marks, req.Items, req.Rotation, req.Rotate)
 	tx, err := m.db.BeginTx(ctx, nil)
 	if err != nil {
 		m.fail(w, err)
@@ -393,7 +406,11 @@ func (m *Module) handlePhotoMarks(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback()
 	now := m.now().Unix()
 	for _, t := range targets {
-		k := marks[photoKey(t.Area, t.Path)]
+		key := photoKey(t.Area, t.Path)
+		k := marks[key]
+		if rot, ok := rotations[key]; ok {
+			k.Rotation = rot
+		}
 		if req.Favorite != nil {
 			k.Fav = *req.Favorite
 		}
@@ -410,10 +427,11 @@ func (m *Module) handlePhotoMarks(w http.ResponseWriter, r *http.Request) {
 			_, err = tx.ExecContext(ctx, "DELETE FROM photo_marks WHERE user_id = ? AND area_id = ? AND path = ? AND trash_id IS NULL",
 				v.User.ID, t.Area, t.Path)
 		} else {
-			_, err = tx.ExecContext(ctx, `INSERT INTO photo_marks(user_id, area_id, path, favorite, rating, label, hidden, updated_at)
-				VALUES(?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, area_id, path) WHERE trash_id IS NULL
+			_, err = tx.ExecContext(ctx, `INSERT INTO photo_marks(user_id, area_id, path, favorite, rating, label, hidden, rotation, updated_at)
+				VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, area_id, path) WHERE trash_id IS NULL
 				DO UPDATE SET favorite = excluded.favorite, rating = excluded.rating, label = excluded.label,
-				hidden = excluded.hidden, updated_at = excluded.updated_at`, v.User.ID, t.Area, t.Path, k.Fav, k.Rating, k.Label, k.Hidden, now)
+				hidden = excluded.hidden, rotation = excluded.rotation, updated_at = excluded.updated_at`,
+				v.User.ID, t.Area, t.Path, k.Fav, k.Rating, k.Label, k.Hidden, k.Rotation, now)
 		}
 		if err != nil {
 			m.fail(w, err)
@@ -428,6 +446,42 @@ func (m *Module) handlePhotoMarks(w http.ResponseWriter, r *http.Request) {
 		errs = []map[string]any{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"done": len(req.Items) - len(errs), "errors": errs})
+}
+
+// photoRotations berechnet die neue Drehung je Datei einer Auswahl. Ausgang einer relativen Drehung ist
+// die Markierung, die der Eintrag zeigt (erste Datei, sonst Begleiter, wie photoRows); alle Dateien des
+// Eintrags bekommen denselben Wert. Videos fehlen in der Antwort, ihre Drehung bleibt.
+func photoRotations(lib *photoLib, marks map[string]photoMark, items []photoRef, abs, rel *int) map[string]int {
+	if abs == nil && rel == nil {
+		return nil
+	}
+	out := map[string]int{}
+	for _, it := range items {
+		i, ok := lib.byKey[photoKey(it.Area, it.Path)]
+		if !ok {
+			continue
+		}
+		e := &lib.entries[i]
+		if e.Kind == "video" {
+			continue
+		}
+		var rot int
+		if abs != nil {
+			rot = *abs
+		} else {
+			cur := marks[photoKey(e.Area, e.Path)]
+			for _, p := range e.companions() {
+				if cur.empty() {
+					cur = marks[photoKey(e.Area, p)]
+				}
+			}
+			rot = addPhotoRotation(cur.Rotation, *rel)
+		}
+		for _, p := range append([]string{e.Path}, e.companions()...) {
+			out[photoKey(e.Area, p)] = rot
+		}
+	}
+	return out
 }
 
 // --- Stichwörter ---

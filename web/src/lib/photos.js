@@ -457,9 +457,11 @@ export function groupState(items, start, count, selected) {
 // --- Tasten auf der Auswahl ---
 
 // markKey übersetzt eine Taste in eine Änderung der Markierung (null, wenn keine): 0 bis 5
-// Sterne, F Favorit umschalten (fav ist der heutige Stand), Alt+1 bis 9 Etikett, Alt+0 keines.
+// Sterne, F Favorit umschalten (fav ist der heutige Stand), Alt+1 bis 9 Etikett, Alt+0 keines,
+// R nach rechts drehen, Umschalt+R nach links.
 export function markKey(e, fav = false) {
   if (e.ctrlKey || e.metaKey) return null
+  if (!e.altKey && (e.key === 'r' || e.key === 'R')) return { rotate: e.shiftKey ? -90 : 90 }
   const digit = /^Digit([0-9])$/.exec(e.code || '')?.[1] ?? (/^[0-9]$/.test(e.key) ? e.key : null)
   if (e.altKey && digit !== null) {
     const n = Number(digit)
@@ -478,8 +480,23 @@ export function applyMark(item, change) {
   if ('favorite' in change) out.fav = !!change.favorite
   if ('rating' in change) out.rating = change.rating
   if ('label' in change) out.label = change.label
+  if (canRotate(item)) {
+    if ('rotation' in change) out.rotation = change.rotation
+    if ('rotate' in change) out.rotation = rotateBy(item.rotation || 0, change.rotate)
+  }
   return out
 }
+
+// --- Drehen (nur die Anzeige, privat je Konto; die Datei bleibt unverändert) ---
+
+// canRotate: Videos dreht die Sicht Fotos nicht.
+export const canRotate = (item) => !!item && item.kind !== 'video'
+
+// rotateBy dreht um step Grad weiter (auch negativ) und bleibt bei 0, 90, 180 oder 270.
+export const rotateBy = (rotation, step) => ((((rotation || 0) + step) % 360) + 360) % 360
+
+// rotationStyle: Wert für die CSS-Eigenschaft rotate (null ohne Drehung).
+export const rotationStyle = (item) => (item?.rotation ? item.rotation + 'deg' : null)
 
 // --- Ordnerbaum ---
 

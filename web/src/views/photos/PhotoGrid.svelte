@@ -34,6 +34,7 @@
     contentAt,
     timeGroups,
     clampZoom,
+    rotationStyle,
   } from '../../lib/photos.js'
 
   let {
@@ -405,6 +406,7 @@
                   alt=""
                   draggable="false"
                   decoding="async"
+                  style:rotate={rotationStyle(it)}
                   onload={() => settled(src)}
                   onerror={(e) => {
                     e.currentTarget.classList.add('broken')

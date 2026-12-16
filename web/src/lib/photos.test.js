@@ -25,6 +25,9 @@ import {
   groupState,
   markKey,
   applyMark,
+  canRotate,
+  rotateBy,
+  rotationStyle,
   photoQuery,
   emptyPhotoState,
   onThisDay,
@@ -131,6 +134,23 @@ describe('photos selection and marks', () => {
     expect(applyMark({ fav: false, rating: 2 }, { favorite: true })).toEqual({ fav: true, rating: 2 })
     expect(labelOf('#3b82f6').id).toBe('blue')
     expect(photoLabels.length).toBe(9)
+  })
+
+  it('rotates the display only', () => {
+    expect(markKey({ key: 'r' })).toEqual({ rotate: 90 })
+    expect(markKey({ key: 'R', shiftKey: true })).toEqual({ rotate: -90 })
+    expect(markKey({ key: 'r', ctrlKey: true })).toBe(null)
+    expect(markKey({ key: 'r', altKey: true })).toBe(null)
+    expect(rotateBy(0, -90)).toBe(270)
+    expect(rotateBy(270, 90)).toBe(0)
+    expect(rotateBy(undefined, 90)).toBe(90)
+    expect(applyMark({ kind: 'photo', rotation: 90 }, { rotate: 90 }).rotation).toBe(180)
+    expect(applyMark({ kind: 'photo' }, { rotation: 270 }).rotation).toBe(270)
+    expect(applyMark({ kind: 'video' }, { rotate: 90 }).rotation).toBe(undefined)
+    expect(canRotate({ kind: 'raw' })).toBe(true)
+    expect(canRotate({ kind: 'video' })).toBe(false)
+    expect(rotationStyle({ rotation: 0 })).toBe(null)
+    expect(rotationStyle({ rotation: 90 })).toBe('90deg')
   })
 })
 

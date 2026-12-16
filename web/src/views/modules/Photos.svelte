@@ -83,6 +83,7 @@
     tileBadge,
     hasCompanion,
     onThisDay,
+    canRotate,
   } from '../../lib/photos.js'
 
   let { me, onLogout, query = '' } = $props()
@@ -441,6 +442,8 @@
   }
 
   async function mark(list, change) {
+    // Drehen gilt nur für Fotos, Videos einer gemischten Auswahl bleiben, wie sie sind.
+    if ('rotate' in change || 'rotation' in change) list = list.filter(canRotate)
     if (!list.length) return
     try {
       await markPhotos(list, change)
@@ -510,6 +513,9 @@
   }
 
   const hideLabel = () => t(s.hidden ? 'photos.unhide' : 'photos.hide')
+
+  // Drehen nur der Anzeige (privat, die Datei bleibt unverändert): rechts 90, links -90 Grad.
+  const rotate = (list, step) => mark(list, { rotate: step })
 
   function toggleFav(index) {
     const it = items[index]
@@ -609,7 +615,7 @@
 
   // --- Betrachter ---
 
-  let viewerItems = $derived(items.map((it) => (it ? { area: it.area, path: it.path, name: it.name, size: it.size, mtime: it.mtime, canDelete: !!it.canDelete, live: it.live ? fileUrl(it.area, it.live) : '' } : { area: 0, path: '', name: '', size: 0, mtime: 0 })))
+  let viewerItems = $derived(items.map((it) => (it ? { area: it.area, path: it.path, name: it.name, size: it.size, mtime: it.mtime, canDelete: !!it.canDelete, live: it.live ? fileUrl(it.area, it.live) : '', rotation: it.rotation || 0 } : { area: 0, path: '', name: '', size: 0, mtime: 0 })))
 
   async function openViewer(index) {
     await ensure(index, index)
@@ -666,6 +672,10 @@
     if (one) entries.push({ icon: 'eye', label: t('photos.open'), action: () => openViewer(index) })
     entries.push({ icon: list.every((i) => i.fav) ? 'heart-fill' : 'heart', label: t('photos.favorite'), action: favSelection })
     entries.push({ icon: 'tag', label: t('photos.kw.title'), action: () => (kwDialog = true) })
+    if (list.some(canRotate)) {
+      entries.push({ icon: 'rotate-right', label: t('photos.rotateRight') + '  R', action: () => rotate(list, 90) })
+      entries.push({ icon: 'rotate-left', label: t('photos.rotateLeft') + '  ' + t('photos.rotateLeftKey'), action: () => rotate(list, -90) })
+    }
     entries.push({ icon: s.hidden ? 'eye' : 'eye-slash', label: hideLabel(), action: () => setHidden(list, !s.hidden) })
     entries.push({ icon: 'download', label: t('files.download'), action: () => download(list) })
     if (one) entries.push({ icon: 'folder', label: t('files.showInFolder'), action: () => showInFolder(it) })
@@ -939,6 +949,10 @@
       </Menu>
     </span>
     <button data-prio="2" data-write title={t('photos.kw.title')} onclick={() => (kwDialog = true)}><Icon name="tag" size={16} /><span class="lbl">{t('photos.kw.title')}</span></button>
+    {#if selectedList.some(canRotate)}
+      <button data-prio="2" data-write title={t('photos.rotateRight') + ' (R)'} onclick={() => rotate(selectedList, 90)}><Icon name="rotate-right" size={16} /><span class="lbl">{t('photos.rotate')}</span></button>
+      <button data-prio="5" data-write title={t('photos.rotateLeft') + ' (' + t('photos.rotateLeftKey') + ')'} aria-label={t('photos.rotateLeft')} onclick={() => rotate(selectedList, -90)}><Icon name="rotate-left" size={16} /></button>
+    {/if}
     <button data-prio="2" data-write title={hideLabel()} onclick={() => setHidden(selectedList, !s.hidden)}><Icon name={s.hidden ? 'eye' : 'eye-slash'} size={16} /><span class="lbl">{hideLabel()}</span></button>
     {#if canShareLinks()}<button data-prio="2" title={t('share.action')} onclick={() => shareLink(selectedList)}><Icon name="share" size={16} /><span class="lbl">{t('share.action')}</span></button>{/if}
     {#if canSend}<button data-prio="2" disabled={sending} title={t('photos.sendHint')} onclick={() => sendToApps(selectedList)}><Icon name="send" size={16} /><span class="lbl">{t('photos.send')}</span></button>{/if}
@@ -987,6 +1001,10 @@
       <div class="vfootrow">
         <MarksBar item={it} info={viewerInfo || takenText(it.taken, lang) + ' · ' + formatBytes(it.size)} onchange={(c) => mark([it], c)} />
         <span class="vshare">
+          {#if canRotate(it)}
+            <button class="vbtn" data-write title={t('photos.rotateLeft') + ' (' + t('photos.rotateLeftKey') + ')'} aria-label={t('photos.rotateLeft')} onclick={() => rotate([it], -90)}><Icon name="rotate-left" size={18} /></button>
+            <button class="vbtn" data-write title={t('photos.rotateRight') + ' (R)'} aria-label={t('photos.rotateRight')} onclick={() => rotate([it], 90)}><Icon name="rotate-right" size={18} /></button>
+          {/if}
           <button class="vbtn" data-write title={hideLabel()} aria-label={hideLabel()} onclick={() => setHidden([it], !s.hidden)}><Icon name={s.hidden ? 'eye' : 'eye-slash'} size={18} /></button>
           <button class="vbtn" title={t('files.showInFolder')} aria-label={t('files.showInFolder')} onclick={() => showInFolder(it)}><Icon name="folder" size={18} /></button>
           {#if canShareLinks()}<button class="vbtn" title={t('share.action')} aria-label={t('share.action')} onclick={() => shareLink([it])}><Icon name="share" size={18} /></button>{/if}

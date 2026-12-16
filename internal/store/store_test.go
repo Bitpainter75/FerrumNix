@@ -366,3 +366,30 @@ INSERT INTO folder_views(user_id, area_id, path, view, sort, sort_desc, updated_
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestPhotoRotationMigration(t *testing.T) {
+	db, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`INSERT INTO users(id, username, password_hash, created_at) VALUES(1, 'anna', 'x', 1);
+INSERT INTO areas(id, kind, name, root, owner_id, created_at) VALUES(1, 'personal', 'a', '/x', 1, 1);
+INSERT INTO photo_marks(user_id, area_id, path, favorite, updated_at) VALUES(1, 1, 'a.jpg', 1, 1);`); err != nil {
+		t.Fatal(err)
+	}
+	var rot int
+	if err := db.QueryRow("SELECT rotation FROM photo_marks").Scan(&rot); err != nil || rot != 0 {
+		t.Fatalf("default: %d %v", rot, err)
+	}
+	for _, r := range []int{90, 180, 270, 0} {
+		if _, err := db.Exec("UPDATE photo_marks SET rotation = ?", r); err != nil {
+			t.Fatalf("%d: %v", r, err)
+		}
+	}
+	for _, r := range []int{45, 360, -90} {
+		if _, err := db.Exec("UPDATE photo_marks SET rotation = ?", r); err == nil {
+			t.Fatalf("%d accepted", r)
+		}
+	}
+}

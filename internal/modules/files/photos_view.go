@@ -23,9 +23,19 @@ type photoMark struct {
 	Rating int
 	Label  string
 	Hidden bool // in der Sicht Fotos ausgeblendet
+	// Rotation: Drehung im Uhrzeigersinn in Grad (0, 90, 180, 270), nur für die Anzeige.
+	Rotation int
 }
 
-func (k photoMark) empty() bool { return !k.Hidden && !k.Fav && k.Rating == 0 && k.Label == "" }
+func (k photoMark) empty() bool {
+	return !k.Hidden && !k.Fav && k.Rating == 0 && k.Label == "" && k.Rotation == 0
+}
+
+// validPhotoRotation sagt, ob r eine gespeicherte Drehung sein kann.
+func validPhotoRotation(r int) bool { return r == 0 || r == 90 || r == 180 || r == 270 }
+
+// addPhotoRotation dreht r um step Grad weiter (auch negativ) und bleibt in 0 bis 270.
+func addPhotoRotation(r, step int) int { return ((r+step)%360 + 360) % 360 }
 
 // photoQuery sind Filter, Gruppierung und Sortierung einer Anfrage.
 type photoQuery struct {

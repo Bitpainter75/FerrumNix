@@ -1925,4 +1925,10 @@ END;
 	`
 UPDATE folder_views SET sort = 'added', sort_desc = 1 WHERE area_id = 0 AND path = 'docs:inbox' AND sort = 'date';
 `,
+
+	// 59: Fotos drehen (Issue 45): privat je Konto wie Favorit und Sterne, nur in der Sicht Fotos.
+	// Im Uhrzeigersinn 0, 90, 180 oder 270 Grad; die Datei selbst bleibt unverändert.
+	`
+ALTER TABLE photo_marks ADD COLUMN rotation INTEGER NOT NULL DEFAULT 0 CHECK (rotation IN (0, 90, 180, 270));
+`,
 }
