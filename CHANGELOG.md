@@ -5,6 +5,7 @@
 - Photos: a photo (HEIC or JPEG) with a short MP4 video of the same name in the same folder is now one Live Photo entry too, as with MOV. The video has to belong to the photo (same identifier from the iPhone) or be at most 5 seconds long; longer videos stay entries of their own. Photos read earlier are checked again in the background.
 - Photos: "Show file type" under View puts the extension of each file at the top left of its tile, such as JPG, HEIC, NEF or MOV, next to the other marks ("NEF +JPG", "HEIC Live"). It is off by default, and your account remembers the choice on every device.
 - Photos: photos can be rotated in steps of 90 degrees, with "Rotate" in the selection bar, the button next to it for the other direction, the context menu of a tile, the buttons below the large picture, or the keys R and Shift+R. Tiles and the large view then show the photo the right way up, also when zooming. With several photos each one turns on from its own position. The file itself is not changed: the rotation is kept for your account only and shows only in Photos; Files, downloads, sending and share links give the original. Videos cannot be rotated.
+- Music: "Random albums" now shows exactly one full row, as many albums as fit side by side at the current window width and tile size (fewer on a phone), instead of always eight. Changing the window or tile size keeps the same pick and only shows more or fewer of it.
 
 FerrumFix (the plugin for downloads):
 

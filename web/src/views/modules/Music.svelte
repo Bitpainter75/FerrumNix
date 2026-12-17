@@ -74,6 +74,9 @@
     getMetaStatus,
     metaBusy,
     metaPercent,
+    randomAlbumColumns,
+    randomAlbumLimit,
+    needMoreRandom,
   } from '../../lib/music.js'
   import { playList, enqueue, rememberTracks, infoOf, rateTrack, togglePlay, player } from '../../lib/player.svelte.js'
   import { offlineSupported } from '../../lib/offline.js'
@@ -89,6 +92,11 @@
   let year = $state(0)
   let decade = $state(0)
   let randomAlbums = $state([])
+  // Zufällige Alben füllen genau eine Reihe: geladen wird etwas mehr, gezeigt so viele, wie
+  // Spalten in die Breite passen (lib/music.js).
+  let randomLimit = 0
+  let randomSeq = 0
+  let navWidth = $state(0)
   let trackItems = $state([])
   let trackTotal = $state(0)
   let trackSort = $state('title')
@@ -293,14 +301,35 @@
       decades = groupByDecade(res?.years || [])
     }
     if (tab === 'artists' && !artists.length) artists = await getArtists().catch(() => [])
-    if (spec.random) {
-      getAlbums({ sort: 'random', limit: 8 })
-        .then((r) => (randomAlbums = r.items || []))
-        .catch(() => (randomAlbums = []))
-    } else randomAlbums = []
+    if (spec.random) loadRandom(randomAlbumLimit(untrack(() => randomCols)))
+    else {
+      randomSeq++
+      randomAlbums = []
+    }
     loadAlbums()
     loadTracks()
   }
+
+  function loadRandom(limit) {
+    const seq = ++randomSeq
+    randomLimit = limit
+    getAlbums({ sort: 'random', limit })
+      .then((r) => {
+        if (seq === randomSeq) randomAlbums = r.items || []
+      })
+      .catch(() => {
+        if (seq === randomSeq) randomAlbums = []
+      })
+  }
+
+  let randomCols = $derived(randomAlbumColumns(navWidth, musicTileSizes[tileSize]))
+  let randomShown = $derived(randomAlbums.slice(0, randomCols))
+  // Mehr Spalten als geladene Alben: einmal mit größerer Grenze neu laden.
+  $effect(() => {
+    const cols = randomCols
+    const n = randomAlbums.length
+    if (navWidth > 0 && spec.random && needMoreRandom(cols, n, untrack(() => randomLimit))) untrack(() => loadRandom(randomAlbumLimit(cols)))
+  })
 
   function sortTracksBy(key) {
     if (trackSort === key) trackOrder = trackOrder === 'asc' ? 'desc' : 'asc'
@@ -1103,11 +1132,11 @@
     </div>
   {:else}
     <!-- Zufällige Alben und Alben bilden für die Pfeiltasten ein Raster. -->
-    <div use:listnav={tileNav}>
+    <div use:listnav={tileNav} bind:clientWidth={navWidth}>
     {#if randomAlbums.length && !q}
       <h3 class="sub">{t('music.randomAlbums')}</h3>
-      <div class="grid random">
-        {#each randomAlbums as a (a.id)}
+      <div class="grid random" style="grid-template-columns: repeat({randomCols}, minmax(0, 1fr))">
+        {#each randomShown as a (a.id)}
           <div class="tile" role="group" oncontextmenu={(e) => tileMenu(e, a)} use:longpress={() => tileMenu(null, a)}>
             <button class="tcover" data-nav onclick={() => openAlbum(a.id)} title={a.title}><CoverArt area={a.area} dir={a.dir} size={256} /></button>
             <strong class="tt">{a.title}</strong>

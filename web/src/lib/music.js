@@ -4,6 +4,7 @@ import { get, api } from './api.js'
 import { srcsetOf } from './srcset.js'
 import { baseName, parentPath } from './files.js'
 import { lyrionStreamUrl, lyrionCoverUrl } from './lyrion.js'
+import { gridColumns } from './paging.js'
 
 const base = '/m/music'
 
@@ -611,4 +612,26 @@ export function showPlayerBar({ hasQueue, view, playing, lastHeard = 0, now = Da
   if (!hasQueue || view !== (mini ? 'mini' : 'bar')) return false
   if (onMusic || always || playing) return true
   return lastHeard > 0 && now - lastHeard < playerIdleMs
+}
+
+// Zufällige Alben: genau eine volle Reihe. randomAlbumColumns rechnet wie das Raster
+// (repeat(auto-fill, minmax(min(tile, 100%), 1fr)) mit Abstand gap), wie viele Kacheln in eine
+// Reihe passen. Geladen wird einmal etwas mehr (randomAlbumLimit), damit eine andere Fenster-
+// oder Kachelbreite nur kürzt und keine neue Auswahl braucht; nachgeladen wird nur, wenn mehr
+// Spalten gebraucht werden als geladen sind und die Bibliothek mehr haben kann.
+export const randomAlbumMin = 24
+export const randomAlbumMax = 50
+
+export function randomAlbumColumns(width, tile, gap = 18) {
+  return gridColumns(width, tile, gap)
+}
+
+export function randomAlbumLimit(cols) {
+  return Math.min(randomAlbumMax, Math.max(randomAlbumMin, cols || 0))
+}
+
+// needMoreRandom: loaded Alben aus einer Abfrage mit limit; weniger als limit heißt, die
+// Bibliothek hat nicht mehr.
+export function needMoreRandom(cols, loaded, limit) {
+  return cols > loaded && loaded >= limit && limit < randomAlbumMax
 }

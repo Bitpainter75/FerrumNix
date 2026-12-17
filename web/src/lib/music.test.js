@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import {
+  randomAlbumColumns,
+  randomAlbumLimit,
+  needMoreRandom,
   metaBusy,
   metaPercent,
   gainFactor,
@@ -297,5 +300,28 @@ describe('albumSortFor', () => {
     expect(albumSortFor({ q: 'live', picked: true, sort: 'album', order: 'desc' })).toEqual({ sort: 'album', order: 'desc' })
     expect(albumSortFor({ artist: 'X', q: 'live', sort: 'added', order: 'desc' })).toEqual({ sort: 'year', order: 'asc' })
     expect(albumSortFor({ sort: 'rating', order: 'desc' })).toEqual({ sort: 'rating', order: 'desc' })
+  })
+})
+
+describe('random albums row', () => {
+  it('counts the columns like the grid', () => {
+    // 10 Kacheln zu 160 px mit 18 px Abstand: 10*160 + 9*18 = 1762
+    expect(randomAlbumColumns(1762, 160)).toBe(10)
+    expect(randomAlbumColumns(1761, 160)).toBe(9)
+    expect(randomAlbumColumns(360, 160)).toBe(2)
+    expect(randomAlbumColumns(100, 160)).toBe(1)
+    expect(randomAlbumColumns(0, 160)).toBe(1)
+    expect(randomAlbumColumns(1000, 300)).toBe(3)
+  })
+  it('loads a bit more than one row', () => {
+    expect(randomAlbumLimit(1)).toBe(24)
+    expect(randomAlbumLimit(30)).toBe(30)
+    expect(randomAlbumLimit(80)).toBe(50)
+  })
+  it('loads more only when the library may have more', () => {
+    expect(needMoreRandom(10, 24, 24)).toBe(false)
+    expect(needMoreRandom(30, 24, 24)).toBe(true)
+    expect(needMoreRandom(30, 12, 24)).toBe(false)
+    expect(needMoreRandom(60, 50, 50)).toBe(false)
   })
 })
