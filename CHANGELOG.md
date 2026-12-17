@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.23
 
 - Photos: a photo (HEIC or JPEG) with a short MP4 video of the same name in the same folder is now one Live Photo entry too, as with MOV. The video has to belong to the photo (same identifier from the iPhone) or be at most 5 seconds long; longer videos stay entries of their own. Photos read earlier are checked again in the background.
 - Photos: "Show file type" under View puts the extension of each file at the top left of its tile, such as JPG, HEIC, NEF or MOV, next to the other marks ("NEF +JPG", "HEIC Live"). It is off by default, and your account remembers the choice on every device.
