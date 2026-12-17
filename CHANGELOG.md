@@ -6,6 +6,15 @@
 - Photos: "Show file type" under View puts the extension of each file at the top left of its tile, such as JPG, HEIC, NEF or MOV, next to the other marks ("NEF +JPG", "HEIC Live"). It is off by default, and your account remembers the choice on every device.
 - Photos: photos can be rotated in steps of 90 degrees, with "Rotate" in the selection bar, the button next to it for the other direction, the context menu of a tile, the buttons below the large picture, or the keys R and Shift+R. Tiles and the large view then show the photo the right way up, also when zooming. With several photos each one turns on from its own position. The file itself is not changed: the rotation is kept for your account only and shows only in Photos; Files, downloads, sending and share links give the original. Videos cannot be rotated.
 
+FerrumFix (the plugin for downloads):
+
+- Videos: links to video portals and media libraries (ARD, ZDF, arte, 3sat, YouTube and many more) that lead to a web page are now loaded with yt-dlp, if you put yt-dlp into the folder tools in the data folder of the plugin yourself (yt-dlp_musllinux, on ARM yt-dlp_musllinux_aarch64, from the official releases). FerrumFix never ships or downloads it. Without yt-dlp everything stays as before.
+- Picture and sound are always loaded together and joined into MP4, or MKV where the formats need it. If only a picture without sound or only sound is available, the download fails with a clear message instead of saving a silent file.
+- Videos run as ordinary entries of the queue with progress, pause, resume and remove; the file is named after the title of the video. Videos protected by DRM, sign-ins, country limits and checks against bots are reported clearly.
+- Settings: the new section "Videos (yt-dlp)" shows whether yt-dlp, ffmpeg and Deno were found, their versions and the expected folder. A file that is not executable can be allowed to run with one click. Without Deno it points out that YouTube may be limited.
+- The container image now contains ffmpeg (unchanged Alpine package).
+- Handbook: section "Videos" in the chapter Downloads, with how to set up yt-dlp and Deno.
+
 ## 0.9.22
 
 - Inbox: with several documents selected, the details panel now has "File" at the same place as for a single one. Above the button you see the target folders with the number of documents, and what stays in the inbox and why. Each document uses its own storage path, and suggested tags are added unless you dropped them. Whatever was not filed stays selected, otherwise the next document is selected.
