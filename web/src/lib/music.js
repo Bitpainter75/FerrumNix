@@ -619,6 +619,9 @@ export function showPlayerBar({ hasQueue, view, playing, lastHeard = 0, now = Da
 // Reihe passen. Geladen wird einmal etwas mehr (randomAlbumLimit), damit eine andere Fenster-
 // oder Kachelbreite nur kürzt und keine neue Auswahl braucht; nachgeladen wird nur, wenn mehr
 // Spalten gebraucht werden als geladen sind und die Bibliothek mehr haben kann.
+// Zufällige Alben bleiben bewusst kleiner als die übrigen Alben (fest 160 px, unabhängig von der
+// gewählten Kachelgröße), damit sie sich abheben.
+export const randomAlbumTile = 160
 export const randomAlbumMin = 24
 export const randomAlbumMax = 50
 

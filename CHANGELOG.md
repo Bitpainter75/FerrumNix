@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Music: "Random albums" use small tiles again, as before 0.9.23, independent of the chosen tile size, so they stand apart from the other albums. The row is filled with as many of them as fit side by side.
+
 ## 0.9.23
 
 - Photos: a photo (HEIC or JPEG) with a short MP4 video of the same name in the same folder is now one Live Photo entry too, as with MOV. The video has to belong to the photo (same identifier from the iPhone) or be at most 5 seconds long; longer videos stay entries of their own. Photos read earlier are checked again in the background.

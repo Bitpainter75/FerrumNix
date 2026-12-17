@@ -75,6 +75,7 @@
     metaBusy,
     metaPercent,
     randomAlbumColumns,
+    randomAlbumTile,
     randomAlbumLimit,
     needMoreRandom,
   } from '../../lib/music.js'
@@ -322,7 +323,7 @@
       })
   }
 
-  let randomCols = $derived(randomAlbumColumns(navWidth, musicTileSizes[tileSize]))
+  let randomCols = $derived(randomAlbumColumns(navWidth, randomAlbumTile))
   let randomShown = $derived(randomAlbums.slice(0, randomCols))
   // Mehr Spalten als geladene Alben: einmal mit größerer Grenze neu laden.
   $effect(() => {
