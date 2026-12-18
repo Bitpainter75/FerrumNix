@@ -4,6 +4,13 @@
 
 - Music: "Random albums" use small tiles again, as before 0.9.23, independent of the chosen tile size, so they stand apart from the other albums. The row is filled with as many of them as fit side by side.
 
+FerrumFix (the plugin for downloads):
+
+- Videos: with yt-dlp set up, links to known video portals and media libraries (YouTube, Vimeo, ARD, ZDF, arte, 3sat, ORF, SRF and others) now go straight to it. Before, a service such as Real-Debrid that has the portal in its list was asked first, and the link kept waiting with "not available right now".
+- Videos: links to media libraries whose address ends in .html are loaded as a video now instead of saving the web page.
+- Videos: without yt-dlp, a link to a video portal that no service can load now says that yt-dlp is missing.
+- Videos: without a name of your own, a package with a single video gets the title of the video as its name, and the folder is named after the portal, instead of "watch".
+
 ## 0.9.23
 
 - Photos: a photo (HEIC or JPEG) with a short MP4 video of the same name in the same folder is now one Live Photo entry too, as with MOV. The video has to belong to the photo (same identifier from the iPhone) or be at most 5 seconds long; longer videos stay entries of their own. Photos read earlier are checked again in the background.
