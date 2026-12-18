@@ -8,6 +8,7 @@ FerrumFix (the plugin for downloads):
 
 - Videos: with yt-dlp set up, links to known video portals and media libraries (YouTube, Vimeo, ARD, ZDF, arte, 3sat, ORF, SRF and others) now go straight to it. Before, a service such as Real-Debrid that has the portal in its list was asked first, and the link kept waiting with "not available right now".
 - Videos: links to media libraries whose address ends in .html are loaded as a video now instead of saving the web page.
+- Videos: for YouTube the sound is always saved as an MP3 next to the video as well, with the title and, if YouTube names one, the artist. It is made from the best sound track the portal offers, at the highest variable bit rate. If that fails, the video is kept and the entry says so.
 - Videos: without yt-dlp, a link to a video portal that no service can load now says that yt-dlp is missing.
 - Videos: without a name of your own, a package with a single video gets the title of the video as its name, and the folder is named after the portal, instead of "watch".
 
