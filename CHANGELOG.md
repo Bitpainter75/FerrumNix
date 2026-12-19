@@ -4,6 +4,8 @@
 
 - Music: "Random albums" use small tiles again, as before 0.9.23, independent of the chosen tile size, so they stand apart from the other albums. The row is filled with as many of them as fit side by side.
 - Shared links: the page of a shared link shows the name, logo and accent color set for the installation, also in the browser tab, instead of the FerrumNix defaults.
+- Photos: the large view has a "Details" button (i, or the key I) with everything about the photo: folder, resolution, file size, format, date taken, camera, lens, aperture, shutter speed, ISO, focal length, keywords and colour label. On a computer they open as a panel at the right edge, on the phone as a sheet from the bottom, which you can also open by swiping up on the photo. They stay open while you browse. The same button shows the details of pictures and videos in Files.
+- Photos and Files: in the large view of a picture, arrows for the previous and next picture are now shown on the phone too; swiping still works. The bars and arrows fade out after five seconds without moving the mouse instead of two and a half, and not while the details are open. On the phone they no longer fade out on their own; a tap on the picture hides and shows them.
 
 FerrumFix (the plugin for downloads):
 

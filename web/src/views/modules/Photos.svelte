@@ -39,6 +39,7 @@
   import { errorList } from '../../lib/progress.js'
   import { offline } from '../../lib/offlinestore.svelte.js'
   import { formatBytes } from '../../lib/format.js'
+  import { photoDetails } from '../../lib/photoinfo.js'
   import { formatDocDate } from '../../lib/docs.js'
   import {
     photoLabels,
@@ -655,6 +656,9 @@
       .catch(() => {})
   })
 
+  // Details im Betrachter (Knopf i): alle Angaben des Fotos über /photos/item.
+  const viewerDetails = (f) => getPhotoItem(f.area, f.path).then((d) => photoDetails(d, d.item?.taken ? takenText(d.item.taken, lang) : ''))
+
   // --- Menüs ---
 
   function tileMenu(e, index) {
@@ -1013,7 +1017,7 @@
       </div>
     {/if}
   {/snippet}
-  <Viewer items={viewerItems} index={viewerIndex} onclose={closeViewer} onindex={onViewerIndex} footer={viewerFoot} canEdit ondelete={() => items[viewerIndex] && removePhotos([items[viewerIndex]])} />
+  <Viewer items={viewerItems} index={viewerIndex} onclose={closeViewer} onindex={onViewerIndex} footer={viewerFoot} details={viewerDetails} canEdit ondelete={() => items[viewerIndex] && removePhotos([items[viewerIndex]])} />
 {/if}
 
 <style>

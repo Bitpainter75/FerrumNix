@@ -48,6 +48,8 @@
   import { startDrag, currentDrag, endDrag, finePointer } from '../files/dnd.js'
   import { iconFor } from '../files/icons.js'
   import { get, post } from '../../lib/api.js'
+  import { formatDateTime } from '../../lib/format.js'
+  import { fileDetails } from '../../lib/photoinfo.js'
   import { docData, ensureDocData } from '../../lib/docstore.svelte.js'
   import { docViewerItem, docEditKind, bulkDocs, getDocById } from '../../lib/docs.js'
   import { t, errorText, currentLanguage } from '../../lib/i18n.js'
@@ -1575,6 +1577,13 @@
     }
   }
 
+  // Details im Betrachter (Knopf i) für Bilder und Videos der Ablage: Abmessungen und
+  // Aufnahmedaten aus /info, wie die Detailleiste.
+  const viewerDetails = (f) =>
+    get(`/m/files/info?${new URLSearchParams({ area: String(f.area), path: f.path })}`).then((info) =>
+      fileDetails(info, f, info?.exif?.dateTaken ? formatDateTime(info.exif.dateTaken) : '', areaLabel(areas.find((a) => a.id === f.area)) || ''),
+    )
+
   // deleteFromViewer löscht die angezeigte Datei bzw. das Dokument aus dem Betrachter heraus (mit
   // Rückfrage) und zeigt danach den nächsten Eintrag; ohne weiteren schließt der Betrachter.
   async function deleteFromViewer(f) {
@@ -2261,6 +2270,7 @@
     onimageedit={(f) => { viewer = null; dialog = { kind: 'image', item: f } }}
     onextracted={() => refresh()}
     ondelete={deleteFromViewer}
+    details={viewerDetails}
   />
 {/if}
 

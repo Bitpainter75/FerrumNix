@@ -11,6 +11,8 @@
   import { panelStyle } from '../../lib/panels.svelte.js'
   import ArchiveView from './ArchiveView.svelte'
   import ZoomImage from './ZoomImage.svelte'
+  import ViewerInfo from './ViewerInfo.svelte'
+  import { chromeHideMs, autoHides } from '../../lib/photoinfo.js'
   import { archiveSupported } from '../../lib/archive.js'
   import { reading, readingPx } from '../../lib/reading.svelte.js'
   import { headingId } from '../../lib/sites.js'
@@ -44,7 +46,9 @@
   // file.live: Adresse des Videos eines Live Photos (Sicht Fotos); dann gibt es "Live abspielen".
   // file.rotation: Drehung der Anzeige in Grad (Sicht Fotos), die Datei bleibt unverändert.
   // footer(file): eigene Leiste unter dem Bild (Sicht Fotos: Sterne, Favorit, Farbetikett).
-  let { items, index, onclose, onindex, footer = null, canEdit = false, onedit, onopenpath, urls = null, canPdf = false, onpdfedit = null, canImage = false, onimageedit = null, pdfok = false, onextracted = null, ondelete = null, onoffice = null, officeok = {} } = $props()
+  // details(file): Angaben für den Knopf i (Promise mit der Form aus lib/photoinfo.js); nur bei Bildern
+  // und Videos der Ablage bzw. der Sicht Fotos, nicht über Freigabelinks und Dokumente.
+  let { items, index, onclose, onindex, footer = null, details = null, canEdit = false, onedit, onopenpath, urls = null, canPdf = false, onpdfedit = null, canImage = false, onimageedit = null, pdfok = false, onextracted = null, ondelete = null, onoffice = null, officeok = {} } = $props()
   // Zurück-Taste bzw. -Geste schließt diese Ebene statt die Seite zu verlassen (lib/backlayer.js).
   onMount(() => backLayerOnMount(() => onclose?.()))
 
@@ -211,6 +215,32 @@
   // Löschen ist da, wenn der Aufrufer es anbietet und das Recht reicht (wie der Knopf im Kopf).
   let canDelete = $derived(!!ondelete && !!file && file.canDelete !== false && !!(file.docId || canEdit))
 
+  // Details (Knopf i): bleiben beim Blättern offen und zeigen dann das nächste Foto, wie das
+  // Infoblatt in FerrumPix. Geladen wird nur, solange sie offen sind.
+  let canInfo = $derived(!!details && !!file && !file.docId && !fileUrls && (kind === 'image' || kind === 'video'))
+  let infoOpen = $state(false)
+  let infoData = $state(null)
+  let infoFailed = $state(false)
+  $effect(() => {
+    infoData = null
+    infoFailed = false
+    if (!infoOpen || !canInfo) return
+    const current = file
+    let gone = false
+    Promise.resolve(details(current))
+      .then((d) => {
+        if (!gone) infoData = d
+      })
+      .catch(() => {
+        if (!gone) infoFailed = true
+      })
+    return () => (gone = true)
+  })
+  function toggleInfo(open = !infoOpen) {
+    infoOpen = open && canInfo
+    wake()
+  }
+
   function onkey(e) {
     // Entf löst den Knopf Löschen aus, wenn er da ist (nicht in Feldern, nicht offline, nicht
     // während eines Dialogs wie der Rückfrage).
@@ -230,26 +260,32 @@
     if (sharing || inner) return
     // In der Mail: erst offene Dialoge und Menüs.
     if (isMail && document.querySelector('[role="dialog"]:not(.viewer), [role="menu"]')) return
-    if (e.key === 'Escape') onclose()
+    if (e.key === 'Escape' && infoOpen) toggleInfo(false)
+    else if (e.key === 'Escape') onclose()
+    else if ((e.key === 'i' || e.key === 'I') && canInfo && !e.ctrlKey && !e.altKey && !e.metaKey) toggleInfo()
     else if (e.key === 'ArrowLeft') step(-1)
     else if (e.key === 'ArrowRight') step(1)
   }
 
-  // Bilder randlos (Patrick, 2026-12-11): Leisten liegen über dem Bild und blenden nach kurzer
-  // Ruhe der Maus aus, Bewegung blendet sie ein; auf dem Handy schaltet ein Tipp. Dazu Vollbild.
+  // Bilder randlos (Patrick, 2026-12-11): Leisten liegen über dem Bild und blenden nach Ruhe der
+  // Maus aus (chromeHideMs, seit Issue 46 fünf statt 2,5 Sekunden), Bewegung blendet sie ein. Mit
+  // dem Finger blenden sie nie von selbst aus, ein Tipp schaltet (wie die Handy-Ansicht von
+  // FerrumPix). Solange die Details offen sind, bleiben sie stehen. Dazu Vollbild.
   let immersive = $derived(kind === 'image')
   let chromeHidden = $state(false)
   let overChrome = false
   let hideTimer = null
+  // Zuletzt benutzter Zeiger; zu Beginn nach dem Gerät geraten.
+  let pointer = typeof window !== 'undefined' && window.matchMedia?.('(hover: hover) and (pointer: fine)').matches ? 'mouse' : 'touch'
   function wake() {
     chromeHidden = false
     clearTimeout(hideTimer)
-    if (!immersive) return
+    if (!immersive || !autoHides(pointer, infoOpen)) return
     hideTimer = setTimeout(() => {
       // Nicht, solange die Maus auf einer Leiste steht oder ein Dialog bzw. Menü offen ist.
       if (overChrome || sharing || document.querySelector('[role="dialog"]:not(.viewer), [role="menu"]')) return wake()
       chromeHidden = true
-    }, 2500)
+    }, chromeHideMs)
   }
   $effect(() => {
     immersive
@@ -258,7 +294,15 @@
     return () => clearTimeout(hideTimer)
   })
   function pointermove(e) {
-    if (e.pointerType === 'mouse') wake()
+    if (e.pointerType === 'mouse') {
+      pointer = 'mouse'
+      wake()
+    }
+  }
+  function pointerdown(e) {
+    if (e.pointerType === 'mouse' || e.pointerType === 'pen') return
+    pointer = 'touch'
+    clearTimeout(hideTimer)
   }
   // Tipp auf das Bild (nicht nach Ziehen oder zwei Fingern) schaltet die Leisten.
   let tapStart = null
@@ -269,7 +313,9 @@
     if (!tapStart || !immersive) return (tapStart = null)
     const moved = Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y)
     if (moved < 10 && Date.now() - tapStart.t < 400) {
-      if (chromeHidden) wake()
+      // Offene Details: ein Tipp auf das Bild schließt sie zuerst.
+      if (infoOpen) toggleInfo(false)
+      else if (chromeHidden) wake()
       else {
         clearTimeout(hideTimer)
         chromeHidden = true
@@ -305,15 +351,21 @@
 
   // Gezoomtes Bild (ZoomImage): Wischen verschiebt dann das Bild statt zu blättern.
   let zoomed = $state(false)
+  // Nach oben wischen öffnet die Details, nach unten schließt sie (wie in FerrumPix).
   let touchX = null
+  let touchY = null
   function touchstart(e) {
     touchX = e.touches.length === 1 ? e.touches[0].clientX : null
+    touchY = e.touches.length === 1 ? e.touches[0].clientY : null
   }
   function touchend(e) {
     if (touchX === null) return
     const dx = e.changedTouches[0].clientX - touchX
-    if (Math.abs(dx) > 60 && !zoomed && (kind === 'image' || kind === 'pdf' || kind === 'video')) step(dx < 0 ? 1 : -1)
+    const dy = e.changedTouches[0].clientY - touchY
+    if (Math.abs(dy) > 60 && Math.abs(dy) > Math.abs(dx) * 1.5 && !zoomed && canInfo && immersive) toggleInfo(dy < 0)
+    else if (Math.abs(dx) > 60 && !zoomed && (kind === 'image' || kind === 'pdf' || kind === 'video')) step(dx < 0 ? 1 : -1)
     touchX = null
+    touchY = null
   }
 </script>
 
@@ -327,7 +379,7 @@
     {/key}
   {/await}
 {:else if file}
-  <div class="viewer" class:doc={kind === 'text' || kind === 'markdown' || kind === 'other' || kind === 'mail' || isArchive} class:immersive class:hidden-chrome={immersive && chromeHidden} role="dialog" tabindex="-1" aria-modal="true" aria-label={file.name} ontouchstart={touchstart} ontouchend={touchend} onpointermove={pointermove} bind:this={viewerEl}>
+  <div class="viewer" class:doc={kind === 'text' || kind === 'markdown' || kind === 'other' || kind === 'mail' || isArchive} class:immersive class:hidden-chrome={immersive && chromeHidden} class:with-info={infoOpen && canInfo} role="dialog" tabindex="-1" aria-modal="true" aria-label={file.name} ontouchstart={touchstart} ontouchend={touchend} onpointermove={pointermove} onpointerdowncapture={pointerdown} bind:this={viewerEl}>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <header onpointerenter={() => (overChrome = true)} onpointerleave={() => (overChrome = false)}>
       <div class="title">
@@ -346,6 +398,7 @@
       {#if kind === 'image' && onimageedit && isEditableImage(file.name) && (file.docId ? file.canEditDoc : canImage && !fileUrls)}<button class="btn" data-write onclick={() => onimageedit(file)} title={t('image.edit')} aria-label={t('image.edit')}><Icon name="crop" /></button>{/if}
       {#if kind === 'pdf' && onpdfedit && (file.docId ? file.canEditDoc && pdfok : canPdf)}<button class="btn" onclick={() => onpdfedit(file)} title={t('pdf.edit')}><Icon name="pages" /></button>{/if}
       {#if kind === 'image' && file.live}<button class="btn edit live" class:on={livePlaying} onclick={() => { liveFailed = false; livePlaying = !livePlaying }} title={t(livePlaying ? 'photos.liveStop' : 'photos.livePlay')} aria-label={t(livePlaying ? 'photos.liveStop' : 'photos.livePlay')}><Icon name={livePlaying ? 'pause' : 'play'} /><span>Live</span></button>{/if}
+      {#if canInfo}<button class="btn" class:on={infoOpen} onclick={() => toggleInfo()} title={t('viewer.info') + ' (I)'} aria-label={t('viewer.info')} aria-pressed={infoOpen}><Icon name="info" /></button>{/if}
       {#if immersive && canFullscreen}<button class="btn" onclick={toggleFullscreen} title={t('books.fullscreen')} aria-label={t('books.fullscreen')}><Icon name={isFullscreen ? 'collapse' : 'expand'} /></button>{/if}
       {#if downloadHref}<a class="btn" href={downloadHref} title={t('files.download')}><Icon name="download" /></a>{/if}
       {#if file.docId && file.canShare && canShareLinks()}<button class="btn" data-write onclick={() => (sharing = file)} title={t('share.action')} aria-label={t('share.action')}><Icon name="share" /></button>{/if}
@@ -418,10 +471,13 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     {#if footer}<div class="vfoot" onpointerenter={() => (overChrome = true)} onpointerleave={() => (overChrome = false)}>{@render footer(file)}</div>{/if}
     {#if index > 0}
-      <button class="nav prev" onclick={() => step(-1)} aria-label="previous"><Icon name="chevron-left" size={28} /></button>
+      <button class="nav prev" onclick={() => step(-1)} title={t('viewer.previous')} aria-label={t('viewer.previous')}><Icon name="chevron-left" size={28} /></button>
     {/if}
     {#if index < items.length - 1}
-      <button class="nav next" onclick={() => step(1)} aria-label="next"><Icon name="chevron-right" size={28} /></button>
+      <button class="nav next" onclick={() => step(1)} title={t('viewer.next')} aria-label={t('viewer.next')}><Icon name="chevron-right" size={28} /></button>
+    {/if}
+    {#if infoOpen && canInfo}
+      <ViewerInfo details={infoData} name={file.name} failed={infoFailed} onclose={() => toggleInfo(false)} onpointerenter={() => (overChrome = true)} onpointerleave={() => (overChrome = false)} />
     {/if}
   </div>
 {/if}
@@ -751,16 +807,74 @@
   }
 
   .prev {
-    left: 8px;
+    left: calc(8px + env(safe-area-inset-left));
   }
 
   .next {
-    right: 8px;
+    right: calc(8px + env(safe-area-inset-right));
+  }
+
+  /* Bilder: runde Knöpfe mit großer Fläche, auch auf dem Handy (Issue 46); sie blenden mit den
+     Leisten aus. */
+  .viewer.immersive .nav {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 88px;
+    padding: 0;
+    border-radius: 24px;
+    color: #fff;
+  }
+
+  .viewer.immersive .nav:hover {
+    background: rgb(0 0 0 / 0.6);
+    color: var(--accent);
+  }
+
+  /* Offene Details am Rechner: Bild, Leiste unten und Pfeil rechts rücken neben die Details, die
+     Kopfleiste bleibt darüber bedienbar. */
+  .viewer.with-info .next {
+    right: calc(min(340px, 90vw) + 8px);
+  }
+
+  .viewer.with-info .stage {
+    padding-right: min(340px, 90vw);
+  }
+
+  .viewer.with-info .vfoot {
+    right: min(340px, 90vw);
+  }
+
+  .viewer.with-info header {
+    z-index: 4;
+  }
+
+  .btn.on {
+    color: var(--accent) !important;
   }
 
   @media (max-width: 720px) {
-    .nav {
+    .viewer:not(.immersive) .nav {
       display: none;
+    }
+
+    .viewer.immersive .nav {
+      width: 40px;
+      height: 72px;
+      border-radius: 20px;
+    }
+
+    .viewer.with-info .next {
+      right: calc(8px + env(safe-area-inset-right));
+    }
+
+    .viewer.with-info .stage {
+      padding-right: 0;
+    }
+
+    .viewer.with-info .vfoot {
+      right: 0;
     }
   }
 </style>
