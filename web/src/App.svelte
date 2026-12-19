@@ -106,8 +106,8 @@
 
   onMount(async () => {
     startAppUpdate()
-    if (token) return
-    // Name und Vorgaben der Installation zuerst: die Anmeldeseite zeigt den Namen schon.
+    // Name und Vorgaben der Installation zuerst: die Anmeldeseite zeigt den Namen schon, ebenso
+    // Freigabelinks (Name, Logo, Titel des Tabs, Akzentfarbe).
     await loadInstance()
     // Noch nie ein Erscheinungsbild gewählt (auch nicht auf diesem Gerät): Vorgabe der Installation.
     let known = false
@@ -117,6 +117,7 @@
       known = false
     }
     if (!known) applyAppearance(appearanceOf(null, instance.defaultTheme, instance.defaultAccent))
+    if (token) return
     refresh()
   })
 </script>

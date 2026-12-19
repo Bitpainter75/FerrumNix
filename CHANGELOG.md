@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Music: "Random albums" use small tiles again, as before 0.9.23, independent of the chosen tile size, so they stand apart from the other albums. The row is filled with as many of them as fit side by side.
+- Shared links: the page of a shared link shows the name, logo and accent color set for the installation, also in the browser tab, instead of the FerrumNix defaults.
 
 FerrumFix (the plugin for downloads):
 
