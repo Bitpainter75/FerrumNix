@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Documents: text recognition can additionally read Czech, Finnish, Norwegian, Turkish, Indonesian and Russian; administrators turn them on in the settings.
 - Accounts: the hint when deleting an account names the area "Former <name>" in the language of the interface instead of always in German.
 - Music: "Random albums" use small tiles again, as before 0.9.23, independent of the chosen tile size, so they stand apart from the other albums. The row is filled with as many of them as fit side by side.
 - Shared links: the page of a shared link shows the name, logo and accent color set for the installation, also in the browser tab, instead of the FerrumNix defaults.

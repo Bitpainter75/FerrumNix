@@ -99,7 +99,8 @@ RUN apk add --no-cache ca-certificates tzdata poppler-utils su-exec \
         ghostscript jbig2enc pngquant unpaper \
         tesseract-ocr tesseract-ocr-data-deu tesseract-ocr-data-eng tesseract-ocr-data-nld \
         tesseract-ocr-data-fra tesseract-ocr-data-spa tesseract-ocr-data-ita tesseract-ocr-data-por tesseract-ocr-data-pol \
-        tesseract-ocr-data-swe tesseract-ocr-data-dan \
+        tesseract-ocr-data-swe tesseract-ocr-data-dan tesseract-ocr-data-ces tesseract-ocr-data-fin \
+        tesseract-ocr-data-nor tesseract-ocr-data-tur tesseract-ocr-data-ind tesseract-ocr-data-rus \
         python3 weasyprint font-dejavu font-noto \
         borgbackup openssh-client-default qpdf py3-pikepdf py3-img2pdf ffmpeg rclone libjpeg-turbo-utils heif-thumbnailer \
     && mkdir /data

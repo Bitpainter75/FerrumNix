@@ -104,7 +104,7 @@ const (
 )
 
 // OCRLanguageChoices sind die Sprachen, die der Dialog anbietet (sofern Tesseract sie kennt).
-var OCRLanguageChoices = []string{"deu", "eng", "fra", "ita", "spa", "nld", "por", "pol", "swe", "dan"}
+var OCRLanguageChoices = []string{"deu", "eng", "fra", "ita", "spa", "nld", "por", "pol", "swe", "dan", "ces", "fin", "nor", "tur", "ind", "rus"}
 
 var errInvalid = errors.New("invalid value")
 
