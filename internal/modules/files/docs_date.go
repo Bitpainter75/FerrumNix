@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Bitpainter75/FerrumNix/internal/monthnames"
 )
 
 // Datumserkennung für Dokumente, als Vorschlag für das Dokumentdatum (Issue 6).
@@ -23,50 +25,9 @@ import (
 // Texterkennung), sonst Tag vor Monat. Plausibel heißt: ein gültiger Kalendertag in den Jahren
 // 1990 bis zum nächsten Jahr.
 
-var monthNames = map[string]int{}
-
-func init() {
-	for mo, names := range [12][]string{
-		{"januar", "jan", "january", "jänner", "januari", "janvier", "janv", "enero", "ene", "gennaio", "gen", "janeiro", "styczeń", "stycznia", "sty",
-			"leden", "ledna", "led", "tammikuu", "tammikuuta", "tammi", "ocak", "oca", "januari", "январь", "января", "янв"},
-		{"februar", "feb", "february", "februari", "février", "fevrier", "févr", "fevr", "febrero", "febbraio", "fevereiro", "fev", "luty", "lutego", "lut",
-			"únor", "února", "úno", "unor", "unora", "helmikuu", "helmikuuta", "helmi", "şubat", "subat", "şub", "sub", "февраль", "февраля", "фев", "февр"},
-		{"märz", "maerz", "mär", "mar", "march", "maart", "mrt", "mars", "marzo", "março", "marco", "marzec", "marca", "marts",
-			"březen", "března", "bře", "brezen", "brezna", "maaliskuu", "maaliskuuta", "maalis", "mart", "maret", "март", "марта"},
-		{"april", "apr", "avril", "avr", "abril", "abr", "aprile", "kwiecień", "kwietnia", "kwi",
-			"duben", "dubna", "dub", "huhtikuu", "huhtikuuta", "huhti", "nisan", "nis", "апрель", "апреля", "апр"},
-		{"mai", "may", "mei", "mayo", "maggio", "mag", "maio", "maj", "maja",
-			"květen", "května", "kvě", "kveten", "kvetna", "toukokuu", "toukokuuta", "touko", "mayıs", "mayis", "май", "мая"},
-		{"juni", "jun", "june", "juin", "junio", "giugno", "giu", "junho", "czerwiec", "czerwca", "cze",
-			"červen", "června", "čvn", "cerven", "cervna", "kesäkuu", "kesäkuuta", "kesä", "haziran", "haz", "июнь", "июня", "июн"},
-		{"juli", "jul", "july", "juillet", "juil", "julio", "luglio", "lug", "julho", "lipiec", "lipca", "lip",
-			"červenec", "července", "čvc", "cervenec", "cervence", "heinäkuu", "heinäkuuta", "heinä", "temmuz", "tem", "июль", "июля", "июл"},
-		{"august", "aug", "augustus", "août", "aout", "agosto", "ago", "sierpień", "sierpnia", "sie", "augusti",
-			"srpen", "srpna", "srp", "elokuu", "elokuuta", "elo", "ağustos", "agustos", "ağu", "agu", "agustus", "agt", "август", "августа", "авг"},
-		{"september", "sep", "sept", "septembre", "septiembre", "setiembre", "settembre", "set", "setembro", "wrzesień", "września", "wrz",
-			"září", "zari", "zář", "syyskuu", "syyskuuta", "syys", "eylül", "eylul", "eyl", "сентябрь", "сентября", "сен", "сент"},
-		{"oktober", "okt", "october", "oct", "octobre", "octubre", "ottobre", "ott", "outubro", "out", "październik", "października", "paź",
-			"říjen", "října", "říj", "rijen", "rijna", "lokakuu", "lokakuuta", "loka", "ekim", "eki", "октябрь", "октября", "окт"},
-		{"november", "nov", "novembre", "noviembre", "novembro", "listopad", "listopada", "lis",
-			"listopadu", "marraskuu", "marraskuuta", "marras", "kasım", "kasim", "kas", "ноябрь", "ноября", "ноя", "нояб"},
-		{"dezember", "dez", "december", "dec", "décembre", "decembre", "déc", "diciembre", "dic", "dicembre", "dezembro", "grudzień", "grudnia", "gru",
-			"prosinec", "prosince", "pro", "joulukuu", "joulukuuta", "joulu", "aralık", "aralik", "ara", "desember", "des", "desemba", "декабрь", "декабря", "дек"},
-	} {
-		for _, n := range names {
-			if old, ok := monthNames[n]; ok && old != mo+1 {
-				panic("month name " + n + " used twice")
-			}
-			monthNames[n] = mo + 1
-		}
-	}
-}
-
-// monthOf liefert die Nummer eines Monatsnamens ohne Groß und Klein. Das türkische große I mit
-// Punkt wird dabei zu "i" mit kombinierendem Punkt, der hier wegfällt ("EKİM" wie "ekim").
-func monthOf(name string) (int, bool) {
-	mo, ok := monthNames[strings.ReplaceAll(strings.ToLower(name), "\u0307", "")]
-	return mo, ok
-}
+// monthOf liefert die Nummer eines Monatsnamens ohne Groß und Klein (gemeinsame Tabelle aller
+// Sprachen der Oberfläche in internal/monthnames).
+func monthOf(name string) (int, bool) { return monthnames.Lookup(name) }
 
 // Bekannte Beschriftungen. Leerzeichen passen auf beliebigen Leerraum, Groß- und Kleinschreibung
 // zählt nicht.

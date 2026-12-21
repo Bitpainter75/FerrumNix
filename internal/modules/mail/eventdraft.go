@@ -13,6 +13,7 @@ import (
 
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
 	"github.com/Bitpainter75/FerrumNix/internal/modules/calendar"
+	"github.com/Bitpainter75/FerrumNix/internal/monthnames"
 )
 
 // Termin aus einer Mail: Vorbelegung für den Termin-Dialog (Titel aus dem Betreff, Datum und
@@ -46,10 +47,14 @@ func (m *Module) OwnsMailAccount(ctx context.Context, userID, accountID int64) b
 	return err == nil
 }
 
+// otherPrefix: Vorsätze für Antworten und Weiterleitungen in weiteren Sprachen der Oberfläche
+// (nur für den Titel eines Termins; das Schreibfenster nutzt replyPrefix und forwardPrefix).
+var otherPrefix = regexp.MustCompile(`(?i)^\s*((rv|rif|res|enc|odp|pd|doorst|ynt|ilt|İlt|vl|vb|отв|пересл|fw)\s*(\[\d+\])?\s*:\s*)+`)
+
 // eventSubject entfernt Re:, AW:, Fwd:, WG: und ähnliche Vorsätze.
 func eventSubject(s string) string {
 	for {
-		t := strings.TrimSpace(forwardPrefix.ReplaceAllString(replyPrefix.ReplaceAllString(s, ""), ""))
+		t := strings.TrimSpace(otherPrefix.ReplaceAllString(forwardPrefix.ReplaceAllString(replyPrefix.ReplaceAllString(s, ""), ""), ""))
 		if t == s {
 			return t
 		}
@@ -57,32 +62,35 @@ func eventSubject(s string) string {
 	}
 }
 
-var monthNames = map[string]int{
-	"januar": 1, "jan": 1, "january": 1, "jänner": 1,
-	"februar": 2, "feb": 2, "february": 2,
-	"märz": 3, "maerz": 3, "mär": 3, "march": 3, "mar": 3,
-	"april": 4, "apr": 4,
-	"mai": 5, "may": 5,
-	"juni": 6, "jun": 6, "june": 6,
-	"juli": 7, "jul": 7, "july": 7,
-	"august": 8, "aug": 8,
-	"september": 9, "sep": 9, "sept": 9,
-	"oktober": 10, "okt": 10, "october": 10, "oct": 10,
-	"november": 11, "nov": 11,
-	"dezember": 12, "dez": 12, "december": 12, "dec": 12,
-}
+// monthAlt: Monatsnamen aller Sprachen der Oberfläche aus der gemeinsamen Tabelle. Kurze
+// Abkürzungen nur die bisherigen deutschen und englischen (dazu russische): "3 pro Person" oder
+// "3 out of 5" sollen kein Datum werden ("pro" und "out" sind tschechisch bzw. portugiesisch).
+var monthAlt = monthnames.Alternation(4,
+	"jan", "feb", "mär", "mar", "apr", "mai", "may", "jun", "jul", "aug", "sep", "okt", "oct", "nov", "dez", "dec",
+	"янв", "фев", "апр", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")
 
-const monthAlt = `januar|jänner|jan|februar|february|feb|märz|maerz|mär|march|mar|april|apr|mai|may|juni|june|jun|juli|july|jul|august|aug|september|sept|sep|oktober|october|okt|oct|november|nov|dezember|december|dez|dec`
+const (
+	// Wortgrenze hinter dem Monatsnamen: \b kennt nur ASCII und versagt bei "декабря" oder
+	// "Aralık"; die Gruppe verbraucht ein Zeichen, die Auswertung nutzt sie nicht.
+	monthEnd = `(?:[^\p{L}\p{N}]|$)`
+	// Wortgrenze davor.
+	monthStart = `(?:^|[^\p{L}\p{N}])`
+)
 
 var (
-	// Uhrzeit direkt nach dem Datum: "um 14:30", ", 14.30 Uhr", "at 2:30 PM", "- 9 Uhr".
-	timeAfter = `(?:\s*(?:,|-|um|at|ab|von|from)?\s*(\d{1,2})(?:[:.](\d{2}))?\s*(uhr|h|am|pm|a\.m\.|p\.m\.)?)?`
+	// Uhrzeit direkt nach dem Datum: "um 14:30", ", 14.30 Uhr", "at 2:30 PM", "- 9 Uhr", dazu
+	// "à 14h30", "alle ore 14:30", "a las 14:30", "às 14h30", "om 14.30 uur", "o 14:30",
+	// "godz. 14:30", "v 14:30", "kl. 14.30", "klo 14.30", "saat 14:30", "pukul 14.30", "в 14:30".
+	// Davor darf ein Kürzel für das Jahr stehen ("2026 г.", "2026 r.", "2026 года").
+	timeAfter = `(?:\s*(?:года|г\.|roku|r\.))?` +
+		`(?:\s*(?:,|-|um|at|ab|von|from|à|alle\s+ore|alle|ore|a\s+las|a\s+la|às|as|om|godz\.?|ve|kl\.?|klo|kello|saat|pukul|jam|в|o|v|a)?` +
+		`\s*(\d{1,2})(?:[:.h](\d{2}))?\s*(uhr|uur|hod\.?|h|am|pm|a\.m\.|p\.m\.)?)?`
 	// 3.12.2026, 03.12.26, 3.12.
 	reNumDate = regexp.MustCompile(`(?i)(?:^|[^\d.])(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})?(?:[^\d]|$)`)
-	// 3. Dezember 2026, 3 December 2026
-	reDayMonth = regexp.MustCompile(`(?i)\b(\d{1,2})\.?\s+(` + monthAlt + `)\.?(?:\s+(\d{4}))?\b`)
+	// 3. Dezember 2026, 3 December 2026, 3 de diciembre de 2026, 3. prosince 2026, 3 декабря 2026
+	reDayMonth = regexp.MustCompile(`(?i)\b(\d{1,2})\.?\s+(?:de\s+)?(` + monthAlt + `)\.?(?:,?\s+(?:de\s+)?(\d{4}))?` + monthEnd)
 	// December 3, 2026 / Dec 3rd 2026
-	reMonthDay = regexp.MustCompile(`(?i)\b(` + monthAlt + `)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?\b`)
+	reMonthDay = regexp.MustCompile(`(?i)` + monthStart + `(` + monthAlt + `)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?\b`)
 	// 2026-12-03, 2026-12-03T14:30
 	reISODate = regexp.MustCompile(`\b(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?\b`)
 	reTime    = regexp.MustCompile(`(?i)^` + timeAfter)
@@ -146,23 +154,23 @@ func detectEventTime(text string, ref time.Time) (start time.Time, hasTime, foun
 	}
 	for _, m := range reDayMonth.FindAllStringSubmatchIndex(text, -1) {
 		d, _ := strconv.Atoi(text[m[2]:m[3]])
-		mo := monthNames[strings.ToLower(text[m[4]:m[5]])]
+		mo, _ := monthnames.Lookup(text[m[4]:m[5]])
 		y, explicit, end := 0, false, m[5]
 		if m[6] >= 0 {
 			y, _ = strconv.Atoi(text[m[6]:m[7]])
 			explicit, end = true, m[7]
 		}
-		add(m[0], y, mo, d, explicit, text[end:])
+		add(m[2], y, mo, d, explicit, text[end:])
 	}
 	for _, m := range reMonthDay.FindAllStringSubmatchIndex(text, -1) {
-		mo := monthNames[strings.ToLower(text[m[2]:m[3]])]
+		mo, _ := monthnames.Lookup(text[m[2]:m[3]])
 		d, _ := strconv.Atoi(text[m[4]:m[5]])
 		y, explicit, end := 0, false, m[1]
 		if m[6] >= 0 {
 			y, _ = strconv.Atoi(text[m[6]:m[7]])
 			explicit = true
 		}
-		add(m[0], y, mo, d, explicit, text[end:])
+		add(m[2], y, mo, d, explicit, text[end:])
 	}
 	for _, m := range reISODate.FindAllStringSubmatchIndex(text, -1) {
 		y, _ := strconv.Atoi(text[m[2]:m[3]])
@@ -208,7 +216,8 @@ func detectEventTime(text string, ref time.Time) (start time.Time, hasTime, foun
 	return time.Time{}, false, false
 }
 
-var reLocation = regexp.MustCompile(`(?im)^\s*(?:ort|location|adresse|address|where|wo|treffpunkt|venue)\s*:\s*(.+)$`)
+// reLocation: Zeilen wie "Ort:" in den Sprachen der Oberfläche.
+var reLocation = regexp.MustCompile(`(?im)^\s*(?:ort|location|adresse|address|where|wo|treffpunkt|venue|plaats|locatie|lieu|lugar|dirección|direccion|luogo|indirizzo|local|endereço|endereco|miejsce|adres|sted|plats|adress|místo|misto|adresa|paikka|osoite|yer|lokasi|tempat|alamat|место|адрес)\s*:\s*(.+)$`)
 
 // detectLocation liest eine Zeile wie "Ort: ..." aus dem Text.
 func detectLocation(text string) string {

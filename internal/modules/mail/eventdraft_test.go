@@ -33,6 +33,29 @@ func TestDetectEventTime(t *testing.T) {
 		{"Am 31.2.2026 geht nicht, am 1.3.2027 schon", "2027-03-01 00:00", false},
 		{"Im Jahr 1999 am 1.1.1999", "", false},
 		{"Rechnung vom 3.12.2026, Betrag 12 Euro", "2026-12-03 00:00", false},
+		// Weitere Sprachen der Oberfläche
+		{"Reunión el 3 de diciembre de 2026 a las 14:30", "2026-12-03 14:30", true},
+		{"Riunione il 3 dicembre alle 14:30", "2026-12-03 14:30", true},
+		{"Schůzka 3. prosince 2026 v 14:30", "2026-12-03 14:30", true},
+		{"Tapaaminen 3. joulukuuta 2026 klo 14.30", "2026-12-03 14:30", true},
+		{"Встреча 3 декабря 2026 г. в 14:30", "2026-12-03 14:30", true},
+		{"ВСТРЕЧА 3 ДЕКАБРЯ", "2026-12-03 00:00", false},
+		{"Toplantı 3 Aralık 2026 saat 14:30", "2026-12-03 14:30", true},
+		{"TOPLANTI 3 ARALIK 2026", "2026-12-03 00:00", false},
+		{"Toplantı 5 EKİM 2027", "2027-10-05 00:00", false},
+		{"Rapat 3 Desember 2026 pukul 14.30", "2026-12-03 14:30", true},
+		{"Spotkanie 3 grudnia 2026 r. o 14:30", "2026-12-03 14:30", true},
+		{"Réunion le 3 décembre 2026 à 14h30", "2026-12-03 14:30", true},
+		{"Reunião em 3 de dezembro de 2026 às 14h30", "2026-12-03 14:30", true},
+		{"Vergadering op 3 december 2026 om 14.30 uur", "2026-12-03 14:30", true},
+		{"Møde den 3. december 2026 kl. 14.30", "2026-12-03 14:30", true},
+		{"Möte den 3 december 2026 kl. 14.30", "2026-12-03 14:30", true},
+		{"Møte 3. desember 2026 kl. 14.30", "2026-12-03 14:30", true},
+		{"Meeting December 3rd at 9am", "2026-12-03 09:00", true},
+		// Keine Monatsnamen: kurze Wörter anderer Sprachen zählen nicht
+		{"Kosten 20 pro Person", "", false},
+		{"Note 3 out of 5", "", false},
+		{"3 Marathons laufen", "", false},
 	}
 	for _, c := range cases {
 		got, hasTime, ok := detectEventTime(c.text, ref)
@@ -53,6 +76,12 @@ func TestEventSubjectAndLocation(t *testing.T) {
 		"Re: AW: Planung":      "Planung",
 		"Fwd: WG: Re: Treffen": "Treffen",
 		"Termin":               "Termin",
+		"Odp: Spotkanie":       "Spotkanie",
+		"RV: Reunión":          "Reunión",
+		"Doorst: Overleg":      "Overleg",
+		"Ynt: Toplantı":        "Toplantı",
+		"Отв: Встреча":         "Встреча",
+		"SV: VS: Møte":         "Møte",
 	} {
 		if got := eventSubject(in); got != want {
 			t.Errorf("eventSubject(%q) = %q", in, got)
@@ -62,6 +91,12 @@ func TestEventSubjectAndLocation(t *testing.T) {
 		t.Errorf("location = %q", got)
 	}
 	if got := detectLocation("Location:   Main Street 1 "); got != "Main Street 1" {
+		t.Errorf("location = %q", got)
+	}
+	if got := detectLocation("Lieu : Salle 3"); got != "Salle 3" {
+		t.Errorf("location = %q", got)
+	}
+	if got := detectLocation("Место: Офис"); got != "Офис" {
 		t.Errorf("location = %q", got)
 	}
 	if got := detectLocation("nichts"); got != "" {
