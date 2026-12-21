@@ -26,7 +26,16 @@ export const languages = [
   { code: 'pl', name: 'Polski', load: () => import('./locales/pl.js') },
   { code: 'da', name: 'Dansk', load: () => import('./locales/da.js') },
   { code: 'sv', name: 'Svenska', load: () => import('./locales/sv.js') },
+  { code: 'cs', name: 'Čeština', load: () => import('./locales/cs.js') },
+  { code: 'fi', name: 'Suomi', load: () => import('./locales/fi.js') },
+  { code: 'nb', name: 'Norsk bokmål', load: () => import('./locales/nb.js') },
+  { code: 'tr', name: 'Türkçe', load: () => import('./locales/tr.js') },
+  { code: 'id', name: 'Bahasa Indonesia', load: () => import('./locales/id.js') },
+  { code: 'ru', name: 'Русский', load: () => import('./locales/ru.js') },
 ]
+
+// Kennungen, die Browser für dieselbe Sprache senden (Norwegisch als "no", "nb" oder "nn").
+const aliases = { no: 'nb', nn: 'nb', in: 'id' }
 
 const known = new Set(languages.map((l) => l.code))
 // byCode: die schon geladenen Texte je Sprache.
@@ -60,7 +69,8 @@ export function pickLanguage(preferred) {
     const t = String(tag)
     const exact = languages.find((l) => l.code.toLowerCase() === t.toLowerCase())
     if (exact) return exact.code
-    const base = t.toLowerCase().split('-')[0]
+    let base = t.toLowerCase().split('-')[0]
+    base = aliases[base] || base
     if (known.has(base)) return base
   }
   return 'en'

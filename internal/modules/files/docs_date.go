@@ -15,8 +15,9 @@ import (
 // bisher das erste plausible Datum im Text.
 //
 // Erkannt werden 31.12.2026, 31.12.26, 2026-12-31, 31-12-2026, 31/12/2026 und 31/12/26, dazu
-// Monatsnamen in den Sprachen der Oberfläche ("31. Dezember 2026", "31 maart 2026",
-// "31 de diciembre de 2026", "December 31, 2026"). Mit Schrägstrich ist ein Datum wie 03/12/2026
+// Monatsnamen in den Sprachen der Oberfläche samt Genitiv ("31. Dezember 2026", "31 maart 2026",
+// "31 de diciembre de 2026", "31. prosince 2026", "31 декабря 2026", "December 31, 2026"), dazu
+// 31. 12. 2026 mit Leerzeichen. Mit Schrägstrich ist ein Datum wie 03/12/2026
 // mehrdeutig: steht im selben Text ein eindeutiges (13/12 oder 12/13), gilt dessen Reihenfolge,
 // sonst die der Sprache (`monthFirst` nur für englischsprachige Konten bzw. reine englische
 // Texterkennung), sonst Tag vor Monat. Plausibel heißt: ein gültiger Kalendertag in den Jahren
@@ -26,23 +27,45 @@ var monthNames = map[string]int{}
 
 func init() {
 	for mo, names := range [12][]string{
-		{"januar", "jan", "january", "jänner", "januari", "janvier", "janv", "enero", "ene", "gennaio", "gen", "janeiro", "styczeń", "stycznia", "sty"},
-		{"februar", "feb", "february", "februari", "février", "fevrier", "févr", "fevr", "febrero", "febbraio", "fevereiro", "fev", "luty", "lutego", "lut"},
-		{"märz", "maerz", "mär", "mar", "march", "maart", "mrt", "mars", "marzo", "março", "marco", "marzec", "marca", "marts"},
-		{"april", "apr", "avril", "avr", "abril", "abr", "aprile", "kwiecień", "kwietnia", "kwi"},
-		{"mai", "may", "mei", "mayo", "maggio", "mag", "maio", "maj", "maja"},
-		{"juni", "jun", "june", "juin", "junio", "giugno", "giu", "junho", "czerwiec", "czerwca", "cze"},
-		{"juli", "jul", "july", "juillet", "juil", "julio", "luglio", "lug", "julho", "lipiec", "lipca", "lip"},
-		{"august", "aug", "augustus", "août", "aout", "agosto", "ago", "sierpień", "sierpnia", "sie", "augusti"},
-		{"september", "sep", "sept", "septembre", "septiembre", "setiembre", "settembre", "set", "setembro", "wrzesień", "września", "wrz"},
-		{"oktober", "okt", "october", "oct", "octobre", "octubre", "ottobre", "ott", "outubro", "out", "październik", "października", "paź"},
-		{"november", "nov", "novembre", "noviembre", "novembro", "listopad", "listopada", "lis"},
-		{"dezember", "dez", "december", "dec", "décembre", "decembre", "déc", "diciembre", "dic", "dicembre", "dezembro", "grudzień", "grudnia", "gru"},
+		{"januar", "jan", "january", "jänner", "januari", "janvier", "janv", "enero", "ene", "gennaio", "gen", "janeiro", "styczeń", "stycznia", "sty",
+			"leden", "ledna", "led", "tammikuu", "tammikuuta", "tammi", "ocak", "oca", "januari", "январь", "января", "янв"},
+		{"februar", "feb", "february", "februari", "février", "fevrier", "févr", "fevr", "febrero", "febbraio", "fevereiro", "fev", "luty", "lutego", "lut",
+			"únor", "února", "úno", "unor", "unora", "helmikuu", "helmikuuta", "helmi", "şubat", "subat", "şub", "sub", "февраль", "февраля", "фев", "февр"},
+		{"märz", "maerz", "mär", "mar", "march", "maart", "mrt", "mars", "marzo", "março", "marco", "marzec", "marca", "marts",
+			"březen", "března", "bře", "brezen", "brezna", "maaliskuu", "maaliskuuta", "maalis", "mart", "maret", "март", "марта"},
+		{"april", "apr", "avril", "avr", "abril", "abr", "aprile", "kwiecień", "kwietnia", "kwi",
+			"duben", "dubna", "dub", "huhtikuu", "huhtikuuta", "huhti", "nisan", "nis", "апрель", "апреля", "апр"},
+		{"mai", "may", "mei", "mayo", "maggio", "mag", "maio", "maj", "maja",
+			"květen", "května", "kvě", "kveten", "kvetna", "toukokuu", "toukokuuta", "touko", "mayıs", "mayis", "май", "мая"},
+		{"juni", "jun", "june", "juin", "junio", "giugno", "giu", "junho", "czerwiec", "czerwca", "cze",
+			"červen", "června", "čvn", "cerven", "cervna", "kesäkuu", "kesäkuuta", "kesä", "haziran", "haz", "июнь", "июня", "июн"},
+		{"juli", "jul", "july", "juillet", "juil", "julio", "luglio", "lug", "julho", "lipiec", "lipca", "lip",
+			"červenec", "července", "čvc", "cervenec", "cervence", "heinäkuu", "heinäkuuta", "heinä", "temmuz", "tem", "июль", "июля", "июл"},
+		{"august", "aug", "augustus", "août", "aout", "agosto", "ago", "sierpień", "sierpnia", "sie", "augusti",
+			"srpen", "srpna", "srp", "elokuu", "elokuuta", "elo", "ağustos", "agustos", "ağu", "agu", "agustus", "agt", "август", "августа", "авг"},
+		{"september", "sep", "sept", "septembre", "septiembre", "setiembre", "settembre", "set", "setembro", "wrzesień", "września", "wrz",
+			"září", "zari", "zář", "syyskuu", "syyskuuta", "syys", "eylül", "eylul", "eyl", "сентябрь", "сентября", "сен", "сент"},
+		{"oktober", "okt", "october", "oct", "octobre", "octubre", "ottobre", "ott", "outubro", "out", "październik", "października", "paź",
+			"říjen", "října", "říj", "rijen", "rijna", "lokakuu", "lokakuuta", "loka", "ekim", "eki", "октябрь", "октября", "окт"},
+		{"november", "nov", "novembre", "noviembre", "novembro", "listopad", "listopada", "lis",
+			"listopadu", "marraskuu", "marraskuuta", "marras", "kasım", "kasim", "kas", "ноябрь", "ноября", "ноя", "нояб"},
+		{"dezember", "dez", "december", "dec", "décembre", "decembre", "déc", "diciembre", "dic", "dicembre", "dezembro", "grudzień", "grudnia", "gru",
+			"prosinec", "prosince", "pro", "joulukuu", "joulukuuta", "joulu", "aralık", "aralik", "ara", "desember", "des", "desemba", "декабрь", "декабря", "дек"},
 	} {
 		for _, n := range names {
+			if old, ok := monthNames[n]; ok && old != mo+1 {
+				panic("month name " + n + " used twice")
+			}
 			monthNames[n] = mo + 1
 		}
 	}
+}
+
+// monthOf liefert die Nummer eines Monatsnamens ohne Groß und Klein. Das türkische große I mit
+// Punkt wird dabei zu "i" mit kombinierendem Punkt, der hier wegfällt ("EKİM" wie "ekim").
+func monthOf(name string) (int, bool) {
+	mo, ok := monthNames[strings.ReplaceAll(strings.ToLower(name), "\u0307", "")]
+	return mo, ok
 }
 
 // Bekannte Beschriftungen. Leerzeichen passen auf beliebigen Leerraum, Groß- und Kleinschreibung
@@ -64,11 +87,21 @@ var specificDateLabels = []string{
 	"Data da fatura", "Data da factura", "Data de emissão", "Data de emissao", "Data do documento",
 	// Polnisch
 	"Data wystawienia", "Data faktury", "Data dokumentu",
-	// Dänisch und Schwedisch
-	"Fakturadato", "Udstedelsesdato", "Dokumentdato", "Fakturadatum", "Utfärdandedatum",
+	// Dänisch, Norwegisch und Schwedisch
+	"Fakturadato", "Udstedelsesdato", "Utstedelsesdato", "Dokumentdato", "Fakturadatum", "Utfärdandedatum",
+	// Tschechisch
+	"Datum vystavení", "Datum vystaveni", "Datum faktury", "Datum dokladu",
+	// Finnisch
+	"Laskun päivämäärä", "Laskun pvm", "Laskupäivä", "Asiakirjan päivämäärä",
+	// Türkisch
+	"Fatura tarihi", "Düzenleme tarihi", "Belge tarihi",
+	// Indonesisch
+	"Tanggal faktur", "Tanggal invoice", "Tanggal terbit", "Tanggal dokumen",
+	// Russisch
+	"Дата счёта", "Дата счета", "Дата выставления", "Дата документа", "Дата составления",
 }
 
-var genericDateLabels = []string{"Datum", "Date", "Fecha", "Data", "Dato", "Dated"}
+var genericDateLabels = []string{"Datum", "Date", "Fecha", "Data", "Dato", "Dated", "Päivämäärä", "Päiväys", "Pvm", "Tarih", "Tanggal", "Tgl", "Дата"}
 
 // maxDateLabels: so viele eigene Beschriftungen zählen.
 const maxDateLabels = 50
@@ -121,6 +154,10 @@ var datePatterns = []datePattern{
 	newDatePattern(`\b(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})\b`, false, func(m []string, _ bool) dateMatch {
 		return dateMatch{fullYear(m[3]), atoi(m[2]), atoi(m[1]), true}
 	}),
+	// 31. 12. 2026 (Tschechisch mit Leerzeichen, nur mit vollem Jahr)
+	newDatePattern(`\b(\d{1,2})\.\s(\d{1,2})\.\s(\d{4})\b`, false, func(m []string, _ bool) dateMatch {
+		return dateMatch{atoi(m[3]), atoi(m[2]), atoi(m[1]), true}
+	}),
 	// 31-12-2026
 	newDatePattern(`\b(\d{1,2})-(\d{1,2})-(\d{4})\b`, false, func(m []string, _ bool) dateMatch {
 		return dateMatch{atoi(m[3]), atoi(m[2]), atoi(m[1]), true}
@@ -135,12 +172,12 @@ var datePatterns = []datePattern{
 	}),
 	// 31. Dezember 2026, 31 Dec 2026, 31 de diciembre de 2026
 	newDatePattern(`\b(\d{1,2})\.?\s+(?:de\s+)?`+monthPattern+`,?\s+(?:de\s+)?(\d{4})\b`, false, func(m []string, _ bool) dateMatch {
-		mo, ok := monthNames[strings.ToLower(m[2])]
+		mo, ok := monthOf(m[2])
 		return dateMatch{atoi(m[3]), mo, atoi(m[1]), ok}
 	}),
 	// December 31, 2026 und Dec 31 2026
 	newDatePattern(`\b`+monthPattern+`\s+(\d{1,2}),?\s+(\d{4})\b`, false, func(m []string, _ bool) dateMatch {
-		mo, ok := monthNames[strings.ToLower(m[1])]
+		mo, ok := monthOf(m[1])
 		return dateMatch{atoi(m[3]), mo, atoi(m[2]), ok}
 	}),
 }

@@ -61,6 +61,10 @@ func TestLang(t *testing.T) {
 		{browser("en-US,en;q=0.9"), "pt-BR", "pt"},
 		{browser("ja,sv;q=0.5"), "", "sv"},
 		{browser("ja"), "", "en"},
+		{browser("ja,ru;q=0.5"), "", "ru"},
+		{browser("no-NO,en;q=0.5"), "", "nb"},
+		{browser("nn"), "", "nb"},
+		{ctx, "cs", "cs"},
 		{browser(""), "", "de"},
 		{browser("*"), "", "de"},
 	} {
