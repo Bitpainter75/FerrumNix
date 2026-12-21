@@ -89,7 +89,7 @@ export default {
   'accounts.deleteTypeName': "Digita il nome utente \"{name}\" per confermare",
   'accounts.deleteFilesHint': "Tutti i file, le versioni e il cestino dell'account vengono eliminati. L'operazione non può essere annullata.",
   'accounts.deleteFiles': "Elimina definitivamente i file",
-  'accounts.deleteKeepHint': "Diventano l'area condivisa \"Ehemals {name}\", inizialmente visibile solo agli amministratori. Condivisioni e permessi dell'account terminano.",
+  'accounts.deleteKeepHint': "Diventano l'area condivisa \"Ex {name}\", inizialmente visibile solo agli amministratori. Condivisioni e permessi dell'account terminano.",
   'accounts.deleteKeep': "Conserva i file",
   'accounts.deleteFilesQuestion': "Cosa deve succedere ai file dell'area personale?",
   'accounts.deleteTitle': "Elimina l'account \"{name}\"",

@@ -89,7 +89,7 @@ export default {
   'accounts.deleteTypeName': "Skriv brugernavnet \"{name}\" for at bekræfte",
   'accounts.deleteFilesHint': "Alle filer, versioner og kontoens papirkurv slettes. Det kan ikke fortrydes.",
   'accounts.deleteFiles': "Slet filerne permanent",
-  'accounts.deleteKeepHint': "De bliver til det fælles område \"Ehemals {name}\", som først kun er synligt for administratorer. Kontoens delinger og rettigheder ophører.",
+  'accounts.deleteKeepHint': "De bliver til det fælles område \"Tidligere {name}\", som først kun er synligt for administratorer. Kontoens delinger og rettigheder ophører.",
   'accounts.deleteKeep': "Behold filerne",
   'accounts.deleteFilesQuestion': "Hvad skal der ske med filerne i det personlige område?",
   'accounts.deleteTitle': "Slet kontoen \"{name}\"",

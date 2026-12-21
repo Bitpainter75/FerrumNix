@@ -90,7 +90,7 @@ export default {
   'accounts.deleteTypeName': 'Type the user name "{name}" to confirm',
   'accounts.deleteFilesHint': 'All files, versions and the trash of the account are deleted. This cannot be undone.',
   'accounts.deleteFiles': 'Delete the files for good',
-  'accounts.deleteKeepHint': 'They become the shared area "Ehemals {name}", visible only to administrators at first. Shares and permissions of the account end.',
+  'accounts.deleteKeepHint': 'They become the shared area "Former {name}", visible only to administrators at first. Shares and permissions of the account end.',
   'accounts.deleteKeep': 'Keep the files',
   'accounts.deleteFilesQuestion': 'What should happen to the files in the personal area?',
   'accounts.deleteTitle': 'Delete the account "{name}"',

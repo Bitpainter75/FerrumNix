@@ -89,7 +89,7 @@ export default {
   'accounts.deleteTypeName': "Saisissez le nom d'utilisateur \"{name}\" pour confirmer",
   'accounts.deleteFilesHint': "Tous les fichiers, les versions et la corbeille du compte sont supprimés. Cette action est irréversible.",
   'accounts.deleteFiles': "Supprimer définitivement les fichiers",
-  'accounts.deleteKeepHint': "Ils deviennent l'espace partagé \"Ehemals {name}\", visible d'abord uniquement par les administrateurs. Les partages et les droits du compte prennent fin.",
+  'accounts.deleteKeepHint': "Ils deviennent l'espace partagé \"Ancien compte {name}\", visible d'abord uniquement par les administrateurs. Les partages et les droits du compte prennent fin.",
   'accounts.deleteKeep': "Conserver les fichiers",
   'accounts.deleteFilesQuestion': "Que faire des fichiers de l'espace personnel ?",
   'accounts.deleteTitle': "Supprimer le compte \"{name}\"",

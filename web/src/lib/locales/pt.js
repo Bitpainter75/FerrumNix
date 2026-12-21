@@ -89,7 +89,7 @@ export default {
   'accounts.deleteTypeName': "Digite o nome de usuário \"{name}\" para confirmar",
   'accounts.deleteFilesHint': "Todos os arquivos, versões e a lixeira da conta serão excluídos. Isso não pode ser desfeito.",
   'accounts.deleteFiles': "Excluir os arquivos definitivamente",
-  'accounts.deleteKeepHint': "Eles se tornam a área compartilhada \"Ehemals {name}\", visível de início apenas para administradores. Os compartilhamentos e as permissões da conta terminam.",
+  'accounts.deleteKeepHint': "Eles se tornam a área compartilhada \"Antiga conta {name}\", visível de início apenas para administradores. Os compartilhamentos e as permissões da conta terminam.",
   'accounts.deleteKeep': "Manter os arquivos",
   'accounts.deleteFilesQuestion': "O que deve acontecer com os arquivos da área pessoal?",
   'accounts.deleteTitle': "Excluir a conta \"{name}\"",

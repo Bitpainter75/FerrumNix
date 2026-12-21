@@ -89,7 +89,7 @@ export default {
   'accounts.deleteTypeName': "Wpisz nazwę użytkownika „{name}”, aby potwierdzić",
   'accounts.deleteFilesHint': "Wszystkie pliki, wersje i kosz konta zostaną usunięte. Tego nie można cofnąć.",
   'accounts.deleteFiles': "Usuń pliki na zawsze",
-  'accounts.deleteKeepHint': "Staną się obszarem wspólnym „Ehemals {name}”, początkowo widocznym tylko dla administratorów. Udostępnienia i uprawnienia konta wygasną.",
+  'accounts.deleteKeepHint': "Staną się obszarem wspólnym „Dawne konto {name}”, początkowo widocznym tylko dla administratorów. Udostępnienia i uprawnienia konta wygasną.",
   'accounts.deleteKeep': "Zachowaj pliki",
   'accounts.deleteFilesQuestion': "Co ma się stać z plikami w obszarze osobistym?",
   'accounts.deleteTitle': "Usuń konto „{name}”",

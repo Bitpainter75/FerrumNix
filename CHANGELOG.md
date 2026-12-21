@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Accounts: the hint when deleting an account names the area "Former <name>" in the language of the interface instead of always in German.
 - Music: "Random albums" use small tiles again, as before 0.9.23, independent of the chosen tile size, so they stand apart from the other albums. The row is filled with as many of them as fit side by side.
 - Shared links: the page of a shared link shows the name, logo and accent color set for the installation, also in the browser tab, instead of the FerrumNix defaults.
 - Photos: the large view has a "Details" button (i, or the key I) with everything about the photo: folder, resolution, file size, format, date taken, camera, lens, aperture, shutter speed, ISO, focal length, keywords and colour label. On a computer they open as a panel at the right edge, on the phone as a sheet from the bottom, which you can also open by swiping up on the photo. They stay open while you browse. The same button shows the details of pictures and videos in Files.

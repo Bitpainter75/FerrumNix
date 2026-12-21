@@ -89,7 +89,7 @@ export default {
   'accounts.deleteTypeName': "Typ de gebruikersnaam \"{name}\" ter bevestiging",
   'accounts.deleteFilesHint': "Alle bestanden, versies en de prullenbak van het account worden verwijderd. Dit kan niet ongedaan worden gemaakt.",
   'accounts.deleteFiles': "Bestanden definitief verwijderen",
-  'accounts.deleteKeepHint': "Ze worden het gedeelde gebied \"Ehemals {name}\", dat eerst alleen voor beheerders zichtbaar is. Deelingen en rechten van het account eindigen.",
+  'accounts.deleteKeepHint': "Ze worden het gedeelde gebied \"Voormalig {name}\", dat eerst alleen voor beheerders zichtbaar is. Deelingen en rechten van het account eindigen.",
   'accounts.deleteKeep': "Bestanden behouden",
   'accounts.deleteFilesQuestion': "Wat moet er met de bestanden in het persoonlijke gebied gebeuren?",
   'accounts.deleteTitle': "Account \"{name}\" verwijderen",

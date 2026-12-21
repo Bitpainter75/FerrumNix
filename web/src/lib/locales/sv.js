@@ -89,7 +89,7 @@ export default {
   'accounts.deleteTypeName': "Skriv användarnamnet \"{name}\" för att bekräfta",
   'accounts.deleteFilesHint': "Alla filer, versioner och kontots papperskorg tas bort. Det går inte att ångra.",
   'accounts.deleteFiles': "Ta bort filerna permanent",
-  'accounts.deleteKeepHint': "De blir det delade området \"Ehemals {name}\", som till en början bara syns för administratörer. Kontots delningar och behörigheter upphör.",
+  'accounts.deleteKeepHint': "De blir det delade området \"Tidigare {name}\", som till en början bara syns för administratörer. Kontots delningar och behörigheter upphör.",
   'accounts.deleteKeep': "Behåll filerna",
   'accounts.deleteFilesQuestion': "Vad ska hända med filerna i det personliga området?",
   'accounts.deleteTitle': "Ta bort kontot \"{name}\"",
