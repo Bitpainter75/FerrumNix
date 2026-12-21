@@ -1,5 +1,6 @@
 // Hilfen für die Ablage, ohne Svelte und ohne Netz, damit sie für sich testbar sind.
 import { srcsetOf } from './srcset.js'
+import { parseCompareQuery } from './compare.js'
 
 // Kamera-RAW: der Server liefert das eingebettete JPEG als Vorschau (internal/modules/files/raw.go).
 const rawExts = [
@@ -195,6 +196,10 @@ export function parseRest(rest) {
   const parts = pathPart.split('/').filter(Boolean)
   if (parts.length === 0) return { area: null, path: '' }
   if (parts[0] === 'shares') return { area: null, path: '', shares: true }
+  if (parts[0] === 'compare') {
+    const pair = parseCompareQuery(query)
+    return pair ? { area: null, path: '', compare: pair } : { area: null, path: '' }
+  }
   if (parts[0] === 'trash') {
     const a = Number(new URLSearchParams(query || '').get('area'))
     return { area: null, path: '', trash: true, trashArea: Number.isInteger(a) && a > 0 ? a : null }

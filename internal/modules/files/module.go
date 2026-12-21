@@ -329,6 +329,8 @@ func (m *Module) Routes() http.Handler {
 	mux.HandleFunc("POST /rename", m.handleRename)
 	mux.HandleFunc("POST /move", m.handleMove)
 	mux.HandleFunc("POST /conflicts", m.handleConflicts)
+	mux.HandleFunc("POST /compare/hash", m.handleCompareHash)
+	mux.HandleFunc("POST /compare/dirs", m.handleCompareDirs)
 	mux.HandleFunc("POST /delete", m.handleDelete)
 	mux.HandleFunc("GET /ops", m.handleOps)
 	mux.HandleFunc("GET /ops/{id}", m.handleOpGet)

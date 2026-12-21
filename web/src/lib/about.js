@@ -56,6 +56,7 @@ export const webProjects = [
   { id: 'marked', name: 'marked', package: 'marked', license: 'MIT', url: 'https://marked.js.org' },
   { id: 'dompurify', name: 'DOMPurify', package: 'dompurify', license: 'Apache-2.0', licenseName: 'Apache-2.0 / MPL-2.0', url: 'https://github.com/cure53/DOMPurify' },
   { id: 'codemirror', name: 'CodeMirror', package: 'codemirror', license: 'MIT', url: 'https://codemirror.net' },
+  { id: 'cmmerge', name: '@codemirror/merge', package: '@codemirror/merge', license: 'MIT', url: 'https://github.com/codemirror/merge' },
   { id: 'lezer', name: 'Lezer', package: '@lezer/highlight', license: 'MIT', url: 'https://lezer.codemirror.net' },
   { id: 'diff', name: 'jsdiff', package: 'diff', license: 'BSD-3-Clause', url: 'https://github.com/kpdecker/jsdiff' },
   { id: 'phosphor', name: 'Phosphor Icons', package: '@phosphor-icons/core', license: 'MIT', url: 'https://github.com/phosphor-icons/core' },

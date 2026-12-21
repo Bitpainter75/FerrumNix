@@ -12,7 +12,7 @@ import { linkContext } from './wiki.js'
 import { wrapSpec, linkSpec, linkApplyEnd } from './mdedit.js'
 
 // Farben über die Variablen des Erscheinungsbilds: der Editor folgt damit allen vier Themen.
-const theme = EditorView.theme({
+export const theme = EditorView.theme({
   '&': { height: '100%', color: 'var(--text)', backgroundColor: 'var(--surface)', fontSize: '15px' },
   '.cm-scroller': { fontFamily: "ui-monospace, 'JetBrains Mono', Menlo, monospace", lineHeight: '1.6' },
   '.cm-content': { padding: '16px 0', caretColor: 'var(--accent)' },
@@ -53,7 +53,7 @@ function linkSource(suggest) {
   }
 }
 
-const highlight = HighlightStyle.define([
+export const highlight = HighlightStyle.define([
   { tag: tags.heading1, fontWeight: '700', fontSize: '1.35em' },
   { tag: tags.heading2, fontWeight: '700', fontSize: '1.2em' },
   { tag: tags.heading3, fontWeight: '700', fontSize: '1.08em' },

@@ -47,7 +47,8 @@ Frontend (bundled into the web interface):
   svelte                          5         MIT
   marked                          18        MIT
   dompurify                       3         MPL-2.0 OR Apache-2.0 (used under Apache-2.0)
-  codemirror, @codemirror/*, @lezer/*, style-mod, w3c-keyname, crelt   6   MIT (Markdown editor)
+  codemirror, @codemirror/*, @lezer/*, style-mod, w3c-keyname, crelt   6   MIT (Markdown editor;
+                                  @codemirror/merge 6.13: comparing text files in the file storage)
   diff                            9         BSD-3-Clause (version history)
   @phosphor-icons/core            2.1.1     MIT (icons, only the drawings in use, see web/src/lib/phosphor.js)
   @fontsource/ibm-plex-sans, @fontsource/ibm-plex-mono   5.3   OFL-1.1 (IBM Plex fonts, latin subsets, workbench layout)

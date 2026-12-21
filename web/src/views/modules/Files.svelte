@@ -23,6 +23,8 @@
   import AclDialog from '../files/AclDialog.svelte'
   import MoveDialog from '../files/MoveDialog.svelte'
   import TrashPage from '../files/TrashPage.svelte'
+  import ComparePage from '../files/ComparePage.svelte'
+  import { compareRoute, comparePair, dualComparePair } from '../../lib/compare.js'
   import ToolMenu from '../ToolMenu.svelte'
   import FileSidebar from '../files/FileSidebar.svelte'
   import ItemGrid from '../files/ItemGrid.svelte'
@@ -265,11 +267,11 @@
       ? docData.inboxes.map((i) => ({ icon: i.shared ? 'users' : 'folder-up', label: i.name + (i.count ? ` (${i.count})` : ''), active: i.id === loc.inbox, action: () => navigate(docsRoute(i.id)) }))
       : [],
   )
-  let inFolder = $derived(!loc.kind && !loc.shares && !loc.docs && !loc.trash)
+  let inFolder = $derived(!loc.kind && !loc.shares && !loc.docs && !loc.trash && !loc.compare)
   // Seiten der Ablage ohne Ordner: Papierkorb (eines Bereichs, ohne Angabe der eigene) und
   // Bereiche (nur Administratoren). Ihre Werkzeuge stehen in der Leiste, der Inhalt in
   // TrashPage bzw. AreaAdminPanel.
-  let pageOnly = $derived(!!(loc.shares || loc.trash))
+  let pageOnly = $derived(!!(loc.shares || loc.trash || loc.compare))
   // Papierkorb: ein gewählter Bereich, sonst (null) alle Bereiche zusammen.
   let trashArea = $derived(loc.trash && loc.trashArea ? (areas.find((a) => a.id === loc.trashArea) ?? null) : null)
   let trashPage = $state()
@@ -746,7 +748,35 @@
       open: () => (it.isDir ? locatePane(side, it.area, it.path) : dualOpenFile(it, pane.getFileItems())),
       details: () => setDual({ details: true }),
       dual: true,
+      compare: remoteShown ? null : dualPair(side, it),
     })
+  }
+
+  // Vergleichen: zwei Einträge derselben Art, auch aus verschiedenen Bereichen (lib/compare.js).
+  function openCompare(pair) {
+    const [a, b] = pair
+    navigate(compareRoute({ area: a.area, path: a.path }, { area: b.area, path: b.path }))
+  }
+
+  // In der Zwei-Fenster-Ansicht: zwei Einträge einer Hälfte oder je einer aus beiden (der Eintrag
+  // unter dem Kontextmenü zählt für seine Hälfte, wenn dort nichts markiert ist).
+  function dualPair(side, it = null) {
+    const lists = [0, 1].map((s) => {
+      const l = paneRefs[s]?.getTargets() ?? []
+      if (s === side && it && !l.some((x) => x.key === it.key)) return [it]
+      return l
+    })
+    return dualComparePair(lists, side)
+  }
+
+  function dualCompare() {
+    if (remoteShown) {
+      error = t('compare.noRemote')
+      return
+    }
+    const pair = dualPair(dual.active)
+    if (pair) openCompare(pair)
+    else error = t('compare.pick')
   }
 
   function runDual(action, shift = false) {
@@ -854,7 +884,7 @@
   $effect(() => {
     const l = loc
     if (areas.length === 0) return
-    if (l.shares || l.docs || l.trash) {
+    if (l.shares || l.docs || l.trash || l.compare) {
       loading = false
       return
     }
@@ -1670,7 +1700,7 @@
   function menuFor(it) {
     const multi = selectedItems.length > 1 && selected.has(it.key)
     const list = multi ? selectedItems : [it]
-    return menuItems(it, list, multi, simplePlace(), { open: () => open(it), details: () => openDetails(it), kind: loc.kind })
+    return menuItems(it, list, multi, simplePlace(), { open: () => open(it), details: () => openDetails(it), kind: loc.kind, compare: multi && inFolder ? comparePair(list) : null })
   }
 
   // "Auf Server übertragen" nur für Administratoren, wenn der Server das Modul meldet.
@@ -1706,6 +1736,7 @@
       tagEditable: !it.isDir && isTagEditable(it.name),
       tabs: tabsShown && !o.dual && !o.kind,
       deploy: canDeploy,
+      compare: !!o.compare,
       sections: nav.sections,
     })
     const areaObj = areas.find((a) => a.id === place.area)
@@ -1744,6 +1775,7 @@
       deploy: { icon: 'deploy', label: t('deploy.menu'), action: () => navigate(deployPath(it.area, it.path)) },
       event: { icon: 'calendar', label: t('calendar.fromDocument'), action: () => navigate(calendarLink({ doc: { area: it.area, path: it.path } })) },
       offline: { icon: 'download', label: isMarked(offlineItemOf(it)) ? t('offline.unmark') : t('offline.mark'), action: () => toggleOffline(it) },
+      compare: { icon: 'diff', label: t('compare.action'), action: () => o.compare && openCompare(o.compare) },
       details: { icon: 'info', label: t('files.details'), action: o.details },
       delete: { icon: 'trash', label: t('files.delete'), danger: true, action: () => remove(list, place) },
     }
@@ -1938,7 +1970,7 @@
 
 {#snippet sourceHead()}<SourcePicker current={null} onchange={setRemote} />{/snippet}
 
-<AppFrame {me} {onLogout} bind:drawer fitDesk={dualShown}>
+<AppFrame {me} {onLogout} bind:drawer fitDesk={dualShown || !!loc.compare}>
   {#snippet sidebar()}
     <FileSidebar
       {areas}
@@ -2030,9 +2062,14 @@
             <button onclick={() => runDual(k.action)}><kbd>{k.key.slice(1)}</kbd>{t('files.dual.key.' + k.action)}</button>
           {/each}
           <button onclick={() => runDual('switch')}><kbd>Tab</kbd>{t('files.dual.key.switch')}</button>
+          <button onclick={dualCompare}><Icon name="diff" size={15} />{t('compare.action')}</button>
         </div>
       {:else if loc.manage && !hits}
         <ManagePage kind={loc.manage} grant={loc.grant ?? 0} {me} {areas} />
+      {:else if loc.compare && !hits}
+        {#if areas.length}
+          <ComparePage left={loc.compare.left} right={loc.compare.right} {areas} {areaLabel} onchanged={() => treeVersion++} />
+        {/if}
       {:else}
       <HeaderSlot>
       <!-- Dateien aus dem System auf die Leiste gezogen: wie auf die Liste (die Leiste steht am
@@ -2343,6 +2380,9 @@
           {/if}
           {#if inFolder && pdfOk && canWrite && selectedItems.length > 1 && selectedItems.every((x) => !x.isDir && isPdf(x.name))}
             <button data-prio="4" title={t('pdf.merge')} onclick={() => (dialog = { kind: 'pdfmerge', list: selectedItems })}><Icon name="merge" size={16} /><span class="lbl">{t('pdf.merge')}</span></button>
+          {/if}
+          {#if inFolder && comparePair(selectedItems)}
+            <button data-prio="4" title={t('compare.action')} onclick={() => openCompare(comparePair(selectedItems))}><Icon name="diff" size={16} /><span class="lbl">{t('compare.action')}</span></button>
           {/if}
           {#if inFolder && canWrite}
             <button data-prio="5" title={t('archive.saveZip')} onclick={() => saveZip(selectedItems)}><Icon name="archive" size={16} /><span class="lbl">{t('archive.saveZip')}</span></button>

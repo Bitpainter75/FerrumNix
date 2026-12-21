@@ -39,6 +39,13 @@ describe('menuKeys', () => {
     expect(k).toContain('copy')
   })
 
+  it('offers compare only for a pair', () => {
+    expect(menuKeys({ ...base, multi: true, compare: true })).toContain('compare')
+    expect(menuKeys({ ...base, dual: true, compare: true })).toContain('compare')
+    expect(menuKeys({ ...base, multi: true })).not.toContain('compare')
+    expect(menuKeys({ ...base, canWrite: false, multi: true, compare: true })).toContain('compare')
+  })
+
   it('adds the other pane as target in the dual view', () => {
     const k = menuKeys({ ...base, dual: true })
     expect(k.indexOf('copyOther')).toBeLessThan(k.indexOf('copy'))

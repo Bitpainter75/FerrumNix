@@ -67,6 +67,8 @@ export const iconMap = {
   deploy: 'paper-plane-tilt',
   devices: 'devices',
   diff: 'git-diff',
+  'to-left': 'arrow-line-left',
+  'to-right': 'arrow-line-right',
   disc: 'vinyl-record',
   download: 'download-simple',
   drop: 'drop',
