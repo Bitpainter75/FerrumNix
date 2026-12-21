@@ -12,9 +12,8 @@
   import Dialog from './Dialog.svelte'
   import MoveDialog from './MoveDialog.svelte'
   import Menu from '../Menu.svelte'
-  import HistoryDialog from './HistoryDialog.svelte'
   import { t, errorText } from '../../lib/i18n.js'
-  import { askConfirm, askText } from '../../lib/ask.svelte.js'
+  import { askConfirm, askText, askChoice } from '../../lib/ask.svelte.js'
   import { renderMarkdown, isRelativeUrl, enhanceMarkdown } from '../../lib/markdown.js'
   import { fileUrl, joinPath, parentPath, baseName, fileKind, needsPreview } from '../../lib/files.js'
   import { getText, putText, backlinks, resolveRelative, relativeLink, parseFileUrl, isMarkdown, imagePlacement, imageAlt } from '../../lib/wiki.js'
@@ -23,7 +22,8 @@
 
   // inline: in eine Seite eingebettet (Wiki-Ansicht) statt über der ganzen Seite.
   // suggestLinks(query): Vorschläge für Links auf andere Seiten beim Tippen von "[" und "](".
-  let { area, path, canWrite = true, onclose, onsaved, onopenpath, inline = false, suggestLinks = null, resolveImage = null } = $props()
+  // onversions: Seite Versionen öffnen (der Editor schließt dafür; offene Änderungen fragt er vorher).
+  let { area, path, canWrite = true, onclose, onsaved, onopenpath, onversions = null, inline = false, suggestLinks = null, resolveImage = null } = $props()
   // Zurück-Taste bzw. -Geste schließt diese Ebene statt die Seite zu verlassen (lib/backlayer.js).
   onMount(() => (inline ? undefined : backLayerOnMount(() => close())))
 
@@ -38,7 +38,6 @@
   let error = $state('')
   let conflict = $state(null)
   let mode = $state(typeof innerWidth !== 'undefined' && innerWidth < 900 ? 'edit' : 'split')
-  let history = $state(false)
   let links = $state([])
   let html = $state('')
   let previewTimer
@@ -135,6 +134,20 @@
     cm.setContent(view, res.content)
     dirty = false
     html = renderMarkdown(content, resolve)
+  }
+
+  // Versionen: offene Änderungen erst speichern oder verwerfen, dann die Seite Versionen.
+  async function openVersions() {
+    if (dirty) {
+      const i = await askChoice(t('versions.unsavedTitle'), t('versions.unsavedText'), canWrite ? [t('versions.saveFirst'), t('versions.discard')] : [t('versions.discard')])
+      if (i < 0) return
+      if (canWrite && i === 0) {
+        await save()
+        if (dirty || conflict) return
+      }
+      dirty = false
+    }
+    onversions?.()
   }
 
   async function close() {
@@ -266,7 +279,7 @@
       {#if canWrite}<button class:on={mode === 'split'} class="wide-only" onclick={() => (mode = 'split')}>{t('editor.split')}</button>{/if}
       <button class:on={mode === 'preview'} onclick={() => (mode = 'preview')}>{t('editor.preview')}</button>
     </div>
-    <button class="icon-btn" onclick={() => (history = true)} title={t('editor.history')}><Icon name="restore" /></button>
+    {#if onversions}<button class="icon-btn" onclick={openVersions} title={t('editor.history')}><Icon name="history" /></button>{/if}
     {#if canWrite}
       <button class="accent save" onclick={save} disabled={!dirty || saving}><Icon name="check" size={18} /><span>{t('editor.save')}</span></button>
     {/if}
@@ -331,9 +344,6 @@
   />
 {/if}
 
-{#if history}
-  <HistoryDialog {area} {path} current={content} {etag} {canWrite} onclose={() => (history = false)} onrestored={reload} />
-{/if}
 
 <style>
   /* Vollbild über Player und unterer Leiste wie der Betrachter (siehe Viewer.svelte). */

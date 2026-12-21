@@ -61,11 +61,14 @@ const sections = {
 
 // Abschnitt der Ablage für die Seite Vergleichen (/m/files/compare).
 const compareSection = { de: 'dateien-und-ordner-vergleichen', en: 'comparing-files-and-folders' }
+// Abschnitt der Ablage für die Seite Versionen (/m/files/versions).
+const versionsSection = { de: 'bearbeiten-und-versionen', en: 'editing-and-versions' }
 
 // helpSection nennt den Anker zur Seite einer Route ('' heißt keiner).
 export function helpSection(lang, route) {
   const view = route?.view
   if (view === 'module' && route.id === 'files' && /^compare(\?|$)/.test(route.rest || '')) return compareSection[helpLang(lang)]
+  if (view === 'module' && route.id === 'files' && /^versions(\?|$)/.test(route.rest || '')) return versionsSection[helpLang(lang)]
   if (view !== 'music' && view !== 'books' && view !== 'photos') return ''
   const tab = new URLSearchParams(route.query || '').get('tab') || ''
   return sections[view][tab]?.[helpLang(lang)] || ''

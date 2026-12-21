@@ -12,6 +12,7 @@
 //      deploy (Administrator mit Modul deploy: Ordner "Auf Server übertragen"),
 //      office (Datei, die der Office-Editor öffnet; auch nur zum Lesen),
 //      compare (genau zwei Dateien oder zwei Ordner, auch je einer aus beiden Hälften: Vergleichen),
+//      versions (Datei, von der beim Speichern Versionen entstehen: Seite Versionen, lib/versions.js),
 //      sections (eingeschaltete Bereiche des Kontos, lib/sections.js; ohne Angabe alle) }
 import { sectionOn } from './sections.js'
 
@@ -79,6 +80,7 @@ function baseKeys(c) {
   if (c.canWrite) out.push('move')
   out.push('copy')
   if (c.compare) out.push('compare')
+  if (!c.multi && !c.isDir && c.versions) out.push('versions')
   if (!c.multi && c.canManage && c.sharesEnabled) out.push('share')
   if (!c.multi && c.isDir && c.canManage) out.push('rights')
   if (!c.multi && c.isDir && c.wiki) out.push(c.wiki === 'open' ? 'openWiki' : 'markWiki')

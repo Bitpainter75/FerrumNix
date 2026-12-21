@@ -3,6 +3,7 @@
   // in der Mitte die Seite im Leselayout, rechts am Rand das Inhaltsverzeichnis mit den
   // angehängten Medien. Bearbeiten öffnet den Editor an derselben Stelle. Die Seiten sind
   // gewöhnliche Markdown-Dateien in der Ablage; Rechte gelten wie dort.
+  import { versionsRoute } from '../../lib/versions.js'
   import { tick, onDestroy, untrack } from 'svelte'
   import { offline, isMarked as offlineMarked, mark as offlineMark, unmark as offlineUnmark } from '../../lib/offlinestore.svelte.js'
   import AppFrame from '../AppFrame.svelte'
@@ -563,6 +564,7 @@
       ? [{ icon: 'download', label: offlineMarked(wikiOffline) ? t('offline.unmark') : t('offline.markWiki'), action: toggleWikiOffline }]
       : []),
     { icon: 'folder', label: t('wiki.showInFiles'), action: () => (current ? showInFolder(wiki.areaId, current) : navigate(routeFor(wiki.areaId, wiki.path))) },
+    ...(current ? [{ icon: 'history', label: t('versions.title'), action: () => navigate(versionsRoute(wiki.areaId, current)) }] : []),
     ...publishItems,
     ...(wiki?.canManage
       ? [{ divider: true }, { icon: 'edit', label: t('wiki.alias'), action: changeAlias }, { icon: 'close', label: t('wiki.unmark'), danger: true, action: unmark }]
@@ -705,6 +707,7 @@
           onclose={() => (editing = false)}
           onsaved={() => load()}
           onopenpath={(a, p) => go(wikiRoute(id, wiki.path, p))}
+          onversions={() => { const p = current; editing = false; navigate(versionsRoute(wiki.areaId, p)) }}
         />
       </div>
     {:else if !current}

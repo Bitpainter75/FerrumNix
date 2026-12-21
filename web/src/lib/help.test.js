@@ -65,6 +65,8 @@ describe('help', () => {
     expect(helpUrlForRoute('de', parseRoute('/m/files/compare?la=1&lp=a&ra=1&rp=b'))).toBe('/help/de/03-files.html#dateien-und-ordner-vergleichen')
     expect(helpUrlForRoute('en', parseRoute('/m/files/compare?la=1&lp=a&ra=1&rp=b'))).toBe('/help/en/03-files.html#comparing-files-and-folders')
     expect(helpUrlForRoute('en', parseRoute('/m/files/1/compare'))).toBe('/help/en/03-files.html')
+    expect(helpUrlForRoute('de', parseRoute('/m/files/versions?area=1&path=a.md'))).toBe('/help/de/03-files.html#bearbeiten-und-versionen')
+    expect(helpUrlForRoute('en', parseRoute('/m/files/versions?area=1&path=a.md'))).toBe('/help/en/03-files.html#editing-and-versions')
   })
 
   it('opens the section of a page of music and books', () => {

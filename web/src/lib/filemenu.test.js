@@ -46,6 +46,14 @@ describe('menuKeys', () => {
     expect(menuKeys({ ...base, canWrite: false, multi: true, compare: true })).toContain('compare')
   })
 
+  it('offers versions for a single file that may have them, also read only', () => {
+    expect(menuKeys({ ...base, versions: true })).toContain('versions')
+    expect(menuKeys({ ...base, canWrite: false, versions: true })).toContain('versions')
+    expect(menuKeys({ ...base, versions: true, multi: true })).not.toContain('versions')
+    expect(menuKeys({ ...base, versions: true, isDir: true })).not.toContain('versions')
+    expect(menuKeys({ ...base })).not.toContain('versions')
+  })
+
   it('adds the other pane as target in the dual view', () => {
     const k = menuKeys({ ...base, dual: true })
     expect(k.indexOf('copyOther')).toBeLessThan(k.indexOf('copy'))

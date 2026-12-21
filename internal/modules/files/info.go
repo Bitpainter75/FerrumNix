@@ -26,6 +26,8 @@ type FileInfo struct {
 	Height int    `json:"height,omitempty"`
 	Items  *int   `json:"items,omitempty"`
 	Exif   *Exif  `json:"exif,omitempty"`
+	// Versions: Zahl der Versionen einer Datei (Seite Versionen), ohne die im Papierkorb.
+	Versions int `json:"versions,omitempty"`
 }
 
 func (m *Module) handleInfo(w http.ResponseWriter, r *http.Request) {
@@ -67,6 +69,7 @@ func (m *Module) handleInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	info.Size = st.Size()
+	info.Versions = m.versionCount(r, t.area.ID, t.path)
 	ext := strings.ToLower(path.Ext(t.path))
 	if thumbImageExts[ext] {
 		if f, err := root.Open(t.path); err == nil {

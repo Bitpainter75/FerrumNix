@@ -12,10 +12,13 @@
   import { Level } from '../../lib/files.js'
   import { createBackLayer, afterHistory } from '../../lib/backlayer.js'
 
-  // left, right: {area, path, name, place}; onbar(snippet) setzt Werkzeuge und Angaben der Leiste;
-  // ondelete(side) legt eine Seite in den Papierkorb (die Seite fragt selbst nach); onleave verlässt
-  // die Seite (Zurück).
-  let { left, right, ondelete, onleave, onbar } = $props()
+  // left, right: {area, path, name, place}; wahlweise title (Name in Meldungen statt name), load() (liefert {content, etag, level} statt
+  // /text, etwa eine Version) und readOnly (nie bearbeiten, nie speichern). onbar(snippet) setzt
+  // Werkzeuge und Angaben der Leiste; ondelete(side) legt eine Seite in den Papierkorb (die Seite
+  // fragt selbst nach; ohne ondelete kein Löschen); onleave verlässt die Seite (Zurück); onsaved(side)
+  // nach dem Speichern; head(side) setzt Weiteres in den Kopf einer Seite (Seite Versionen: Auswahl
+  // und Knöpfe; ohne name entfällt dann Name und Ort, quietReadOnly lässt "Nur lesen" weg).
+  let { left, right, ondelete, onleave, onbar, onsaved, head } = $props()
 
   const sides = ['left', 'right']
   let host = $state()
@@ -32,7 +35,14 @@
   let focused = $state('left')
 
   let anyDirty = $derived(dirty.left || dirty.right)
-  const canWrite = (side) => !!doc[side] && doc[side].level >= Level.write
+  const sideOf = (side) => (side === 'left' ? left : right)
+  const canWrite = (side) => !!doc[side] && !sideOf(side).readOnly && doc[side].level >= Level.write
+  const fetchSide = (d) => (d.load ? d.load() : getText(d.area, d.path))
+
+  // dirtyAny: offene Änderungen (die Seite Versionen fragt vor einem Wechsel nach).
+  export function dirtyAny() {
+    return anyDirty
+  }
 
   // Ungespeicherte Änderungen: die Zurück-Taste fragt erst nach (Verlaufseintrag, solange etwas offen
   // ist), Neuladen und Schließen fragt der Browser.
@@ -49,6 +59,12 @@
     dirty = { left: false, right: false }
     guard?.close()
     afterHistory(() => onleave?.())
+  }
+
+  // discard verwirft offene Änderungen ohne Rückfrage (die Seite Versionen hat schon gefragt).
+  export function discard() {
+    dirty = { left: false, right: false }
+    guard?.close()
   }
 
   export async function leave() {
@@ -108,7 +124,7 @@
 
   onMount(async () => {
     try {
-      const [l, r] = await Promise.all([getText(left.area, left.path), getText(right.area, right.path)])
+      const [l, r] = await Promise.all([fetchSide(left), fetchSide(right)])
       doc = { left: l, right: r }
       loaded = true
       await build()
@@ -141,7 +157,8 @@
     try {
       const res = await putText(d.area, d.path, text, doc[side].etag)
       doc[side] = { ...doc[side], content: text, etag: res.etag }
-      notice = t('compare.saved', { name: d.name })
+      notice = t('compare.saved', { name: d.title || d.name })
+      onsaved?.(side)
     } catch (err) {
       if (err.code === 'conflict') conflict = { side, etag: err.etag }
       else error = errorText(err)
@@ -163,7 +180,7 @@
     conflict = null
     const d = side === 'left' ? left : right
     try {
-      const res = await getText(d.area, d.path)
+      const res = await fetchSide(d)
       doc[side] = res
       engine.setText(side, res.content)
       refresh()
@@ -210,12 +227,13 @@
       {@const d = side === 'left' ? left : right}
       <div class="head card" class:focus={focused === side && !narrow}>
         <span class="tag">{t(side === 'left' ? 'compare.left' : 'compare.right')}</span>
-        <span class="where" title={d.place}><strong>{d.name}</strong><small>{d.place}</small></span>
+        {#if d.name}<span class="where" title={d.place}><strong>{d.name}</strong><small>{d.place}</small></span>{/if}
+        {#if head}{@render head(side)}{/if}
         {#if dirty[side]}<span class="dot" title={t('compare.unsaved')}></span>{/if}
-        {#if loaded && !canWrite(side)}<span class="ro">{t('compare.readOnly')}</span>{/if}
+        {#if loaded && !canWrite(side) && !d.quietReadOnly}<span class="ro">{t('compare.readOnly')}</span>{/if}
         {#if loaded && canWrite(side)}
           <button class="small" disabled={!dirty[side] || saving[side]} onclick={() => save(side)}><Icon name="save" size={15} /><span class="lbl">{t('editor.save')}</span></button>
-          <button class="small danger" title={t('files.delete')} onclick={() => remove(side)}><Icon name="trash" size={15} /></button>
+          {#if ondelete}<button class="small danger" title={t('files.delete')} onclick={() => remove(side)}><Icon name="trash" size={15} /></button>{/if}
         {/if}
       </div>
     {/each}

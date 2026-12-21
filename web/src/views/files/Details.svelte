@@ -12,6 +12,7 @@
   import { iconFor } from './icons.js'
   import { navigate } from '../../lib/router.svelte.js'
   import { calendarLink } from '../../lib/calendar.js'
+  import { versionsRoute } from '../../lib/versions.js'
   import DocMeta from '../docs/DocMeta.svelte'
   import Resizer from '../Resizer.svelte'
   import { panelStyle } from '../../lib/panels.svelte.js'
@@ -131,6 +132,11 @@
     {#if !item.isDir && hasSection('calendar') && (hasSection('docs') ? docShown : !isMedia)}
       <button class="offline-btn" onclick={() => navigate(calendarLink({ doc: { area: item.area, path: item.path } }))}>
         <Icon name="calendar" size={16} />{t('calendar.fromDocument')}
+      </button>
+    {/if}
+    {#if !item.isDir && info?.versions}
+      <button class="offline-btn" onclick={() => navigate(versionsRoute(item.area, item.path))}>
+        <Icon name="history" size={16} />{t('versions.withCount', { n: info.versions })}
       </button>
     {/if}
     {#if offline.supported}

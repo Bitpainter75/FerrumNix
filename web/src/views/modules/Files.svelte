@@ -24,6 +24,8 @@
   import MoveDialog from '../files/MoveDialog.svelte'
   import TrashPage from '../files/TrashPage.svelte'
   import ComparePage from '../files/ComparePage.svelte'
+  import VersionsPage from '../files/VersionsPage.svelte'
+  import { versionsRoute, mayHaveVersions } from '../../lib/versions.js'
   import { compareRoute, comparePair, dualComparePair } from '../../lib/compare.js'
   import ToolMenu from '../ToolMenu.svelte'
   import FileSidebar from '../files/FileSidebar.svelte'
@@ -267,11 +269,11 @@
       ? docData.inboxes.map((i) => ({ icon: i.shared ? 'users' : 'folder-up', label: i.name + (i.count ? ` (${i.count})` : ''), active: i.id === loc.inbox, action: () => navigate(docsRoute(i.id)) }))
       : [],
   )
-  let inFolder = $derived(!loc.kind && !loc.shares && !loc.docs && !loc.trash && !loc.compare)
+  let inFolder = $derived(!loc.kind && !loc.shares && !loc.docs && !loc.trash && !loc.compare && !loc.versions)
   // Seiten der Ablage ohne Ordner: Papierkorb (eines Bereichs, ohne Angabe der eigene) und
   // Bereiche (nur Administratoren). Ihre Werkzeuge stehen in der Leiste, der Inhalt in
   // TrashPage bzw. AreaAdminPanel.
-  let pageOnly = $derived(!!(loc.shares || loc.trash || loc.compare))
+  let pageOnly = $derived(!!(loc.shares || loc.trash || loc.compare || loc.versions))
   // Papierkorb: ein gewählter Bereich, sonst (null) alle Bereiche zusammen.
   let trashArea = $derived(loc.trash && loc.trashArea ? (areas.find((a) => a.id === loc.trashArea) ?? null) : null)
   let trashPage = $state()
@@ -884,7 +886,7 @@
   $effect(() => {
     const l = loc
     if (areas.length === 0) return
-    if (l.shares || l.docs || l.trash || l.compare) {
+    if (l.shares || l.docs || l.trash || l.compare || l.versions) {
       loading = false
       return
     }
@@ -1737,6 +1739,7 @@
       tabs: tabsShown && !o.dual && !o.kind,
       deploy: canDeploy,
       compare: !!o.compare,
+      versions: !it.isDir && mayHaveVersions(it.name),
       sections: nav.sections,
     })
     const areaObj = areas.find((a) => a.id === place.area)
@@ -1776,6 +1779,7 @@
       event: { icon: 'calendar', label: t('calendar.fromDocument'), action: () => navigate(calendarLink({ doc: { area: it.area, path: it.path } })) },
       offline: { icon: 'download', label: isMarked(offlineItemOf(it)) ? t('offline.unmark') : t('offline.mark'), action: () => toggleOffline(it) },
       compare: { icon: 'diff', label: t('compare.action'), action: () => o.compare && openCompare(o.compare) },
+      versions: { icon: 'history', label: t('versions.title'), action: () => navigate(versionsRoute(it.area, it.path)) },
       details: { icon: 'info', label: t('files.details'), action: o.details },
       delete: { icon: 'trash', label: t('files.delete'), danger: true, action: () => remove(list, place) },
     }
@@ -1970,7 +1974,7 @@
 
 {#snippet sourceHead()}<SourcePicker current={null} onchange={setRemote} />{/snippet}
 
-<AppFrame {me} {onLogout} bind:drawer fitDesk={dualShown || !!loc.compare}>
+<AppFrame {me} {onLogout} bind:drawer fitDesk={dualShown || !!loc.compare || !!loc.versions}>
   {#snippet sidebar()}
     <FileSidebar
       {areas}
@@ -2069,6 +2073,11 @@
       {:else if loc.compare && !hits}
         {#if areas.length}
           <ComparePage left={loc.compare.left} right={loc.compare.right} {areas} {areaLabel} onchanged={() => treeVersion++} />
+        {/if}
+      {:else if loc.versions && !hits}
+        {#if areas.length}
+          <!-- ?. : beim Verlassen der Seite kann loc schon ohne versions sein, bevor der Zweig weg ist. -->
+          <VersionsPage area={loc.versions?.area} path={loc.versions?.path} left={loc.versions?.left} right={loc.versions?.right} {areas} {areaLabel} />
         {/if}
       {:else}
       <HeaderSlot>
@@ -2320,6 +2329,7 @@
       onclose={() => { editor = null; refresh(); if (dualShown) refreshPanes() }}
       onsaved={() => {}}
       onopenpath={(a, p) => openPath(a, p, true)}
+      onversions={() => { const e = editor; editor = null; navigate(versionsRoute(e.area, e.path)) }}
     />
   {/key}
 {/if}
