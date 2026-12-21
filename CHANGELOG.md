@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.24
 
 - Documents: text recognition can additionally read Czech, Finnish, Norwegian, Turkish, Indonesian and Russian; administrators turn them on in the settings.
 - Accounts: the hint when deleting an account names the area "Former <name>" in the language of the interface instead of always in German.
