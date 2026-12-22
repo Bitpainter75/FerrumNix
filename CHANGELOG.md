@@ -14,16 +14,36 @@
 - Mail: if a draft cannot be saved when closing, the compose window now stays open and says so instead of losing the text.
 - Passwords: entries saved on a device that did not yet know a renewed group key could become unreadable. The key is now refreshed automatically and the entry is saved correctly.
 - Office: Ctrl+S inside the editor, and the editor's own save button, now save the file, including text or a cell you are still typing in.
+- Backup: thinning out a plan no longer deletes archives of another plan whose name starts the same way, when both use the same repository.
+- Backup: two plans that both include FerrumNix itself no longer disturb each other's copy of the database. The second one waits until the first has read it.
+- Mail fetching: with "mark as read", fetching no longer stops after 100 mails. A different mail that reuses the ID of an earlier one is filed instead of being dropped.
+- Mail: mails that another program marked as deleted are never removed along the way, and on older mail servers moving no longer loses a mail when copying it fails.
+- Mail: closing a draft waits for attachments that are still uploading, and finished uploads are always kept in the draft.
+- Documents: filing, renaming, editing or deleting a document while its text is being recognized no longer loses its details or brings back the old file.
+- Calendar: changing all events of a series, opened from a later date, applies only what you changed. Earlier events, exceptions and events changed one by one stay, and moving the series to another day takes the repeat rule along.
+- Calendar: "this and following" keeps later exceptions and the total number of events.
+- Calendar: repeat rules from other programs that the form cannot show are kept exactly as they are.
+- Contacts: editing keeps fax and preferred markers, labels of your own and other details. Birthdays without a year from Apple devices no longer show 1604.
+- Contacts: switching to another contact asks before discarding changes, and a photo that cannot be saved no longer creates the contact a second time.
+- Files: in the two-pane view, after switching to another server or folder, actions can no longer hit the entries of the previous one. The question before deleting names the server.
+- Wiki and text editor: leaving a page with unsaved text now asks first, and text can no longer end up in another page.
+- Office and diagrams: changes made while saving stay marked as unsaved.
+- Offline: reading positions and highlights made offline survive an expired session, and an older position no longer overwrites a newer one from the same device.
+- Lyrion: mirroring favorites no longer moves files to the trash that were already in the folder.
 - Diagrams: draw.io 32.8.8. Office previews: Euro-Office 9.3.10. Other libraries of the server and the interface are up to date as well.
 
 FerrumTix (the plugin for servers):
 
+- Automatic updates no longer start projects or containers that you stopped.
+- The automatic restart after updates waits while FerrumNix is running a backup, also on the Proxmox node below it. If that takes too long, the restart is skipped and you get a message.
 - Updated libraries.
 
 FerrumFix (the plugin for downloads):
 
 - Security: updated libraries for unpacking 7z archives; a prepared archive could make the plugin use a lot of memory or stop.
 - 7z archives are now checked while unpacking. A damaged archive or a wrong password no longer counts as success, so the archive is not deleted. If a package has several archives, they are deleted only after all of them have been unpacked.
+- "Pause all" no longer resumes links that you paused one by one.
+- A queue that could not be saved, for example on a full disk, is saved again later. Stopping the plugin no longer counts as a failed attempt.
 
 ## 0.9.24
 
