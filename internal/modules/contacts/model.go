@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -92,11 +93,18 @@ func typeOf(f *vcard.Field) string {
 	return "other"
 }
 
+// knownType bringt die Art aus der Eingabe auf eine bekannte, sonst "other".
+func knownType(t string) string {
+	if t = strings.ToLower(strings.TrimSpace(t)); knownTypes[t] {
+		return t
+	}
+	return "other"
+}
+
 // typedField baut ein Feld mit Art; "other" bekommt kein TYPE.
 func typedField(t, v string) *vcard.Field {
 	f := &vcard.Field{Value: v, Params: vcard.Params{}}
-	t = strings.ToLower(strings.TrimSpace(t))
-	if t != "" && t != "other" && knownTypes[t] {
+	if t = knownType(t); t != "other" {
 		f.Params.Set(vcard.ParamType, t)
 	}
 	return f
@@ -131,11 +139,11 @@ func FieldsOf(c vcard.Card) Fields {
 	for _, x := range c[vcard.FieldURL] {
 		f.URLs = append(f.URLs, Typed{Type: typeOf(x), Value: x.Value})
 	}
-	f.Birthday = normalizeDate(c.Value(vcard.FieldBirthday))
-	f.Anniversary = normalizeDate(c.Value(vcard.FieldAnniversary))
+	f.Birthday = dateOf(c.Get(vcard.FieldBirthday))
+	f.Anniversary = dateOf(c.Get(vcard.FieldAnniversary))
 	if f.Anniversary == "" {
 		// Ältere Programme (Apple, Evolution) schreiben den Jahrestag als X-Feld.
-		f.Anniversary = normalizeDate(c.Value("X-ANNIVERSARY"))
+		f.Anniversary = dateOf(c.Get("X-ANNIVERSARY"))
 	}
 	f.Note = c.Value(vcard.FieldNote)
 	f.Groups = cleanGroups(c.Categories())
@@ -208,69 +216,121 @@ func structured(s string, max int) string {
 	return clean(strings.NewReplacer(";", ",", "\n", " ").Replace(s), max)
 }
 
-// Apply schreibt die bekannten Felder in eine vCard; übrige Felder bleiben stehen.
+// Apply schreibt die bekannten Felder in eine vCard. Was sich gegenüber der vCard nicht geändert hat,
+// bleibt samt Angaben (TYPE, PREF, unbekannte) und eigener Bezeichnung stehen, übrige Felder ohnehin.
 func (f Fields) Apply(c vcard.Card) error {
-	name := Fields{Prefix: structured(f.Prefix, 100), Given: structured(f.Given, 200), Middle: structured(f.Middle, 200),
-		Family: structured(f.Family, 200), Suffix: structured(f.Suffix, 100)}
-	f.Prefix, f.Given, f.Middle, f.Family, f.Suffix = name.Prefix, name.Given, name.Middle, name.Family, name.Suffix
-	f.FormattedName = clean(f.FormattedName, 300)
-	f.Org = structured(f.Org, 300)
+	was := FieldsOf(c)
+	was.trim()
+	f.trim()
 	if f.DisplayName() == "" {
 		return errNoName
 	}
 	if f.FormattedName == "" {
 		f.FormattedName = f.DisplayName()
 	}
-	c.SetValue(vcard.FieldFormattedName, f.FormattedName)
-	c.SetName(&vcard.Name{FamilyName: f.Family, GivenName: f.Given, AdditionalName: f.Middle, HonorificPrefix: f.Prefix, HonorificSuffix: f.Suffix})
-	setOrDelete(c, vcard.FieldNickname, clean(f.Nickname, 200))
-	org := f.Org
-	if dep := structured(f.Department, 300); dep != "" {
-		org += ";" + dep
-	}
-	setOrDelete(c, vcard.FieldOrganization, org)
-	setOrDelete(c, vcard.FieldTitle, clean(f.Title, 300))
-
-	delete(c, vcard.FieldTelephone)
-	for _, p := range f.Phones {
-		if v := clean(p.Value, 100); v != "" {
-			c.Add(vcard.FieldTelephone, typedField(p.Type, v))
-		}
-	}
-	delete(c, vcard.FieldEmail)
-	for _, m := range f.Emails {
-		if v := clean(m.Value, 320); v != "" {
-			c.Add(vcard.FieldEmail, typedField(m.Type, v))
-		}
-	}
-	delete(c, vcard.FieldAddress)
-	for _, a := range f.Addresses {
-		adr := &vcard.Address{Field: typedField(a.Type, ""), StreetAddress: structured(a.Street, 300), ExtendedAddress: structured(a.Extended, 200),
-			PostOfficeBox: structured(a.POBox, 100), Locality: structured(a.City, 200), Region: structured(a.Region, 200),
-			PostalCode: structured(a.PostalCode, 40), Country: structured(a.Country, 200)}
-		if adr.StreetAddress+adr.ExtendedAddress+adr.PostOfficeBox+adr.Locality+adr.Region+adr.PostalCode+adr.Country == "" {
-			continue
-		}
-		c.AddAddress(adr)
-	}
-	delete(c, vcard.FieldURL)
-	for _, u := range f.URLs {
-		if v := clean(u.Value, 2000); v != "" {
-			c.Add(vcard.FieldURL, typedField(u.Type, v))
-		}
-	}
 	bday, err := checkDate(f.Birthday)
 	if err != nil {
 		return err
 	}
-	setOrDelete(c, vcard.FieldBirthday, vcardDate(bday))
 	ann, err := checkDate(f.Anniversary)
 	if err != nil {
 		return err
 	}
-	delete(c, "X-ANNIVERSARY")
-	setOrDelete(c, vcard.FieldAnniversary, vcardDate(ann))
-	setOrDelete(c, vcard.FieldNote, clean(f.Note, 20000))
+
+	labels := labelGroups(c)
+	setText(c, vcard.FieldFormattedName, was.FormattedName, f.FormattedName)
+	name := func(f Fields) [5]string { return [5]string{f.Family, f.Given, f.Middle, f.Prefix, f.Suffix} }
+	if n := name(f); c.Name() == nil || n != name(was) {
+		field := c.Preferred(vcard.FieldName)
+		if field != nil {
+			delete(field.Params, "SORT-AS")
+		}
+		c.SetName(&vcard.Name{Field: field, FamilyName: n[0], GivenName: n[1], AdditionalName: n[2], HonorificPrefix: n[3], HonorificSuffix: n[4]})
+	}
+	setText(c, vcard.FieldNickname, was.Nickname, f.Nickname)
+	if f.Org != was.Org || f.Department != was.Department {
+		_, units, _ := strings.Cut(c.Value(vcard.FieldOrganization), ";")
+		if f.Department != was.Department {
+			units = f.Department
+		}
+		org := f.Org
+		if units != "" {
+			org += ";" + units
+		}
+		setText(c, vcard.FieldOrganization, "", org)
+	}
+	setText(c, vcard.FieldTitle, was.Title, f.Title)
+	setText(c, vcard.FieldNote, was.Note, f.Note)
+
+	typed := func(k string, was, want []Typed) {
+		setFields(c, k, was, want, func(t Typed) (string, Typed) { return t.Type, Typed{Value: t.Value} },
+			func(field *vcard.Field, t Typed) {
+				field.Value = t.Value
+				delete(field.Params, vcard.ParamValue) // etwa VALUE=uri bei tel:
+			})
+	}
+	typed(vcard.FieldTelephone, was.Phones, f.Phones)
+	typed(vcard.FieldEmail, was.Emails, f.Emails)
+	typed(vcard.FieldURL, was.URLs, f.URLs)
+	setFields(c, vcard.FieldAddress, was.Addresses, f.Addresses, func(a Address) (string, Address) {
+		t := a.Type
+		a.Type = ""
+		return t, a
+	}, func(field *vcard.Field, a Address) {
+		field.Value = strings.Join([]string{a.POBox, a.Extended, a.Street, a.City, a.Region, a.PostalCode, a.Country}, ";")
+		delete(field.Params, "LABEL") // die ausgeschriebene alte Anschrift
+	})
+
+	if bday != was.Birthday {
+		setDate(c, vcard.FieldBirthday, bday)
+	}
+	if ann != was.Anniversary {
+		delete(c, "X-ANNIVERSARY")
+		setDate(c, vcard.FieldAnniversary, ann)
+	}
+	if !slices.Equal(f.Groups, was.Groups) {
+		if field := c.Preferred(vcard.FieldCategories); field != nil && len(f.Groups) > 0 {
+			field.Value = strings.Join(f.Groups, ",")
+		} else if len(f.Groups) > 0 {
+			c.SetCategories(f.Groups)
+		} else {
+			delete(c, vcard.FieldCategories)
+		}
+	}
+	dropLabels(c, labels)
+	return nil
+}
+
+// trim kürzt und säubert die Eingabe; leere Einträge und doppelte Gruppen fallen weg.
+func (f *Fields) trim() {
+	for _, x := range []struct {
+		v     *string
+		max   int
+		parts bool
+	}{
+		{&f.Prefix, 100, true}, {&f.Given, 200, true}, {&f.Middle, 200, true}, {&f.Family, 200, true}, {&f.Suffix, 100, true},
+		{&f.FormattedName, 300, false}, {&f.Nickname, 200, false}, {&f.Org, 300, true}, {&f.Department, 300, true},
+		{&f.Title, 300, false}, {&f.Note, 20000, false},
+	} {
+		if x.parts {
+			*x.v = structured(*x.v, x.max)
+		} else {
+			*x.v = clean(*x.v, x.max)
+		}
+	}
+	for _, l := range []struct {
+		list []Typed
+		max  int
+	}{{f.Phones, 100}, {f.Emails, 320}, {f.URLs, 2000}} {
+		for i := range l.list {
+			l.list[i] = Typed{knownType(l.list[i].Type), clean(l.list[i].Value, l.max)}
+		}
+	}
+	for i, a := range f.Addresses {
+		f.Addresses[i] = Address{Type: knownType(a.Type), Street: structured(a.Street, 300), Extended: structured(a.Extended, 200),
+			POBox: structured(a.POBox, 100), City: structured(a.City, 200), Region: structured(a.Region, 200),
+			PostalCode: structured(a.PostalCode, 40), Country: structured(a.Country, 200)}
+	}
 	groups := []string{}
 	seen := map[string]bool{}
 	for _, g := range f.Groups {
@@ -280,20 +340,126 @@ func (f Fields) Apply(c vcard.Card) error {
 			groups = append(groups, g)
 		}
 	}
-	if len(groups) > 0 {
-		c.SetCategories(groups)
-	} else {
-		delete(c, vcard.FieldCategories)
-	}
-	return nil
+	f.Groups = groups
 }
 
-func setOrDelete(c vcard.Card, k, v string) {
-	if v == "" {
-		delete(c, k)
+// setText ersetzt den Wert eines einfachen Feldes, wenn er geändert wurde; gezeigt und geändert wird
+// das erste, weitere gleicher Art bleiben.
+func setText(c vcard.Card, k, was, v string) {
+	if v == was {
 		return
 	}
-	c.SetValue(k, v)
+	switch field := c.Get(k); {
+	case v == "" && len(c[k]) > 1:
+		c[k] = c[k][1:]
+	case v == "":
+		delete(c, k)
+	case field != nil:
+		field.Value = v
+	default:
+		c.SetValue(k, v)
+	}
+}
+
+// setFields gleicht eine Liste (Nummern, Mails, Anschriften, Adressen im Netz) ab. was[i] gehört zum
+// i-ten Feld der vCard. Zuerst zählen unveränderte Einträge, dann solche mit neuer Art, dann ein
+// neuer Wert an derselben Stelle; nur was dann übrig ist, ist wirklich neu.
+func setFields[T comparable](c vcard.Card, k string, was, want []T, split func(T) (string, T), write func(*vcard.Field, T)) {
+	var none T
+	old := c[k]
+	used := make([]bool, len(old))
+	out := make([]*vcard.Field, len(want))
+	match := func(same func(i, j int) bool) {
+		for i := range want {
+			for j := range old {
+				if out[i] == nil && !used[j] && same(i, j) {
+					out[i], used[j] = old[j], true
+				}
+			}
+		}
+	}
+	match(func(i, j int) bool { return want[i] == was[j] })
+	match(func(i, j int) bool {
+		t, v := split(want[i])
+		_, wv := split(was[j])
+		if v == none || v != wv {
+			return false
+		}
+		setType(c, old[j], t)
+		return true
+	})
+	match(func(i, j int) bool {
+		t, v := split(want[i])
+		wt, _ := split(was[j])
+		if i != j || t != wt || v == none || len(want) < len(old) {
+			return false
+		}
+		write(old[j], v)
+		return true
+	})
+	delete(c, k)
+	for i := range want {
+		t, v := split(want[i])
+		if v == none {
+			continue
+		}
+		if out[i] == nil {
+			out[i] = typedField(t, "")
+			write(out[i], v)
+		}
+		c.Add(k, out[i])
+	}
+}
+
+// setType ersetzt die Art eines Feldes; Angaben wie "pref" oder "internet" bleiben. Eine eigene
+// Bezeichnung derselben Gruppe gilt dann nicht mehr.
+func setType(c vcard.Card, f *vcard.Field, t string) {
+	keep := slices.DeleteFunc(slices.Clone(f.Params[vcard.ParamType]), func(x string) bool {
+		x = strings.ToLower(x)
+		return knownTypes[x] || x == "mobile"
+	})
+	if t != "other" {
+		keep = append(keep, t)
+	}
+	if f.Params == nil {
+		f.Params = vcard.Params{}
+	}
+	if f.Params[vcard.ParamType] = keep; len(keep) == 0 {
+		delete(f.Params, vcard.ParamType)
+	}
+	if f.Group != "" {
+		deleteFields(c, "X-ABLABEL", func(l *vcard.Field) bool { return strings.EqualFold(l.Group, f.Group) })
+	}
+}
+
+func deleteFields(c vcard.Card, k string, del func(*vcard.Field) bool) {
+	if c[k] = slices.DeleteFunc(c[k], del); len(c[k]) == 0 {
+		delete(c, k)
+	}
+}
+
+// labelGroups sind die Gruppen (item1 usw.), an denen außer Bezeichnungen (X-ABLabel, X-ABADR) noch
+// ein Feld hängt; dropLabels entfernt danach die Bezeichnungen, deren Feld weggefallen ist.
+func labelGroups(c vcard.Card) map[string]bool {
+	out := map[string]bool{}
+	for k, fields := range c {
+		for _, f := range fields {
+			if f.Group != "" && !strings.HasPrefix(k, "X-ABLABEL") && !strings.HasPrefix(k, "X-ABADR") {
+				out[strings.ToLower(f.Group)] = true
+			}
+		}
+	}
+	return out
+}
+
+func dropLabels(c vcard.Card, before map[string]bool) {
+	now := labelGroups(c)
+	for _, k := range []string{"X-ABLABEL", "X-ABADR"} {
+		deleteFields(c, k, func(f *vcard.Field) bool {
+			g := strings.ToLower(f.Group)
+			return before[g] && !now[g]
+		})
+	}
 }
 
 var (
@@ -314,6 +480,43 @@ func normalizeDate(v string) string {
 		return m[1] + "-" + m[2] + "-" + m[3]
 	}
 	return ""
+}
+
+// omitYear: Apple schreibt ein Datum ohne Jahr mit einem Ersatzjahr und nennt es in dieser Angabe
+// (BDAY;X-APPLE-OMIT-YEAR=1604:1604-03-15).
+const omitYear = "X-APPLE-OMIT-YEAR"
+
+// dateOf liest das Datum eines Feldes wie normalizeDate.
+func dateOf(f *vcard.Field) string {
+	if f == nil {
+		return ""
+	}
+	v := normalizeDate(f.Value)
+	if y := f.Params.Get(omitYear); y != "" && strings.HasPrefix(v, y+"-") {
+		return "-" + v[len(y):]
+	}
+	return v
+}
+
+// setDate schreibt ein geändertes Datum; ohne Jahr in der Form, die schon da steht.
+func setDate(c vcard.Card, k, v string) {
+	field := c.Get(k)
+	if field == nil || v == "" {
+		setText(c, k, "", vcardDate(v))
+		if v == "" {
+			delete(c, k)
+		}
+		return
+	}
+	if y := field.Params.Get(omitYear); y != "" && strings.HasPrefix(v, "--") {
+		field.Value = y + v[1:]
+		return
+	}
+	delete(field.Params, omitYear)
+	if !strings.EqualFold(field.Params.Get(vcard.ParamValue), "date") {
+		delete(field.Params, vcard.ParamValue)
+	}
+	field.Value = vcardDate(v)
 }
 
 // checkDate prüft ein Datum aus dem Formular ("JJJJ-MM-TT" oder "--MM-TT", leer erlaubt).
@@ -377,13 +580,36 @@ func encodeCard(c vcard.Card) (string, error) {
 		c.SetValue(vcard.FieldVersion, "3.0")
 	}
 	var buf bytes.Buffer
-	if err := vcard.NewEncoder(&buf).Encode(c); err != nil {
+	if err := vcard.NewEncoder(&buf).Encode(quoteParams(c)); err != nil {
 		return "", err
 	}
 	if buf.Len() > MaxCardBytes {
 		return "", errTooLarge
 	}
 	return buf.String(), nil
+}
+
+// quoteParams setzt Angaben mit ":" oder ";" (etwa LABEL="Weg 1; Berlin") in Anführungszeichen: der
+// Encoder lässt sie weg, und danach wäre die Zeile nicht mehr lesbar. Die Karte selbst bleibt, wie
+// sie ist.
+func quoteParams(c vcard.Card) vcard.Card {
+	out := make(vcard.Card, len(c))
+	for k, fields := range c {
+		for _, f := range fields {
+			cp := *f
+			cp.Params = make(vcard.Params, len(f.Params))
+			for name, values := range f.Params {
+				for _, v := range values {
+					if strings.ContainsAny(v, ":;") {
+						v = `"` + strings.ReplaceAll(v, `"`, "'") + `"`
+					}
+					cp.Params.Add(name, v)
+				}
+			}
+			out.Add(k, &cp)
+		}
+	}
+	return out
 }
 
 func decodeCard(s string) (vcard.Card, error) {

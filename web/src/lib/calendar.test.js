@@ -11,6 +11,9 @@ import {
   snapMinutes,
   movedTimes,
   ruleText,
+  ruleForm,
+  buildRule,
+  ruleToSave,
   alarmText,
   nthOfMonth,
   calendarLink,
@@ -225,5 +228,30 @@ describe('Abos', () => {
       'calendar.subEveryDay',
     ])
     expect([' http://nas/', 'https://nas/', 'nas/cal', ''].map(plainHttp)).toEqual([true, false, false, false])
+  })
+})
+
+describe('Wiederholung im Dialog', () => {
+  const tuesday = new Date(2026, 11, 8)
+  it('gibt die gespeicherte Regel zurück, solange nichts daran geändert wurde', () => {
+    for (const rule of [
+      { freq: 'monthly', interval: 1, byDay: ['1TU'] },
+      { freq: 'monthly', interval: 1 },
+      { freq: 'weekly', byDay: ['TH', 'TU'], until: '2027-01-31' },
+      { freq: 'custom', raw: 'FREQ=DAILY;BYDAY=MO,TU' },
+    ]) {
+      const form = ruleForm(rule)
+      expect(ruleToSave(form, rule, tuesday)).toBe(rule)
+      // Hin und zurück geklickt, Zahlen als Text aus dem Feld: weiter dieselbe Regel.
+      expect(ruleToSave({ ...form, interval: String(form.interval), byDay: [...form.byDay].reverse() }, rule, tuesday)).toBe(rule)
+    }
+    expect(ruleToSave(ruleForm(null), null, tuesday)).toBe(null)
+  })
+  it('baut geänderte Regeln aus den Feldern', () => {
+    const rule = { freq: 'monthly', interval: 1, byDay: ['1TU'] }
+    expect(ruleToSave({ ...ruleForm(rule), interval: 2 }, rule, tuesday)).toEqual({ freq: 'monthly', interval: 2, byDay: ['2TU'] })
+    expect(ruleToSave({ ...ruleForm(rule), repeat: 'none' }, rule, tuesday)).toBe(null)
+    const form = { ...ruleForm(null), repeat: 'weekly', byDay: ['SU', 'MO'], endMode: 'count', count: '3' }
+    expect(buildRule(form, null, tuesday)).toEqual({ freq: 'weekly', interval: 1, byDay: ['MO', 'SU'], count: 3 })
   })
 })

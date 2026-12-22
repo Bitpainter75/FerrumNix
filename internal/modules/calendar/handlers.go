@@ -773,6 +773,16 @@ func (m *Module) handleObjectUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		extra = &icalPair{cal: next}
 	default:
+		if recurring && in.Kind == kindEvent && in.Rule == nil && m.zone.storedRule(mst) != nil {
+			// Die Wiederholung fällt weg: übrig bleibt ein Termin zur angezeigten Zeit.
+			removeOverridesFrom(cal, 0, -1, m.zone.loc)
+		} else if recurring && in.Kind == kindEvent && mst.Props.Get(ical.PropRecurrenceID) == nil {
+			if err := m.zone.applySeries(cal, in.Recurrence, in, sameRule(m.zone.storedRule(mst), in.Rule), now); err != nil {
+				m.fail(w, err)
+				return
+			}
+			break
+		}
 		if err := m.zone.applyItem(cal, mst, in, true, now); err != nil {
 			m.fail(w, err)
 			return

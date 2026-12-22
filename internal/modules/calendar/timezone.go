@@ -146,7 +146,7 @@ func daysIn(m time.Month, year int) int {
 	return time.Date(year, m+1, 0, 0, 0, 0, 0, time.UTC).Day()
 }
 
-// nthWeekday ist der Tag im Monat des n-ten (n = -1: letzten) Wochentags wd.
+// nthWeekday ist der Tag im Monat des n-ten (n = -1: letzten, -2: vorletzten) Wochentags wd.
 func nthWeekday(year int, m time.Month, wd time.Weekday, n int) int {
 	if n > 0 {
 		first := time.Date(year, m, 1, 0, 0, 0, 0, time.UTC)
@@ -155,5 +155,5 @@ func nthWeekday(year int, m time.Month, wd time.Weekday, n int) int {
 	}
 	last := time.Date(year, m, daysIn(m, year), 0, 0, 0, 0, time.UTC)
 	diff := (int(last.Weekday()) - int(wd) + 7) % 7
-	return last.Day() - diff
+	return last.Day() - diff + (n+1)*7
 }

@@ -25,6 +25,9 @@
     weekdayName,
     byDayCode,
     nthOfMonth,
+    ruleForm,
+    buildRule,
+    ruleToSave,
     fromDateKey,
     writableCalendars,
     attendeesFrom,
@@ -73,13 +76,7 @@
 
   // Wiederholung
   const rule = init.rule
-  let repeat = $state(rule ? rule.freq : 'none')
-  let interval = $state(rule?.interval || 1)
-  let byDay = $state(rule?.byDay?.filter((d) => d.length === 2) || [])
-  let monthlyMode = $state(rule?.byDay?.length === 1 && rule.byDay[0].length > 2 ? 'nth' : 'day')
-  let endMode = $state(rule?.count ? 'count' : rule?.until ? 'until' : 'never')
-  let count = $state(rule?.count || 10)
-  let until = $state(rule?.until || '')
+  let rf = $state(ruleForm(rule))
 
   let error = $state('')
   let busy = $state(false)
@@ -113,24 +110,10 @@
     navigate(mailLink(m.account, m.messageId))
   }
 
-  function buildRule() {
-    if (repeat === 'none') return null
-    if (repeat === 'custom') return rule
-    const r = { freq: repeat, interval: Math.max(1, Number(interval) || 1) }
-    if (repeat === 'weekly' && byDay.length) r.byDay = weekCodes.filter((d) => byDay.includes(d))
-    if (repeat === 'monthly') {
-      if (monthlyMode === 'nth') r.byDay = [`${nthOfMonth(startDay)}${byDayCode(startDay)}`]
-      else r.byMonthDay = startDay.getDate()
-    }
-    if (endMode === 'count') r.count = Math.max(1, Number(count) || 1)
-    if (endMode === 'until' && until) r.until = until
-    return r
-  }
-
-  let preview = $derived(ruleText(buildRule(), t, lang))
+  let preview = $derived(ruleText(buildRule(rf, rule, startDay), t, lang))
 
   function toggleDay(code) {
-    byDay = byDay.includes(code) ? byDay.filter((d) => d !== code) : [...byDay, code]
+    rf.byDay = rf.byDay.includes(code) ? rf.byDay.filter((d) => d !== code) : [...rf.byDay, code]
   }
 
   function addAlarm(e) {
@@ -162,7 +145,7 @@
       priority: Number(priority) || 0,
       doc: doc && !doc.missing ? { id: doc.id || 0, area: doc.area || 0, path: doc.path || '' } : null,
       mails: mailLinksPayload(mails),
-      rule: scope === 'this' ? item.rule : buildRule(),
+      rule: scope === 'this' ? item.rule : editing ? ruleToSave(rf, rule, startDay) : buildRule(rf, rule, startDay),
       scope,
     }
     return applyForm(base, f)
@@ -307,7 +290,7 @@
         </div>
 
           <label for="ev-repeat">{t('calendar.repeat')}</label>
-          <select id="ev-repeat" bind:value={repeat} disabled={readOnly}>
+          <select id="ev-repeat" bind:value={rf.repeat} disabled={readOnly}>
             <option value="none">{t('calendar.rule.none')}</option>
             <option value="daily">{t('calendar.rule.daily')}</option>
             <option value="weekly">{t('calendar.rule.weekly')}</option>
@@ -315,33 +298,33 @@
             <option value="yearly">{t('calendar.rule.yearly')}</option>
             {#if rule?.freq === 'custom'}<option value="custom">{t('calendar.rule.custom')}</option>{/if}
           </select>
-          {#if repeat !== 'none' && repeat !== 'custom'}
+          {#if rf.repeat !== 'none' && rf.repeat !== 'custom'}
             <div class="repeat">
               <label class="inline">{t('calendar.rule.interval')}
-                <input type="number" min="1" max="999" bind:value={interval} disabled={readOnly} />
-                {t(`calendar.rule.unit.${repeat}`)}
+                <input type="number" min="1" max="999" bind:value={rf.interval} disabled={readOnly} />
+                {t(`calendar.rule.unit.${rf.repeat}`)}
               </label>
-              {#if repeat === 'weekly'}
+              {#if rf.repeat === 'weekly'}
                 <div class="days">
                   {#each weekCodes as code (code)}
-                    <button type="button" class="day" class:on={byDay.includes(code)} onclick={() => toggleDay(code)} disabled={readOnly}>{weekdayName(code, lang)}</button>
+                    <button type="button" class="day" class:on={rf.byDay.includes(code)} onclick={() => toggleDay(code)} disabled={readOnly}>{weekdayName(code, lang)}</button>
                   {/each}
                 </div>
               {/if}
-              {#if repeat === 'monthly'}
-                <select bind:value={monthlyMode} disabled={readOnly}>
+              {#if rf.repeat === 'monthly'}
+                <select bind:value={rf.monthlyMode} disabled={readOnly}>
                   <option value="day">{t('calendar.rule.onDay', { day: startDay.getDate() })}</option>
                   <option value="nth">{t('calendar.rule.onNth', { nth: t(`calendar.nth.${nthOfMonth(startDay)}`), day: weekdayName(byDayCode(startDay), lang, 'long') })}</option>
                 </select>
               {/if}
               <div class="ends">
-                <select bind:value={endMode} disabled={readOnly} aria-label={t('calendar.rule.ends')}>
+                <select bind:value={rf.endMode} disabled={readOnly} aria-label={t('calendar.rule.ends')}>
                   <option value="never">{t('calendar.rule.never')}</option>
                   <option value="count">{t('calendar.rule.afterCount')}</option>
                   <option value="until">{t('calendar.rule.onDate')}</option>
                 </select>
-                {#if endMode === 'count'}<input type="number" min="1" max="9999" bind:value={count} disabled={readOnly} aria-label={t('calendar.rule.afterCount')} />{/if}
-                {#if endMode === 'until'}<input type="date" bind:value={until} disabled={readOnly} aria-label={t('calendar.rule.onDate')} />{/if}
+                {#if rf.endMode === 'count'}<input type="number" min="1" max="9999" bind:value={rf.count} disabled={readOnly} aria-label={t('calendar.rule.afterCount')} />{/if}
+                {#if rf.endMode === 'until'}<input type="date" bind:value={rf.until} disabled={readOnly} aria-label={t('calendar.rule.onDate')} />{/if}
               </div>
             </div>
           {/if}

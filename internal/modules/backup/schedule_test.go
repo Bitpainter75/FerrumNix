@@ -2,6 +2,7 @@ package backup
 
 import (
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -103,8 +104,31 @@ func TestArchiveNames(t *testing.T) {
 	if got := archiveName("{plan}_{folder}_{now}", "a/b", "p", now); got != "p_a_b_2026-11-29T03:05:06Z" {
 		t.Errorf("name %q", got)
 	}
-	if got := archiveGlob("{folder}-{now}", "Fotos [alt]", "nas"); got != "Fotos [[]alt[]]-*" {
+	if got := archiveGlob("{folder}-{now}", "Fotos [alt]", "nas"); got != "Fotos [[]alt[]]-"+nowGlob {
 		t.Errorf("glob %q", got)
+	}
+}
+
+// Ein Plan darf nur seine eigenen Archive treffen: weder "Daten-NAS-..." bei "Daten-{now}" noch
+// "Daten12026-..." bei "Daten{now}". Archive von borg-hetzner tragen dasselbe Zeitformat.
+func TestArchiveGlobOnlyOwnArchives(t *testing.T) {
+	const ts = "2026-11-29T03:05:06Z"
+	for _, c := range []struct {
+		tmpl, folder, name string
+		want               bool
+	}{
+		{"{folder}-{now}", "Daten", "Daten-" + ts, true},
+		{"{folder}-{now}", "Daten", "Daten-NAS-" + ts, false},
+		{"{folder}-{now}", "Daten", "Daten-von-Hand", false},
+		{"{folder}{now}", "Daten", "Daten" + ts, true},
+		{"{folder}{now}", "Daten", "Daten1" + ts, false},
+		{"Server01_{now}", "Daten", "Server01_" + ts, true},
+		{"{now}_{folder}", "Daten", ts + "_Daten", true},
+		{"{now}_{folder}", "Daten", ts + "_NAS_Daten", false},
+	} {
+		if got, err := path.Match(archiveGlob(c.tmpl, c.folder, "p"), c.name); err != nil || got != c.want {
+			t.Errorf("%s with %s on %s: %v %v", c.tmpl, c.folder, c.name, got, err)
+		}
 	}
 }
 

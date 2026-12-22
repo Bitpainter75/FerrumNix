@@ -381,15 +381,12 @@ func (m *Module) runMirror(ctx context.Context, u auth.User, s server, area int6
 	j.update(func(st *mirrorState) {
 		st.Phase, st.Total, st.BytesTotal = "copy", p.Download+p.Remove, p.DownloadBytes
 	})
-	// Neue Liste der eigenen Dateien: was unverändert da ist, was geschrieben wurde, und was
-	// noch entfernt werden müsste (damit ein Abbruch es beim nächsten Mal mitnimmt).
+	// Neue Liste der eigenen Dateien: was schon in der alten stand (auch was noch zu erneuern oder zu
+	// entfernen ist, damit ein Abbruch es beim nächsten Mal mitnimmt) und was gleich geschrieben
+	// wird. Was vorher schon im Zielordner lag, gehört nicht dazu und bleibt für immer liegen.
 	next := manifest{Area: area, Dir: dir, Files: map[string]int64{}}
-	pending := map[string]bool{}
-	for _, w := range p.download {
-		pending[w.rel] = true
-	}
 	for _, w := range p.wanted {
-		if !pending[w.rel] {
+		if _, own := p.prev.Files[w.rel]; own {
 			next.Files[w.rel] = w.size
 		}
 	}

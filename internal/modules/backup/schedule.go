@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -199,14 +200,20 @@ const (
 // (UTC wie in borg-hetzner, etwa 2026-11-29T03:00:00Z).
 const nowFormat = "2006-01-02T15:04:05Z"
 
+// nowGlob trifft genau eine Zeit in nowFormat. borg-hetzner schreibt dasselbe Format, seine
+// Archive bleiben also erfasst.
+var nowGlob = regexp.MustCompile("[0-9]").ReplaceAllLiteralString(nowFormat, "[0-9]")
+
 func archiveName(tmpl, folder, plan string, now time.Time) string {
 	r := strings.NewReplacer("{folder}", safeArchivePart(folder), "{plan}", safeArchivePart(plan),
 		"{now}", now.UTC().Format(nowFormat))
 	return r.Replace(tmpl)
 }
 
-// archiveGlob ist das Muster für borg prune: nur Archive dieses Plans und Ordners, {now} wird
-// zu "*". Sonderzeichen der Namen werden maskiert.
+// archiveGlob ist das Muster für borg prune: nur Archive dieses Plans und Ordners. {now} wird zum
+// genauen Zeitmuster, nie zu "*": sonst träfe "Daten-*" auch "Daten-NAS-..." eines anderen Plans
+// im selben Repository. Sonderzeichen der Namen werden maskiert. Checkpoints (Name plus
+// ".checkpoint") trifft es nicht; die löscht finishTarget.
 func archiveGlob(tmpl, folder, plan string) string {
 	const mark = "\x00NOW\x00"
 	s := strings.NewReplacer("{folder}", safeArchivePart(folder), "{plan}", safeArchivePart(plan), "{now}", mark).Replace(tmpl)
@@ -214,7 +221,7 @@ func archiveGlob(tmpl, folder, plan string) string {
 	for i, p := range parts {
 		parts[i] = escapeGlob(p)
 	}
-	return strings.Join(parts, "*")
+	return strings.Join(parts, nowGlob)
 }
 
 func safeArchivePart(s string) string {

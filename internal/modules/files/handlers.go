@@ -701,22 +701,32 @@ func (m *Module) relocate(ctx context.Context, v *Viewer, srcRoot *os.Root, src 
 	if err != nil {
 		m.log.Warn("linkers", "error", err)
 	}
-	if err := srcRoot.Rename(srcPath, dstPath); err != nil {
+	if err := m.renameRecorded(ctx, srcRoot, src, srcPath, dstPath); err != nil {
 		return err
 	}
-	// Ab hier läuft alles zu Ende, auch wenn die Aktion abgebrochen wird (ops.go): Platte und
-	// Datenbank müssen zusammenpassen.
+	// Ab hier läuft alles zu Ende, auch wenn die Aktion abgebrochen wird (ops.go).
 	ctx = context.WithoutCancel(ctx)
-	if err := m.moveRecords(ctx, src.ID, srcPath, dst.ID, dstPath); err != nil {
+	m.relinkAfterMove(ctx, v, dstRoot, dst, srcPath, dstPath, linkers)
+	m.reindex(dst, dstPath)
+	return nil
+}
+
+// renameRecorded benennt innerhalb eines Bereichs um, auf der Platte und in der Datenbank.
+func (m *Module) renameRecorded(ctx context.Context, root *os.Root, a Area, from, to string) error {
+	m.placeMu.RLock()
+	defer m.placeMu.RUnlock()
+	if err := root.Rename(from, to); err != nil {
+		return err
+	}
+	// Auch wenn die Anfrage abbricht: Platte und Datenbank müssen zusammenpassen.
+	if err := m.moveRecords(context.WithoutCancel(ctx), a.ID, from, a.ID, to); err != nil {
 		// Datenbank und Platte dürfen nicht auseinanderlaufen: sonst zeigten Rechte und
 		// Freigaben weiter auf den alten Namen, und ein später dort angelegter Eintrag erbte sie.
-		if back := srcRoot.Rename(dstPath, srcPath); back != nil {
+		if back := root.Rename(to, from); back != nil {
 			m.log.Error("move back after database error", "error", back)
 		}
 		return err
 	}
-	m.relinkAfterMove(ctx, v, dstRoot, dst, srcPath, dstPath, linkers)
-	m.reindex(dst, dstPath)
 	return nil
 }
 
@@ -1037,6 +1047,8 @@ func (m *Module) moveToTrash(ctx context.Context, root *os.Root, a Area, clean s
 		// Ohne Platz für die Notiz muss Löschen trotzdem gehen.
 		m.log.Warn("trash note", "area", a.ID, "error", fsErrDetail(err))
 	}
+	m.placeMu.RLock()
+	defer m.placeMu.RUnlock()
 	if err := root.Rename(clean, dst); err != nil {
 		root.Remove(note)
 		return err

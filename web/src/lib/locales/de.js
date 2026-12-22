@@ -2808,6 +2808,7 @@ export default {
   'error.mail2pdf_missing': "Die Umwandlung in PDF fehlt auf dem Server (Python und WeasyPrint).",
   'error.invalid_action': "Diese Aktion passt nicht zur Mail.",
   'error.invalid_invite_mailbox': "Über dieses Postfach lassen sich keine Einladungen senden (SMTP fehlt).",
+  'error.series_day': "Diese Wiederholung lässt sich nicht auf einen anderen Tag verschieben. Ändere nur diesen Termin oder die Wiederholung selbst.",
   'error.not_organizer': "Du bist nicht Organisator dieses Termins und kannst keine Einladungen senden.",
   'error.invites_unavailable': "Einladungen per Mail sind nicht verfügbar.",
   'error.invalid_invite': "Die Einladung ist nicht lesbar.",

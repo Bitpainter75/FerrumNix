@@ -265,8 +265,7 @@ func (m *Module) handleToInbox(w http.ResponseWriter, r *http.Request) {
 			if _, err := selectFolder(pc, req.Folder, false); err != nil {
 				return err
 			}
-			_, err := pc.client.Move(imap.UIDSetNum(imap.UID(req.UID)), req.MoveTo).Wait()
-			return err
+			return files.MoveMails(pc.client, imap.UIDSetNum(imap.UID(req.UID)), req.MoveTo)
 		})
 		m.forgetSync(key.account) // Liste neu abgleichen (sync.go)
 		if err != nil {

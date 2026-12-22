@@ -181,8 +181,8 @@ func (m *Module) runIntake(ctx context.Context) (int, error) {
 			continue
 		}
 		done++
-		if d.InboxID != 0 && d.Status == "inbox" {
-			perInbox[d.InboxID]++
+		if cur, err := m.docByID(ctx, d.ID); err == nil && cur.InboxID != 0 && cur.Status == "inbox" {
+			perInbox[cur.InboxID]++
 		}
 	}
 	// Prüfsummen älterer Dokumente nach und nach nachtragen (für die Erkennung von Dubletten).
@@ -302,8 +302,15 @@ var errDocLater = errors.New("document later")
 
 // processDoc bringt ein wartendes Dokument durch Texterkennung, Datumserkennung und Regeln.
 // Abgelegte Dokumente (erneuter Versuch einer gescheiterten Texterkennung) bekommen nur die
-// Texterkennung; ihr Vorschlag und ihre Angaben bleiben unberührt.
+// Texterkennung; ihr Vorschlag und ihre Angaben bleiben unberührt. Der Lauf hält die Datei nicht
+// fest: jemand kann das Dokument währenddessen ablegen, umbenennen, ändern oder löschen. Deshalb
+// gilt vor jedem Schreiben der Stand der Datenbank, nie der zu Beginn gelesene.
 func (m *Module) processDoc(ctx context.Context, d docRow) error {
+	// Die Liste des Laufs kann Minuten alt sein.
+	d, err := m.waitingDoc(ctx, d.ID, "")
+	if err != nil {
+		return err
+	}
 	a, err := m.areas.Get(ctx, d.AreaID)
 	if err != nil {
 		return err
@@ -332,10 +339,11 @@ func (m *Module) processDoc(ctx context.Context, d docRow) error {
 			return errDocLater
 		}
 		if inInbox {
-			_, err := m.db.ExecContext(ctx, "DELETE FROM documents WHERE id = ? AND trash_id IS NULL", d.ID)
+			_, err := m.dropDocWithoutFile(ctx, root, d.ID, a.ID, d.Path)
 			return err
 		}
-		_, err := m.db.ExecContext(ctx, "UPDATE documents SET ocr_state = 'skipped', ocr_error = '', ocr_error_detail = '' WHERE id = ?", d.ID)
+		_, err := m.db.ExecContext(ctx, "UPDATE documents SET ocr_state = 'skipped', ocr_error = '', ocr_error_detail = '' WHERE id = ? AND area_id = ? AND path = ?",
+			d.ID, a.ID, d.Path)
 		return err
 	}
 	// Dubletten: Prüfsumme der Datei, wie sie gekommen ist (vor der Texterkennung).
@@ -353,11 +361,14 @@ func (m *Module) processDoc(ctx context.Context, d docRow) error {
 	if m.ocrPath != "" && m.ocrEnabled(ctx) && !isTextDoc(d.Path) && hold {
 		state = "waiting"
 	} else if m.ocrPath != "" && m.ocrEnabled(ctx) && !isTextDoc(d.Path) {
-		newPath, err := m.ocrDoc(ctx, root, a, d)
+		err := m.ocrDoc(ctx, root, a, d)
 		if err != nil && ctx.Err() != nil {
 			// Beim Beenden abgebrochen: das Dokument bleibt wartend und kommt beim nächsten Lauf
 			// dran, statt als gescheitert zu gelten.
 			return ctx.Err()
+		}
+		if errors.Is(err, errDocLater) {
+			return err
 		}
 		if err != nil {
 			state = "failed"
@@ -371,13 +382,26 @@ func (m *Module) processDoc(ctx context.Context, d docRow) error {
 			}
 		} else {
 			state = "done"
-			p = newPath
 		}
 	}
 
+	// Ab hier zählt, wo das Dokument jetzt liegt und ob es noch im Eingang ist.
+	if d, err = m.waitingDoc(ctx, d.ID, d.OCR); err != nil {
+		return err
+	}
+	if d.AreaID != a.ID {
+		if a, err = m.areas.Get(ctx, d.AreaID); err != nil {
+			return err
+		}
+	}
+	p = d.Path
+	inInbox = d.Status == "inbox"
 	if !inInbox {
-		if _, err := m.db.ExecContext(ctx, `UPDATE documents SET path = ?, ocr_state = ?, ocr_error = ?, ocr_error_detail = ?
-			WHERE id = ?`, p, state, ocrCode, ocrDetail, d.ID); err != nil {
+		if state == "waiting" {
+			return errDocLater
+		}
+		if _, err := m.db.ExecContext(ctx, `UPDATE documents SET ocr_state = ?, ocr_error = ?, ocr_error_detail = ?
+			WHERE id = ? AND trash_id IS NULL`, state, ocrCode, ocrDetail, d.ID); err != nil {
 			return err
 		}
 		m.reindex(a, p)
@@ -430,43 +454,89 @@ func (m *Module) processDoc(ctx context.Context, d docRow) error {
 	// Eingangskarte. Angaben, die noch dem bisherigen Vorschlag entsprechen, folgen dem neuen
 	// (erneut verarbeiten); was jemand von Hand geändert hat, bleibt. Die Ausdrücke rechts lesen
 	// die alten Werte der Zeile.
-	if _, err := m.db.ExecContext(ctx, `UPDATE documents SET
+	// Nur solange es noch dort im Eingang liegt, wo der Text gelesen wurde; sonst später.
+	res, err := m.db.ExecContext(ctx, `UPDATE documents SET
 		title = CASE WHEN title = '' OR title = sug_title THEN ? ELSE title END,
 		correspondent_id = CASE WHEN ifnull(correspondent_id, 0) = 0 OR correspondent_id = sug_correspondent_id
 			THEN (SELECT id FROM correspondents WHERE id = ?) ELSE correspondent_id END,
 		doc_date = CASE WHEN doc_date = '' OR doc_date = sug_date THEN ? ELSE doc_date END,
 		doc_type_id = CASE WHEN ifnull(doc_type_id, 0) = 0 OR doc_type_id = sug_doc_type_id
-			THEN (SELECT id FROM doc_types WHERE id = ?) ELSE doc_type_id END
-		WHERE id = ?`, sug.Title, sug.CorrespondentID, sug.Date, sug.DocTypeID, d.ID); err != nil {
-		return err
-	}
-	if _, err := m.db.ExecContext(ctx, `UPDATE documents SET path = ?, ocr_state = ?, ocr_error = ?, ocr_error_detail = ?,
-		sug_title = ?, sug_correspondent_id = ?,
+			THEN (SELECT id FROM doc_types WHERE id = ?) ELSE doc_type_id END,
+		ocr_state = ?, ocr_error = ?, ocr_error_detail = ?, sug_title = ?, sug_correspondent_id = ?,
 		sug_tag_ids = ?, sug_date = ?, sug_target_area_id = ?, sug_target_path = ?, sug_rule_ids = ?, sug_storage_path_id = ?,
 		sug_doc_type_id = ?, sug_date_file = ?
-		WHERE id = ?`,
-		p, state, ocrCode, ocrDetail, sug.Title, sug.CorrespondentID, joinIDs(sug.TagIDs), sug.Date, sug.TargetAreaID, sug.TargetPath,
-		joinIDs(sug.RuleIDs), sug.StoragePathID, nullID(sug.DocTypeID), fromFile, d.ID); err != nil {
+		WHERE id = ? AND trash_id IS NULL AND status = 'inbox' AND area_id = ? AND path = ? AND ocr_state = ?`,
+		sug.Title, sug.CorrespondentID, sug.Date, sug.DocTypeID,
+		state, ocrCode, ocrDetail, sug.Title, sug.CorrespondentID, joinIDs(sug.TagIDs), sug.Date, sug.TargetAreaID, sug.TargetPath,
+		joinIDs(sug.RuleIDs), sug.StoragePathID, nullID(sug.DocTypeID), fromFile, d.ID, a.ID, p, d.OCR)
+	if err != nil {
 		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return errDocLater
 	}
 	m.reindex(a, p)
 	return nil
 }
 
-// ocrDoc macht ein Dokument per ocrmypdf durchsuchbar und gibt den Pfad des Ergebnisses
-// zurück. Eine PDF bleibt in der Vorgabe unverändert, ihr erkannter Text kommt nur in die
-// Datenbank (cfg.docs.ocrPdfMode); mit pdfLayer wird sie an ihrem Platz ersetzt; aus einem Bild entsteht ein neues PDF mit
-// freiem Namen daneben, das Bild geht in den Papierkorb.
-func (m *Module) ocrDoc(ctx context.Context, root *os.Root, a Area, d docRow) (string, error) {
-	p, err := m.ocrDocRun(ctx, root, a, d)
-	if err != nil && ctx.Err() == nil && !isImageDoc(d.Path) && m.hasTextLayer(ctx, root, d.Path) {
+// waitingDoc liest ein wartendes Dokument neu; errDocLater, wenn es inzwischen gelöscht ist oder
+// nicht mehr so wartet (ocr: der erwartete Zustand, leer für jeden wartenden).
+func (m *Module) waitingDoc(ctx context.Context, id int64, ocr string) (docRow, error) {
+	d, err := m.docByID(ctx, id)
+	if errors.Is(err, errNotADocument) || err == nil && d.OCR != ocr && (ocr != "" || d.OCR != "pending" && d.OCR != "queued") {
+		return docRow{}, errDocLater
+	}
+	return d, err
+}
+
+// ocrSource sagt, wo die Datei eines Dokuments jetzt liegt, wenn das Ergebnis der Texterkennung
+// noch zu ihr gehört: im selben Bereich und seit sig (fileSig) unverändert. Sonst errDocLater, ein
+// späterer Lauf erkennt sie neu. Zum Schreiben daneben placeMu halten.
+func (m *Module) ocrSource(ctx context.Context, root *os.Root, a Area, id int64, sig string) (string, error) {
+	d, err := m.waitingDoc(ctx, id, "")
+	if err != nil {
+		return "", err
+	}
+	if d.AreaID != a.ID {
+		return "", errDocLater
+	}
+	if st, err := root.Lstat(d.Path); err != nil || fileSig(st) != sig {
+		return "", errDocLater
+	}
+	return d.Path, checkNoSymlink(root, d.Path)
+}
+
+// ocrDoc macht ein Dokument per ocrmypdf durchsuchbar. Eine PDF bleibt in der Vorgabe
+// unverändert, ihr erkannter Text kommt nur in die Datenbank (cfg.docs.ocrPdfMode); mit pdfLayer
+// wird sie an ihrem Platz ersetzt; aus einem Bild entsteht ein neues PDF mit freiem Namen daneben,
+// das Bild geht in den Papierkorb. Hat sich die Datei währenddessen geändert, bleibt alles, wie
+// es ist (errDocLater).
+func (m *Module) ocrDoc(ctx context.Context, root *os.Root, a Area, d docRow) error {
+	st, err := root.Lstat(d.Path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return errDocLater // gerade verschoben oder gelöscht
+	}
+	if err != nil {
+		return err
+	}
+	sig := fileSig(st)
+	err = m.ocrDocRun(ctx, root, a, d, sig)
+	if err == nil || ctx.Err() != nil || errors.Is(err, errDocLater) {
+		return err
+	}
+	// Auch ein Fehlschlag gilt nur für die Datei, wie sie jetzt noch ist.
+	p, serr := m.ocrSource(ctx, root, a, d.ID, sig)
+	if errors.Is(serr, errDocLater) {
+		return serr
+	}
+	if serr == nil && !isImageDoc(p) && m.hasTextLayer(ctx, root, p) {
 		// Die Texterkennung scheiterte (verschlüsselt, kaputte Struktur), die PDF hat aber schon
 		// eine Textebene: die reicht für Suche, Datum und Regeln, die Datei bleibt, wie sie ist.
 		code, _ := classifyOCRError(err, false)
 		m.log.Info("ocr fallback to text layer", "area", a.ID, "document", d.ID, "reason", code)
-		return d.Path, nil
+		return nil
 	}
-	return p, err
+	return err
 }
 
 // hasTextLayer sagt, ob die PDF p schon Text trägt (pdftotext).
@@ -482,9 +552,9 @@ func (m *Module) hasTextLayer(ctx context.Context, root *os.Root, p string) bool
 	return strings.TrimSpace(m.index.pdfText(ctx, f)) != ""
 }
 
-func (m *Module) ocrDocRun(ctx context.Context, root *os.Root, a Area, d docRow) (string, error) {
+func (m *Module) ocrDocRun(ctx context.Context, root *os.Root, a Area, d docRow, sig string) error {
 	if !isImageDoc(d.Path) && m.ocrKeepPDF(ctx) {
-		return m.ocrKeep(ctx, root, a, d, false)
+		return m.ocrKeep(ctx, root, a, d, sig, false)
 	}
 	// PNG mit Transparenz nimmt ocrmypdf (img2pdf) nicht: wie WebP und Co. erst auf weißen
 	// Grund setzen.
@@ -495,9 +565,9 @@ func (m *Module) ocrDocRun(ctx context.Context, root *os.Root, a Area, d docRow)
 		// Rechten), entsteht aus einem Bild keine PDF daneben; dann wenigstens den Text erkennen
 		// und das Bild lassen, wie es ist.
 		if _, code, ok := fsErrorCode(err); ok && code == "fs_denied" && !conv {
-			return m.ocrKeep(ctx, root, a, d, true)
+			return m.ocrKeep(ctx, root, a, d, sig, true)
 		}
-		return "", err
+		return err
 	}
 	var in *os.File
 	var err error
@@ -506,7 +576,7 @@ func (m *Module) ocrDocRun(ctx context.Context, root *os.Root, a Area, d docRow)
 		// Zwischendatei liegt in .ferrumnix/tmp und geht danach weg.
 		conv, cerr := m.convertForOCR(ctx, root, d.Path)
 		if cerr != nil {
-			return "", cerr
+			return cerr
 		}
 		defer root.Remove(conv)
 		in, err = root.Open(conv)
@@ -514,13 +584,13 @@ func (m *Module) ocrDocRun(ctx context.Context, root *os.Root, a Area, d docRow)
 		in, err = openForTool(root, d.Path)
 	}
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer in.Close()
 	tmp := tmpDir + "/" + randomName()
 	out, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
 	if err != nil {
-		return "", err
+		return err
 	}
 	octx, cancel := context.WithTimeout(ctx, ocrTimeout)
 	defer cancel()
@@ -548,39 +618,52 @@ func (m *Module) ocrDocRun(ctx context.Context, root *os.Root, a Area, d docRow)
 	}
 	if err != nil {
 		root.Remove(tmp)
-		return "", err
+		return err
 	}
 
-	if !isImageDoc(d.Path) {
-		if err := checkNoSymlink(root, d.Path); err != nil {
-			root.Remove(tmp)
-			return "", err
-		}
-		if err := root.Rename(tmp, d.Path); err != nil {
-			m.logRenameFailure(root, d, tmp, d.Path)
-			root.Remove(tmp)
-			return "", err
-		}
-		return d.Path, nil
-	}
+	return m.placeOCR(ctx, root, a, d, tmp, sig)
+}
 
-	parent := parentOf(d.Path)
-	name := uniqueName(baseTitle(lastSegment(d.Path))+".pdf", func(n string) bool { return exists(root, join(parent, n)) })
-	dst := join(parent, name)
-	if err := root.Rename(tmp, dst); err != nil {
-		m.logRenameFailure(root, d, tmp, dst)
-		root.Remove(tmp)
-		return "", err
+// placeOCR setzt das Ergebnis tmp an die Stelle der PDF bzw. neben das Bild, und zwar dort, wo die
+// Datei jetzt liegt. tmp ist danach weg.
+func (m *Module) placeOCR(ctx context.Context, root *os.Root, a Area, d docRow, tmp, sig string) error {
+	defer root.Remove(tmp)
+	src, err := func() (string, error) {
+		m.placeMu.Lock()
+		defer m.placeMu.Unlock()
+		src, err := m.ocrSource(ctx, root, a, d.ID, sig)
+		if err != nil {
+			return "", err
+		}
+		if !isImageDoc(src) {
+			if err := root.Rename(tmp, src); err != nil {
+				m.logRenameFailure(root, d, tmp, src)
+				return "", err
+			}
+			return src, nil
+		}
+		parent := parentOf(src)
+		name := uniqueName(baseTitle(lastSegment(src))+".pdf", func(n string) bool { return exists(root, join(parent, n)) })
+		dst := join(parent, name)
+		if err := putBack(root, tmp, dst); err != nil {
+			m.logRenameFailure(root, d, tmp, dst)
+			return "", err
+		}
+		// Das Dokument zeigt ab jetzt auf das PDF; erst danach geht das Bild in den Papierkorb,
+		// sonst nähme es den Dokumenteintrag mit.
+		if _, err := m.db.ExecContext(ctx, "UPDATE documents SET path = ? WHERE id = ?", dst, d.ID); err != nil {
+			root.Remove(dst)
+			return "", err
+		}
+		return src, nil
+	}()
+	if err != nil || !isImageDoc(src) {
+		return err
 	}
-	// Das Dokument zeigt ab jetzt auf das PDF; erst danach geht das Bild in den Papierkorb, sonst
-	// nähme es den Dokumenteintrag mit.
-	if _, err := m.db.ExecContext(ctx, "UPDATE documents SET path = ? WHERE id = ?", dst, d.ID); err != nil {
-		return "", err
-	}
-	if err := m.moveToTrash(ctx, root, a, d.Path, 0); err != nil {
+	if err := m.moveToTrash(ctx, root, a, src, 0); err != nil {
 		m.log.Warn("ocr: image to trash", "error", err)
 	}
-	return dst, nil
+	return nil
 }
 
 // ocrImageConverted wandelt ein Bild über convertForOCR um und erkennt es noch einmal; out wird
@@ -1055,11 +1138,27 @@ func (m *Module) dropOrphanInboxDocs(ctx context.Context, root *os.Root, in Inbo
 		if _, err := root.Lstat(it.p); !errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		if _, err := m.db.ExecContext(ctx, "DELETE FROM documents WHERE id = ? AND trash_id IS NULL", it.id); err != nil {
+		if _, err := m.dropDocWithoutFile(ctx, root, it.id, in.AreaID, it.p); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// dropDocWithoutFile entfernt ein Dokument, dessen Datei fehlt. Geprüft wird noch einmal unter
+// placeMu, sonst verlöre ein Dokument seinen Eintrag, das gerade umbenannt oder abgelegt wird.
+func (m *Module) dropDocWithoutFile(ctx context.Context, root *os.Root, id, areaID int64, p string) (bool, error) {
+	m.placeMu.Lock()
+	defer m.placeMu.Unlock()
+	if _, err := root.Lstat(p); !errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	res, err := m.db.ExecContext(ctx, "DELETE FROM documents WHERE id = ? AND trash_id IS NULL AND area_id = ? AND path = ?", id, areaID, p)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
 }
 
 // ocrTextOf liest den Text aus dem Ergebnis der Texterkennung (Feld, damit Tests ohne
@@ -1108,23 +1207,19 @@ func (m *Module) presetFromPath(ctx context.Context, id int64, inboxPath, p stri
 // Ergebnis von ocrmypdf geht in eine Zwischendatei unter data/cache, nicht in den Bereich, damit
 // die Texterkennung auch in Ordnern ohne Schreibrecht des Servers klappt (etwa Freigaben des NAS).
 // Nur der Text kommt in die Datenbank.
-func (m *Module) ocrKeep(ctx context.Context, root *os.Root, a Area, d docRow, image bool) (string, error) {
+func (m *Module) ocrKeep(ctx context.Context, root *os.Root, a Area, d docRow, sig string, image bool) error {
 	in, err := openForTool(root, d.Path)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer in.Close()
-	st, err := in.Stat()
-	if err != nil {
-		return "", err
-	}
 	dir := filepath.Join(m.dataDir(), "cache", "ocr")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
+		return err
 	}
 	out, err := os.CreateTemp(dir, "ocr-*.pdf")
 	if err != nil {
-		return "", err
+		return err
 	}
 	tmp := out.Name()
 	defer os.Remove(tmp)
@@ -1144,29 +1239,33 @@ func (m *Module) ocrKeep(ctx context.Context, root *os.Root, a Area, d docRow, i
 		err = cerr
 	}
 	if err != nil {
-		return "", err
+		return err
 	}
 	res, err := os.Open(tmp)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer res.Close()
 	head := make([]byte, 5)
 	if _, err := io.ReadFull(res, head); err != nil || !bytes.Equal(head, []byte("%PDF-")) {
-		return "", errOCRNotPDF
+		return errOCRNotPDF
 	}
 	if _, err := res.Seek(0, io.SeekStart); err != nil {
-		return "", err
+		return err
 	}
 	text := m.ocrTextOf(ctx, res)
-	if _, err := m.db.ExecContext(ctx, "UPDATE documents SET ocr_text = ?, ocr_sig = ? WHERE id = ?", text, fileSig(st), d.ID); err != nil {
-		return "", err
+	p, err := m.ocrSource(ctx, root, a, d.ID, sig)
+	if err != nil {
+		return err
+	}
+	if _, err := m.db.ExecContext(ctx, "UPDATE documents SET ocr_text = ?, ocr_sig = ? WHERE id = ?", text, sig, d.ID); err != nil {
+		return err
 	}
 	// Die Datei ist dieselbe; damit die Suche den neuen Text bekommt, liest der Index ihn neu.
-	if _, err := m.db.ExecContext(ctx, "UPDATE files SET text_state = ? WHERE area_id = ? AND path = ?", textPending, a.ID, d.Path); err != nil {
-		return "", err
+	if _, err := m.db.ExecContext(ctx, "UPDATE files SET text_state = ? WHERE area_id = ? AND path = ?", textPending, a.ID, p); err != nil {
+		return err
 	}
-	return d.Path, nil
+	return nil
 }
 
 // areaAvailable sagt, ob ein Bereich wirklich da ist: seine Wurzel hat mindestens einen Eintrag.
@@ -1205,7 +1304,7 @@ func (m *Module) dropMissingDocs(ctx context.Context) error {
 		all = append(all, it)
 	}
 	rows.Close()
-	var missing []int64
+	missing := 0
 	var root *os.Root
 	cur, ok := int64(-1), false
 	for _, it := range all {
@@ -1229,19 +1328,21 @@ func (m *Module) dropMissingDocs(ctx context.Context) error {
 			continue
 		}
 		if _, err := root.Lstat(it.p); errors.Is(err, fs.ErrNotExist) {
-			missing = append(missing, it.id)
+			gone, err := m.dropDocWithoutFile(ctx, root, it.id, it.area, it.p)
+			if err != nil {
+				root.Close()
+				return err
+			}
+			if gone {
+				missing++
+			}
 		}
 	}
 	if root != nil {
 		root.Close()
 	}
-	for _, id := range missing {
-		if _, err := m.db.ExecContext(ctx, "DELETE FROM documents WHERE id = ? AND trash_id IS NULL", id); err != nil {
-			return err
-		}
-	}
-	if len(missing) > 0 {
-		m.log.Info("documents without file removed", "count", len(missing))
+	if missing > 0 {
+		m.log.Info("documents without file removed", "count", missing)
 	}
 	return nil
 }
