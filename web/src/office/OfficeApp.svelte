@@ -14,6 +14,7 @@
   import { fileUrl, routeFor, parentPath } from '../lib/files.js'
   import { formatDateTime, formatBytes } from '../lib/format.js'
   import { listVersions, restoreVersion } from '../lib/wiki.js'
+  import { createSaveState } from '../lib/savestate.js'
   import { officeMsg, embeddedOffice } from '../lib/officemsg.js'
   import { parseOfficeQuery, officeInfo, officePath, editState, saveOffice, copyName, officeIcon, officeSaveAs, isDiagramKind } from '../lib/office.js'
   import Icon from '../views/Icon.svelte'
@@ -46,6 +47,7 @@
   let engineReady = $state(false)
   let etag = ''
   let dirty = $state(false)
+  const changes = createSaveState()
   let saving = $state(false)
   let message = $state('')
   // loadError: der Editor konnte die Datei nicht laden (etwa eine Datei, die die Umwandlung
@@ -106,12 +108,15 @@
   }
 
   function ondirty() {
-    if (editable) dirty = true
+    if (!editable) return
+    changes.change()
+    dirty = true
   }
 
   // Neu laden: der Editor entsteht neu aus dem Stand auf dem Server.
   async function reload() {
     loadError = ''
+    changes.reset()
     dirty = false
     engineReady = false
     message = ''
@@ -119,7 +124,21 @@
     engineKey++
   }
 
-  async function save() {
+  // running: das laufende Speichern; Schließen wartet darauf, statt es abzubrechen.
+  let running = null
+  function save() {
+    if (saving) return running
+    running = saveNow()
+    return running
+  }
+
+  // mayClose: nach einem laufenden Speichern ist nichts mehr offen, sonst Rückfrage.
+  async function mayClose() {
+    await running
+    return !dirty || askConfirm(t('office.discard'), { danger: true })
+  }
+
+  async function saveNow() {
     if (!editable || saving || !engineReady || !engine) return
     // Altes Format: nie zurückschreiben, sondern als neue Datei im modernen Format daneben (bei CSV
     // wahlweise als CSV überschreiben, nur das erste Blatt). Danach ist die neue Datei geöffnet.
@@ -141,7 +160,9 @@
     message = ''
     try {
       const target = asCsv ? 'csv' : saveAs ? info.saveAs.slice(1) : info.name.split('.').pop().toLowerCase()
-      const { body, format } = await engine.content(target)
+      let mark = null
+      const { body, format } = await engine.content(target, () => (mark = changes.mark()))
+      mark ??= changes.mark()
       if (saveAs) {
         const res = await saveOffice(info.area, info.path, { body, format, mode: 'copy', name: saveAs })
         history.replaceState(null, '', officePath(info.area, res.path))
@@ -160,7 +181,9 @@
         const res = await saveOffice(info.area, info.path, { body, format, etag })
         etag = res.etag
       }
-      dirty = false
+      // Was seit dem herausgegebenen Stand dazukam, ist noch nicht gespeichert.
+      changes.saved(mark)
+      dirty = changes.dirty
       tell('fnx-office-saved')
       message = t('office.saved')
       setTimeout(() => {
@@ -196,7 +219,7 @@
   }
 
   async function back() {
-    if (dirty && !(await askConfirm(t('office.discard'), { danger: true }))) return
+    if (!(await mayClose())) return
     leaving = true
     if (embedded) tell('fnx-office-close')
     else location.href = folderUrl()
@@ -206,7 +229,7 @@
   // bleibt der Editor offen und die App legt ihren Verlaufseintrag neu an.
   async function onmessage(e) {
     if (!embedded || e.source !== window.parent || officeMsg(e, location.origin) !== 'fnx-office-request-close') return
-    if (dirty && !(await askConfirm(t('office.discard'), { danger: true }))) {
+    if (!(await mayClose())) {
       tell('fnx-office-stay')
       return
     }
@@ -223,7 +246,7 @@
   }
 
   async function restore(v) {
-    if (dirty && !(await askConfirm(t('office.discard'), { danger: true }))) return
+    if (!(await mayClose())) return
     if (!(await askConfirm(t('office.restoreConfirm', { date: formatDateTime(new Date(v.createdAt * 1000).toISOString()) })))) return
     try {
       await restoreVersion(v.id, etag)

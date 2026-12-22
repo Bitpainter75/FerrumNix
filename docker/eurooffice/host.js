@@ -526,13 +526,15 @@
     return out
   }
 
-  function exportFile(format) {
+  // onsnapshot läuft, sobald der Stand feststeht: spätere Änderungen fehlen in der Datei.
+  function exportFile(format, onsnapshot) {
     const id = ++exportSeq
     return new Promise((resolve, reject) => {
       exporting.set(id, { resolve, reject })
       toFrame({ type: 'export', id })
       setTimeout(() => exporting.delete(id) && reject(new Error('eo_export_timeout')), 60000)
     }).then(async (r) => {
+      onsnapshot()
       const to = targets.includes(format) ? format : doc.ext
       // CSV schreibt x2t als UTF-8 mit dem erkannten Trennzeichen (nur das erste Blatt).
       const csv = to === 'csv' ? { encoding: 46, delimiter: doc.csv?.delimiter || 2 } : null
@@ -611,7 +613,7 @@
           user: { id: String(m.user?.id ?? '1').slice(0, 40), name: String(m.user?.name ?? '').slice(0, 100) },
         })
       } else if (m.type === 'export' && doc && Number.isInteger(m.id)) {
-        const data = await exportFile(typeof m.format === 'string' ? m.format : '')
+        const data = await exportFile(typeof m.format === 'string' ? m.format : '', () => post({ type: 'snapshot', id: m.id }))
         post({ type: 'file', id: m.id, bytes: data.buffer }, [data.buffer])
       } else if (m.type === 'setEditable' && doc) {
         try {

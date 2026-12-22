@@ -9,6 +9,8 @@ describe('checkHostMessage', () => {
     expect(checkHostMessage(ev({ fnx: 'eo', type: 'hello' }), frame)).toEqual({ type: 'hello' })
     expect(checkHostMessage(ev({ fnx: 'eo', type: 'dirty', extra: 1 }), frame)).toEqual({ type: 'dirty' })
     expect(checkHostMessage(ev({ fnx: 'eo', type: 'save', id: 1 }), frame)).toEqual({ type: 'save' })
+    expect(checkHostMessage(ev({ fnx: 'eo', type: 'snapshot', id: 1 }), frame)).toEqual({ type: 'snapshot', id: 1 })
+    expect(checkHostMessage(ev({ fnx: 'eo', type: 'snapshot' }), frame)).toBeNull()
     const b = new ArrayBuffer(4)
     expect(checkHostMessage(ev({ fnx: 'eo', type: 'file', id: 3, bytes: b }), frame)).toEqual({ type: 'file', id: 3, bytes: b })
     expect(checkHostMessage(ev({ fnx: 'eo', type: 'ready', timing: { docReady: 12.4, x: 'y' } }), frame).timing).toEqual({ converted: null, appReady: null, docReady: 12 })
