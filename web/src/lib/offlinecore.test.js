@@ -9,7 +9,7 @@ import {
   shellVersion,
   dataCacheName,
   queueOutcome,
-  flushEntries,
+  enqueue,
   pickFiles,
   staleUrls,
   itemId,
@@ -130,22 +130,18 @@ describe('write queue', () => {
     expect(queueOutcome(503)).toBe('retry')
   })
 
-  it('sends in order and stops at the first retry', async () => {
-    const seen = []
-    const statuses = { a: 200, b: 404, c: 503, d: 200 }
-    const r = await flushEntries(['a', 'b', 'c', 'd'], async (e) => {
-      seen.push(e)
-      return statuses[e]
-    })
-    expect(seen).toEqual(['a', 'b', 'c'])
-    expect(r).toEqual({ remaining: ['c', 'd'], sent: 1, dropped: 1 })
+  it('keeps what an expired session turned away', () => {
+    expect(queueOutcome(401)).toBe('retry')
+    expect(queueOutcome(403)).toBe('drop')
   })
 
-  it('keeps everything on a network error', async () => {
-    const r = await flushEntries(['a', 'b'], async () => {
-      throw new TypeError('offline')
-    })
-    expect(r.remaining).toEqual(['a', 'b'])
+  it('replaces an older state of the same target only', () => {
+    const put = (path, book, n) => ({ method: 'PUT', path, body: { area: 1, path: book, n } })
+    const post = { method: 'POST', path: '/marks', body: { area: 1, path: 'a' } }
+    let list = [put('/progress', 'a', 1), put('/progress', 'b', 1), post]
+    list = enqueue(list, put('/progress', 'a', 2))
+    list = enqueue(list, post)
+    expect(list).toEqual([put('/progress', 'b', 1), post, put('/progress', 'a', 2), post])
   })
 })
 

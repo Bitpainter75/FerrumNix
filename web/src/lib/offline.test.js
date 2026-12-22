@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { queueWrite, readQueue, flushQueue, offlineSupported, mailOfflineFolders, setMailOfflineFolders, _setUserForTests } from './offline.js'
+import { queueWrite, readQueue, flushQueue, offlineSupported, mailOfflineFolders, setMailOfflineFolders, writeOrQueue, pendingBody, _setUserForTests } from './offline.js'
 
 function memoryStorage() {
   const m = new Map()
@@ -20,6 +20,8 @@ describe('offline support', () => {
     expect(offlineSupported({ isSecureContext: true, caches: {}, navigator: { serviceWorker: {} } })).toBe(true)
   })
 })
+
+const me = async () => '7'
 
 describe('write queue per account', () => {
   let store
@@ -44,11 +46,11 @@ describe('write queue per account', () => {
     const r = await flushQueue(store, async (e) => {
       sent.push(e.path)
       return e.path === '/b' ? 502 : 200
-    })
+    }, me)
     expect(sent).toEqual(['/a', '/b'])
     expect(r).toEqual({ sent: 1, dropped: 0, remaining: 2 })
     expect(readQueue(store).map((e) => e.path)).toEqual(['/b', '/c'])
-    const r2 = await flushQueue(store, async () => 204)
+    const r2 = await flushQueue(store, async () => 204, me)
     expect(r2.sent).toBe(2)
     expect(readQueue(store)).toEqual([])
     expect(store.size).toBe(0)
@@ -56,9 +58,84 @@ describe('write queue per account', () => {
 
   it('drops entries the server rejects', async () => {
     queueWrite('PUT', '/gone', null, store)
-    const r = await flushQueue(store, async () => 404)
+    const r = await flushQueue(store, async () => 404, me)
     expect(r.dropped).toBe(1)
     expect(readQueue(store)).toEqual([])
+  })
+})
+
+describe('waiting writes', () => {
+  const url = '/m/files/books/progress'
+  const at = (fraction) => ({ area: 1, path: 'b.epub', fraction })
+  const sent = []
+  const sendWith = (status) => async (e) => (sent.push(e.body.fraction ?? e.path), typeof status === 'function' ? status(e) : status)
+  let store
+  beforeEach(() => {
+    store = memoryStorage()
+    sent.length = 0
+    _setUserForTests(7)
+  })
+
+  it('survive an expired session and go out after signing in again', async () => {
+    expect(await writeOrQueue('PUT', url, at(0.3), store, sendWith(401), me)).toEqual({ queued: true })
+    await flushQueue(store, sendWith(401), me)
+    expect(readQueue(store)).toHaveLength(1)
+    expect(await flushQueue(store, sendWith(204), me)).toEqual({ sent: 1, dropped: 0, remaining: 0 })
+  })
+
+  it('are never sent while someone else or nobody is signed in', async () => {
+    queueWrite('PUT', url, at(0.3), store)
+    await flushQueue(store, sendWith(204), async () => '8')
+    await flushQueue(store, sendWith(204), async () => { throw new Error('offline') })
+    expect(sent).toEqual([])
+    expect(readQueue(store)).toHaveLength(1)
+    _setUserForTests('')
+    expect(queueWrite('PUT', url, at(0.3), store)).toBe(0)
+  })
+
+  it('stop when signing out empties the queue meanwhile', async () => {
+    queueWrite('POST', '/a', {}, store)
+    queueWrite('POST', '/b', {}, store)
+    await flushQueue(store, async (e) => (sent.push(e.path), store.removeItem('fnx-queue-7'), 204), me)
+    expect(sent).toEqual(['/a'])
+    expect(readQueue(store)).toEqual([])
+  })
+
+  it('do not let an older reading position overwrite a newer one', async () => {
+    queueWrite('PUT', url, at(0.3), store)
+    await writeOrQueue('PUT', url, at(0.6), store, sendWith(204), me)
+    await flushQueue(store, sendWith(204), me)
+    expect(sent[sent.length - 1]).toBe(0.6)
+    expect(readQueue(store)).toEqual([])
+  })
+
+  it('drop a slow failed write when a newer one already arrived', async () => {
+    let fail
+    const slow = writeOrQueue('PUT', url, at(0.3), store, () => new Promise((_, no) => (fail = no)), me)
+    await writeOrQueue('PUT', url, at(0.6), store, sendWith(204), me)
+    fail(new TypeError('offline'))
+    expect(await slow).toEqual({ queued: false })
+    expect(readQueue(store)).toEqual([])
+  })
+
+  it('keep a newer position that comes in while the older one is on its way', async () => {
+    queueWrite('PUT', url, at(0.3), store)
+    let late
+    await flushQueue(store, async (e) => {
+      sent.push(e.body.fraction)
+      late ||= writeOrQueue('PUT', url, at(0.6), store, sendWith(204), me)
+      return 204
+    }, me)
+    await late
+    expect(sent).toEqual([0.3, 0.6])
+    expect(readQueue(store)).toEqual([])
+  })
+
+  it('tell the reader the latest unsent position', () => {
+    queueWrite('PUT', url, at(0.3), store)
+    queueWrite('PUT', url, at(0.6), store)
+    expect(pendingBody(url, { area: 1, path: 'b.epub' }, store).fraction).toBe(0.6)
+    expect(pendingBody(url, { area: 1, path: 'c.epub' }, store)).toBe(null)
   })
 })
 

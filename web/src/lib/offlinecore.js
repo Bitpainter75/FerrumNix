@@ -277,32 +277,25 @@ export function shellVersion(assets) {
 // --- Warteschlange für Schreibvorgänge, die offline entstehen (Lesestand, Markierungen) ---
 
 // queueOutcome entscheidet nach einem Sendeversuch: "done" (angekommen), "drop" (der Server
-// lehnt ab, ein neuer Versuch ändert nichts) oder "retry" (Netz weg oder Server gestört).
+// lehnt ab, ein neuer Versuch ändert nichts) oder "retry" (Netz weg, Server gestört oder Sitzung
+// abgelaufen: 401 gilt nicht dem Inhalt, nach der nächsten Anmeldung geht er durch).
 export function queueOutcome(status) {
   if (status >= 200 && status < 300) return 'done'
-  if (status >= 400 && status < 500 && status !== 408 && status !== 429) return 'drop'
+  if (status >= 400 && status < 500 && ![401, 408, 429].includes(status)) return 'drop'
   return 'retry'
 }
 
-// flushEntries sendet die Einträge der Reihe nach. send(entry) liefert den HTTP-Status oder
-// wirft bei Netzfehler. Beim ersten "retry" wird abgebrochen, damit die Reihenfolge erhalten
-// bleibt. Rückgabe: die noch offenen Einträge und wie viele gesendet bzw. verworfen wurden.
-export async function flushEntries(entries, send) {
-  let sent = 0
-  let dropped = 0
-  for (let i = 0; i < entries.length; i++) {
-    let status
-    try {
-      status = await send(entries[i])
-    } catch {
-      return { remaining: entries.slice(i), sent, dropped }
-    }
-    const o = queueOutcome(status)
-    if (o === 'retry') return { remaining: entries.slice(i), sent, dropped }
-    if (o === 'done') sent++
-    else dropped++
-  }
-  return { remaining: [], sent, dropped }
+// writeTarget: worauf ein Vorgang wirkt. Ein PUT ersetzt den ganzen Stand seines Ziels, von mehreren
+// zählt nur der jüngste; alles andere (etwa neue Markierungen) steht für sich ('').
+export function writeTarget({ method, path, body }) {
+  if (String(method).toUpperCase() !== 'PUT') return ''
+  return JSON.stringify([path, body?.area ?? null, body?.path ?? null])
+}
+
+// enqueue hängt einen Vorgang an und entfernt ältere, die er überholt.
+export function enqueue(list, entry) {
+  const target = writeTarget(entry)
+  return [...list.filter((e) => !target || writeTarget(e) !== target), entry]
 }
 
 // --- Ordner und Wikis ---
