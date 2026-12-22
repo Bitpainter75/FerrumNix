@@ -2687,6 +2687,7 @@ export default {
   'mailclient.compose.removeAttachment': "Eki kaldır",
   'mailclient.compose.uploadFailed': "Eklenemedi: {name}: {error}",
   'mailclient.compose.saveDraft': "Taslağı kaydet",
+  'mailclient.compose.saveFailed': "Taslak kaydedilemedi: {error}",
   'mailclient.compose.savedAt': "Taslak kaydedildi, saat {time}",
   'mailclient.compose.discard': "At",
   'mailclient.compose.discardAsk': "Bu posta atılsın mı? Kayıtlı taslak silinir.",

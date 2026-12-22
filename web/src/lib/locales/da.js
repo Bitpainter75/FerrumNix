@@ -2687,6 +2687,7 @@ export default {
   'mailclient.compose.removeAttachment': "Fjern vedhæftet fil",
   'mailclient.compose.uploadFailed': "Kunne ikke vedhæfte {name}: {error}",
   'mailclient.compose.saveDraft': "Gem kladde",
+  'mailclient.compose.saveFailed': "Kladden kunne ikke gemmes: {error}",
   'mailclient.compose.savedAt': "Kladde gemt kl. {time}",
   'mailclient.compose.discard': "Kassér",
   'mailclient.compose.discardAsk': "Kassér denne mail? En gemt kladde slettes.",

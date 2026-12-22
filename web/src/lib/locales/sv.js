@@ -2687,6 +2687,7 @@ export default {
   'mailclient.compose.removeAttachment': "Ta bort bilaga",
   'mailclient.compose.uploadFailed': "Det gick inte att bifoga {name}: {error}",
   'mailclient.compose.saveDraft': "Spara utkast",
+  'mailclient.compose.saveFailed': "Utkastet kunde inte sparas: {error}",
   'mailclient.compose.savedAt': "Utkastet sparades {time}",
   'mailclient.compose.discard': "Släng",
   'mailclient.compose.discardAsk': "Slänga det här meddelandet? Ett sparat utkast tas bort.",

@@ -2687,6 +2687,7 @@ export default {
   'mailclient.compose.removeAttachment': "Rimuovi allegato",
   'mailclient.compose.uploadFailed': "Impossibile allegare {name}: {error}",
   'mailclient.compose.saveDraft': "Salva bozza",
+  'mailclient.compose.saveFailed': "Impossibile salvare la bozza: {error}",
   'mailclient.compose.savedAt': "Bozza salvata alle {time}",
   'mailclient.compose.discard': "Scarta",
   'mailclient.compose.discardAsk': "Scartare questa email? Una bozza salvata viene eliminata.",

@@ -2687,6 +2687,7 @@ export default {
   'mailclient.compose.removeAttachment': "Quitar adjunto",
   'mailclient.compose.uploadFailed': "No se pudo adjuntar {name}: {error}",
   'mailclient.compose.saveDraft': "Guardar borrador",
+  'mailclient.compose.saveFailed': "No se pudo guardar el borrador: {error}",
   'mailclient.compose.savedAt': "Borrador guardado a las {time}",
   'mailclient.compose.discard': "Descartar",
   'mailclient.compose.discardAsk': "¿Descartar este correo? Se eliminará el borrador guardado.",

@@ -2687,6 +2687,7 @@ export default {
   'mailclient.compose.removeAttachment': "Poista liite",
   'mailclient.compose.uploadFailed': "Tiedostoa {name} ei voitu liittää: {error}",
   'mailclient.compose.saveDraft': "Tallenna luonnos",
+  'mailclient.compose.saveFailed': "Luonnosta ei voitu tallentaa: {error}",
   'mailclient.compose.savedAt': "Luonnos tallennettu klo {time}",
   'mailclient.compose.discard': "Hylkää",
   'mailclient.compose.discardAsk': "Hylätäänkö tämä viesti? Tallennettu luonnos poistetaan.",

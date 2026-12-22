@@ -2687,6 +2687,7 @@ export default {
   'mailclient.compose.removeAttachment': "Odebrat přílohu",
   'mailclient.compose.uploadFailed': "{name} nelze připojit: {error}",
   'mailclient.compose.saveDraft': "Uložit koncept",
+  'mailclient.compose.saveFailed': "Koncept se nepodařilo uložit: {error}",
   'mailclient.compose.savedAt': "Koncept uložen v {time}",
   'mailclient.compose.discard': "Zahodit",
   'mailclient.compose.discardAsk': "Zahodit tento e-mail? Uložený koncept se smaže.",

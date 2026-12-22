@@ -2687,6 +2687,7 @@ export default {
   'mailclient.compose.removeAttachment': "Fjern vedlegget",
   'mailclient.compose.uploadFailed': "Kunne ikke legge ved {name}: {error}",
   'mailclient.compose.saveDraft': "Lagre utkast",
+  'mailclient.compose.saveFailed': "Utkastet kunne ikke lagres: {error}",
   'mailclient.compose.savedAt': "Utkast lagret kl. {time}",
   'mailclient.compose.discard': "Forkast",
   'mailclient.compose.discardAsk': "Forkaste denne e-posten? Et lagret utkast slettes.",

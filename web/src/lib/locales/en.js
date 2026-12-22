@@ -2715,6 +2715,7 @@ export default {
   'mailclient.compose.removeAttachment': "Remove attachment",
   'mailclient.compose.uploadFailed': "Could not attach {name}: {error}",
   'mailclient.compose.saveDraft': "Save draft",
+  'mailclient.compose.saveFailed': "The draft could not be saved: {error}",
   'mailclient.compose.savedAt': "Draft saved at {time}",
   'mailclient.compose.discard': "Discard",
   'mailclient.compose.discardAsk': "Discard this mail? A saved draft is deleted.",

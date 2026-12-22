@@ -2687,6 +2687,7 @@ export default {
   'mailclient.compose.removeAttachment': "Retirer la pièce jointe",
   'mailclient.compose.uploadFailed': "Impossible de joindre {name} : {error}",
   'mailclient.compose.saveDraft': "Enregistrer le brouillon",
+  'mailclient.compose.saveFailed': "Le brouillon n'a pas pu être enregistré : {error}",
   'mailclient.compose.savedAt': "Brouillon enregistré à {time}",
   'mailclient.compose.discard': "Abandonner",
   'mailclient.compose.discardAsk': "Abandonner ce message ? Un brouillon enregistré sera supprimé.",

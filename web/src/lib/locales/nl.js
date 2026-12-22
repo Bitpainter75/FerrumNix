@@ -2687,6 +2687,7 @@ export default {
   'mailclient.compose.removeAttachment': "Bijlage verwijderen",
   'mailclient.compose.uploadFailed': "{name} kon niet worden bijgevoegd: {error}",
   'mailclient.compose.saveDraft': "Concept opslaan",
+  'mailclient.compose.saveFailed': "Het concept kon niet worden opgeslagen: {error}",
   'mailclient.compose.savedAt': "Concept opgeslagen om {time}",
   'mailclient.compose.discard': "Verwerpen",
   'mailclient.compose.discardAsk': "Deze mail verwerpen? Een opgeslagen concept wordt verwijderd.",

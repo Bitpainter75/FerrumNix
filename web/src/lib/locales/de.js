@@ -2714,6 +2714,7 @@ export default {
   'mailclient.compose.removeAttachment': "Anhang entfernen",
   'mailclient.compose.uploadFailed': "{name} ließ sich nicht anhängen: {error}",
   'mailclient.compose.saveDraft': "Entwurf speichern",
+  'mailclient.compose.saveFailed': "Der Entwurf konnte nicht gespeichert werden: {error}",
   'mailclient.compose.savedAt': "Entwurf gespeichert um {time}",
   'mailclient.compose.discard': "Verwerfen",
   'mailclient.compose.discardAsk': "Diese Mail verwerfen? Ein gespeicherter Entwurf wird gelöscht.",

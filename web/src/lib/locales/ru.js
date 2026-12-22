@@ -2687,6 +2687,7 @@ export default {
   'mailclient.compose.removeAttachment': "Удалить вложение",
   'mailclient.compose.uploadFailed': "Не удалось прикрепить {name}: {error}",
   'mailclient.compose.saveDraft': "Сохранить черновик",
+  'mailclient.compose.saveFailed': "Не удалось сохранить черновик: {error}",
   'mailclient.compose.savedAt': "Черновик сохранён в {time}",
   'mailclient.compose.discard': "Отменить",
   'mailclient.compose.discardAsk': "Отменить это письмо? Сохранённый черновик будет удалён.",

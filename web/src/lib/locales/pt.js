@@ -2687,6 +2687,7 @@ export default {
   'mailclient.compose.removeAttachment': "Remover anexo",
   'mailclient.compose.uploadFailed': "Não foi possível anexar {name}: {error}",
   'mailclient.compose.saveDraft': "Salvar rascunho",
+  'mailclient.compose.saveFailed': "Não foi possível salvar o rascunho: {error}",
   'mailclient.compose.savedAt': "Rascunho salvo às {time}",
   'mailclient.compose.discard': "Descartar",
   'mailclient.compose.discardAsk': "Descartar este e-mail? Um rascunho salvo será excluído.",

@@ -2687,6 +2687,7 @@ export default {
   'mailclient.compose.removeAttachment': "Usuń załącznik",
   'mailclient.compose.uploadFailed': "Nie udało się załączyć {name}: {error}",
   'mailclient.compose.saveDraft': "Zapisz wersję roboczą",
+  'mailclient.compose.saveFailed': "Nie udało się zapisać wersji roboczej: {error}",
   'mailclient.compose.savedAt': "Wersja robocza zapisana o {time}",
   'mailclient.compose.discard': "Odrzuć",
   'mailclient.compose.discardAsk': "Odrzucić tę wiadomość? Zapisana wersja robocza zostanie usunięta.",

@@ -12,7 +12,7 @@
   // Thunderbird); gespeichert wird alle 30 Sekunden, solange sich etwas geändert hat, und beim
   // Schließen. Anhänge werden sofort hochgeladen; beim Senden gehen nur ihre Nummern mit.
   import { hasSection } from '../../lib/navstate.svelte.js'
-  import { onMount, onDestroy, untrack } from 'svelte'
+  import { onMount, onDestroy, tick, untrack } from 'svelte'
   import Dialog from '../files/Dialog.svelte'
   import MoveDialog from '../files/MoveDialog.svelte'
   import DocPickerDialog from './DocPickerDialog.svelte'
@@ -22,7 +22,8 @@
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
   import { formatBytes } from '../../lib/format.js'
   import { mailErrorText } from '../../lib/mail.js'
-  import { createBackLayer, narrowScreen } from '../../lib/backlayer.js'
+  import { backLayerOnMount, narrowScreen } from '../../lib/backlayer.js'
+  import { saveBeforeClose } from '../../lib/draftclose.js'
   import {
     composeFrom,
     sendMail,
@@ -62,6 +63,8 @@
   let loading = $state(untrack(() => start.mode !== 'new'))
   let busy = $state(false)
   let error = $state('')
+  let saveError = ''
+  let errorBox = $state()
   let savedAt = $state(0)
   let dirty = $state(false)
   let ready = false
@@ -105,16 +108,13 @@
     text = '\n\n' + (sigT ? sigT + '\n' : '') + String(prefillText || '').replace(/^\n+/, '\n')
   }
 
-  // Handy: das Schreibfenster ist eine Ebene im Verlauf (lib/backlayer.js); die Zurück-Taste
-  // schließt es wie der Knopf Schließen, ungesicherte Änderungen werden also als Entwurf gespeichert.
-  // Während gesendet oder gespeichert wird, bleibt es offen.
-  const backLayer = createBackLayer(() => {
-    if (busy) backLayer.open()
-    else close()
-  })
+  // Handy: das Schreibfenster ist eine Ebene im Verlauf (lib/backlayer.js); die Zurück-Taste wirkt
+  // wie der Knopf Schließen. Der Eintrag steht vor close() wieder da: bleibt das Fenster offen (es
+  // wird gerade gesendet, oder der Entwurf ließ sich nicht speichern), wirkt sie erneut.
+  let leaveLayer = null
 
   onMount(async () => {
-    if (narrowScreen()) backLayer.open()
+    if (narrowScreen()) leaveLayer = backLayerOnMount(() => close())
     try {
       if (start.mode === 'new') {
         withSignature('', '')
@@ -157,7 +157,7 @@
   onDestroy(() => {
     clearInterval(timer)
     // Geschlossen über Senden, Verwerfen oder Schließen: den eigenen Eintrag zurücknehmen.
-    backLayer.close()
+    leaveLayer?.()
   })
 
   function body() {
@@ -186,14 +186,17 @@
 
   // Speichervorgänge laufen nacheinander: sonst schicken automatisches Speichern und Schließen
   // beide den alten Stand von draft mit, und im Entwürfe-Ordner bleiben zwei Fassungen.
+  // Ergebnis: ob der Entwurf jetzt gespeichert ist.
   let saving = null
+  let leaving = false // Senden oder Verwerfen läuft: kein Speichern und kein Schließen dazwischen
   async function save(quiet = false) {
-    if (loading) return
+    if (loading) return false
     while (saving) await saving
+    if (leaving) return false
     const p = saveNow(quiet)
     saving = p
     try {
-      await p
+      return await p
     } finally {
       if (saving === p) saving = null
     }
@@ -208,9 +211,12 @@
       draft = res.draft
       savedAt = Date.now()
       if (rev === at) dirty = false
-      if (!quiet) error = ''
+      // Auch das automatische Speichern nimmt die Meldung eines gescheiterten Speicherns weg.
+      if (!quiet || error === saveError) error = ''
+      return true
     } catch (err) {
-      if (!quiet) error = errorText(err)
+      if (!quiet) error = saveError = t('mailclient.compose.saveFailed', { error: errorText(err) })
+      return false
     } finally {
       busy = false
     }
@@ -228,6 +234,8 @@
     }
     if (!subject.trim() && !(await askConfirm(t('mailclient.compose.noSubjectAsk')))) return
     while (saving) await saving
+    if (leaving) return
+    leaving = true
     busy = true
     error = ''
     try {
@@ -237,6 +245,7 @@
     } catch (err) {
       error = err?.code === 'send_failed' && err?.data?.message ? t('mailclient.compose.sendFailed', { error: mailErrorText(err.data.message, t) }) : errorText(err)
     } finally {
+      leaving = false
       busy = false
     }
   }
@@ -244,6 +253,8 @@
   async function discard() {
     if (!(await askConfirm(t('mailclient.compose.discardAsk'), { danger: true, okLabel: t('mailclient.compose.discard') }))) return
     while (saving) await saving
+    if (leaving) return
+    leaving = true
     busy = true
     try {
       if (draft?.account) await discardDraft(draft)
@@ -256,15 +267,23 @@
     onclose?.({ discarded: true })
   }
 
-  // close speichert ungesicherte Änderungen als Entwurf, statt sie zu verwerfen.
+  // close speichert ungesicherte Änderungen als Entwurf, statt sie zu verwerfen. Scheitert das,
+  // bleibt das Fenster mit dem Fehler offen; weg kommt die Mail dann nur über Verwerfen.
+  let closing = false
   async function close() {
-    while (saving) await saving
-    if (dirty && !loading) {
-      await save(true)
-      onclose?.({ saved: true })
-      return
+    if (closing || leaving) return
+    closing = true
+    try {
+      while (saving) await saving
+      const res = await saveBeforeClose({ isDirty: () => dirty && !loading, save: () => save() })
+      if (res.ok) onclose?.({ saved: res.saved })
+      else {
+        await tick()
+        errorBox?.scrollIntoView({ block: 'nearest' })
+      }
+    } finally {
+      closing = false
     }
-    onclose?.({})
   }
 
   // --- Anhänge ---
@@ -376,7 +395,7 @@
 <Dialog {title} onclose={close} large back={false}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="composer" class:drag={dragOver} onkeydown={onkey} {ondrop} {ondragover} ondragleave={() => (dragOver = false)}>
-    {#if error}<p class="error">{error}</p>{/if}
+    {#if error}<p class="error" role="alert" bind:this={errorBox}>{error}</p>{/if}
     {#if loading}
       <p class="dim">{t('app.loading')}</p>
     {:else}
