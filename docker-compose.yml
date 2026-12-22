@@ -13,6 +13,8 @@ services:
     image: ghcr.io/bitpainter75/ferrumnix:latest
     container_name: ferrumnix
     restart: unless-stopped
+    # Zeit zum Beenden: eine laufende Sicherung bricht sauber ab (Docker gibt sonst nur 10 Sekunden).
+    stop_grace_period: 60s
     ports:
       - "8080:8080"
     volumes:
