@@ -12,6 +12,7 @@
   import { navigate } from '../../lib/router.svelte.js'
   import { renderMarkdown, isRelativeUrl } from '../../lib/markdown.js'
   import { getText, putText } from '../../lib/wiki.js'
+  import { toLF, eolOf, withEol } from '../../lib/eol.js'
   import { fileUrl, joinPath, parentPath, Level } from '../../lib/files.js'
   import { fileRoute } from '../../lib/overview.js'
   import { notePlace, noteDirs } from '../../lib/widgets.js'
@@ -36,6 +37,8 @@
   let settings = $state(false)
   let textEl = $state()
   let timer = null
+  let eol = '\n' // Zeilenende der Datei; das Textfeld rechnet mit LF
+  let typed = 0 // zählt Eingaben, damit eine ältere Antwort sie nicht überschreibt
 
   let place = $derived(widgets.config && areas ? notePlace(widgets.config, areas) : null)
   let placeKey = $derived(place ? place.area + ':' + place.path : '')
@@ -62,16 +65,24 @@
 
   async function load() {
     if (!place) return
+    const key = placeKey
+    const before = typed
+    // Inzwischen andere Datei, oder jemand schreibt schon: die Antwort gilt nicht mehr.
+    const late = () => key !== placeKey || typed !== before || editing || dirty
     try {
       const res = await getText(place.area, place.path)
-      content = res.content || ''
+      if (late()) return
+      content = toLF(res.content)
+      eol = eolOf(res.content)
       etag = res.etag || ''
       level = res.level ?? Level.write
       exists = true
       error = ''
     } catch (err) {
+      if (late()) return
       if (err?.code === 'not_found' || err?.status === 404) {
         content = ''
+        eol = '\n'
         etag = ''
         exists = false
         level = Level.write
@@ -80,11 +91,10 @@
         error = errorText(err)
       }
     } finally {
-      dirty = false
-      conflict = null
-      saveError = ''
-      loading = false
+      if (key === placeKey) loading = false
     }
+    conflict = null
+    saveError = ''
   }
 
   onMount(() => {
@@ -124,7 +134,9 @@
     const k = placeKey
     untrack(() => {
       if (lastKey && k !== lastKey && (dirty || editing)) {
+        clearTimeout(timer)
         editing = false
+        dirty = false
         load()
       }
       lastKey = k
@@ -140,6 +152,7 @@
 
   function oninput() {
     dirty = true
+    typed++
     saveError = ''
     clearTimeout(timer)
     timer = setTimeout(save, saveDelay)
@@ -166,11 +179,11 @@
     try {
       let res
       try {
-        res = await putText(place.area, place.path, text, base, !exists)
+        res = await putText(place.area, place.path, withEol(text, eol), base, !exists)
       } catch (err) {
         if (exists || err?.code !== 'not_found') throw err
         await makeDirs()
-        res = await putText(place.area, place.path, text, base, true)
+        res = await putText(place.area, place.path, withEol(text, eol), base, true)
       }
       etag = res.etag
       exists = true
