@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.25
 
 - Files: "Compare" in the selection bar and the context menu compares two files or two folders, also from different areas; in the two-pane view also one entry from each half, with a button in the key bar. Two text files appear side by side with the differences highlighted, arrows between the sides take over a section to the left or right, both sides can be edited with write access and saved separately (Ctrl+S saves the side you typed in, with versions and the usual question if someone else saved in the meantime). Other files show size, date, dimensions and a preview side by side, and whether the contents are identical (checked by checksum). Each side can be moved to the trash.
 - Files: comparing two folders shows both trees in two columns with "only left", "only right", "identical" and "different" (by size and time, or with "Compare contents" by checksum), filters for all, differences and either side, copying to the right or left (existing entries are replaced after a question, the old version goes to the trash) and deleting on either side. Afterwards only the affected part is compared again. A double click on a text file opens the file comparison; Back returns to the folder comparison as it was.
