@@ -20,10 +20,10 @@
 set -eu
 
 # ---------------------------------------------------------------- PIN
-DRAWIO_TAG='v32.8.3'
-DRAWIO_URL="https://github.com/jgraph/drawio/releases/download/v32.8.3/draw.war"
-DRAWIO_SHA='2aaaa5f736f2db4ab25c24ded49869d00a631856bc7f54bb23a22478fbf65470'
-DRAWIO_VERSION='32.8.3'
+DRAWIO_TAG='v32.8.8'
+DRAWIO_URL="https://github.com/jgraph/drawio/releases/download/v32.8.8/draw.war"
+DRAWIO_SHA='cc6328e611ed6c5ccb9d8573ddbe07c5c3f0b4f6a37dde02eb01ff81e121ef98'
+DRAWIO_VERSION='32.8.8'
 # Übersetzungen (resources/dia_<code>.txt) passend zu den Sprachen der Oberfläche; Englisch
 # (dia.txt) ist immer dabei. draw.io nennt Portugiesisch für Brasilien pt-br.
 DRAWIO_LANGS='de nl fr es it pt pt-br pl da sv'

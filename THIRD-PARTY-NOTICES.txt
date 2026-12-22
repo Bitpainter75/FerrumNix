@@ -13,23 +13,23 @@ Go modules (compiled into the program):
   github.com/teambition/rrule-go  v1.8.2    MIT (recurring events in the calendar)
   github.com/dhowden/tag          v0.0.0-20240417053706 BSD-2-Clause (reading music tags)
   github.com/pkg/sftp             v1.13.13  BSD-2-Clause (SFTP connections in the two-pane view)
-  github.com/andybalholm/brotli   v1.2.2    MIT (used by sevenzip)
+  github.com/andybalholm/brotli   v1.3.0    MIT (used by sevenzip)
   github.com/bodgit/plumbing      v1.3.0    BSD-3-Clause (used by sevenzip)
   github.com/bodgit/sevenzip      v1.6.5    BSD-3-Clause (comics as CB7)
   github.com/bodgit/windows       v1.0.1    BSD-3-Clause (used by sevenzip)
   github.com/hashicorp/golang-lru/v2 v2.0.7    MPL-2.0 (used by sevenzip)
-  github.com/klauspost/compress   v1.19.0   BSD-3-Clause (used by sevenzip)
+  github.com/klauspost/compress   v1.21.0   BSD-3-Clause (used by sevenzip)
   github.com/nwaples/rardecode/v2 v2.4.6    BSD-2-Clause (comics as CBR)
-  github.com/pierrec/lz4/v4       v4.1.27   BSD-3-Clause (used by sevenzip)
+  github.com/pierrec/lz4/v4       v4.2.0    BSD-3-Clause (used by sevenzip)
   github.com/spf13/afero          v1.15.0   Apache-2.0 (used by sevenzip)
   github.com/stangelandcl/ppmd    v0.1.1    MIT (used by sevenzip)
-  github.com/ulikunitz/xz         v0.5.15   BSD-3-Clause (used by sevenzip)
+  github.com/ulikunitz/xz         v0.5.18   BSD-3-Clause (used by sevenzip)
   go4.org                         v0.0.0    Apache-2.0 (used by sevenzip)
   github.com/kr/fs                v0.1.0    BSD-3-Clause
   github.com/fsnotify/fsnotify    v1.10.1   BSD-3-Clause (notice changes in folders)
   github.com/google/uuid          v1.6.0    BSD-3-Clause
   github.com/remyoudompheng/bigfft          BSD-3-Clause
-  golang.org/x/crypto             v0.61.0   BSD-3-Clause
+  golang.org/x/crypto             v0.62.0   BSD-3-Clause
   golang.org/x/image              v0.49.0   BSD-3-Clause
   golang.org/x/net                v0.65.0   BSD-3-Clause (HTML parser for watched pages and mails)
   golang.org/x/text               v0.45.0   BSD-3-Clause (character sets of mails and RTF files)
@@ -62,7 +62,7 @@ Frontend (bundled into the web interface):
 
 Diagram editor (draw.io; files in the container image under /usr/local/share/ferrumnix/drawio,
 assembled by docker/drawio/prepare.sh, served only under /office/drawio/ inside a sandboxed frame):
-  draw.io                         32.8.3    Apache-2.0 (diagram editor, https://github.com/jgraph/drawio,
+  draw.io                         32.8.8    Apache-2.0 (diagram editor, https://github.com/jgraph/drawio,
     the built web application draw.war, unchanged except for js/PreConfig.js and omitted parts).
     Bundled libraries as listed in its repository, among them mxGraph (Apache-2.0), MathJax
     (Apache-2.0), JSZip (MIT), pako (MIT), DOMPurify (Apache-2.0 or MPL-2.0), Mermaid (MIT),
@@ -93,7 +93,7 @@ assembled by docker/eurooffice/prepare.sh, served only under /office/eo/ inside 
       Nunito; Inter; Asana Math. SIL Open Font License 1.0: OpenSymbol.
     Apache-2.0: Roboto. Bitstream Vera license (DejaVu changes public domain): DejaVu Sans, Serif,
       Sans Mono.
-  allfontsgen and x2t with their libraries (Euro-Office core 9.3.8 from the Euro-Office Document
+  allfontsgen and x2t with their libraries (Euro-Office core 9.3.10 from the Euro-Office Document
     Server package, AGPL-3.0, https://github.com/Euro-Office/core; including the V8 based
     renderer) with the glibc runtime (LGPL-2.1), libstdc++ and libgcc (GPL-3.0 with GCC Runtime
     Library Exception) and ICU (Unicode-3.0) in /usr/local/lib/ferrumnix/eo-fonttool: builds the

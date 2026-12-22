@@ -6,6 +6,16 @@
 - Files: comparing two folders shows both trees in two columns with "only left", "only right", "identical" and "different" (by size and time, or with "Compare contents" by checksum), filters for all, differences and either side, copying to the right or left (existing entries are replaced after a question, the old version goes to the trash) and deleting on either side. Afterwards only the affected part is compared again. A double click on a text file opens the file comparison; Back returns to the folder comparison as it was.
 - Files: on the phone two text files are shown one below the other with buttons to take over each difference, and the folder comparison is a list with the actions in a menu.
 - Files: the version history is now a page of its own, "Versions", opened from the clock icon in the editor, from the context menu, from the details panel (with the number of versions) and from the More menu of a wiki page. A version and the current state appear side by side in the same view as the file comparison, with arrows to jump between differences. An arrow takes a single section from the version over into the current state, which can also be edited with write access and is saved as usual (a new version, with the question if someone else saved in the meantime). "Restore" still brings back a whole version, and a version can be downloaded. Any two versions can be compared with each other, both read only. Office files are compared by their text, read only; other files such as diagram pictures show size, account, checksum and both pictures. On the phone both states are shown one below the other.
+- Security: updated libraries for unpacking CB7 comics; a prepared file could make FerrumNix use a lot of memory or stop.
+- Diagrams: draw.io 32.8.8. Office previews: Euro-Office 9.3.10. Other libraries of the server and the interface are up to date as well.
+
+FerrumTix (the plugin for servers):
+
+- Updated libraries.
+
+FerrumFix (the plugin for downloads):
+
+- Security: updated libraries for unpacking 7z archives; a prepared archive could make the plugin use a lot of memory or stop.
 
 ## 0.9.24
 
