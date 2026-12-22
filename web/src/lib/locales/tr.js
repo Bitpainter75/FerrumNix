@@ -2780,6 +2780,7 @@ export default {
   'error.mail2pdf_missing': "Sunucuda PDF dönüştürme eksik (Python ve WeasyPrint).",
   'error.invalid_action': "Bu işlem postaya uymuyor.",
   'error.invalid_invite_mailbox': "Bu posta kutusu davet gönderemiyor (SMTP eksik).",
+  'error.series_day': "Bu tekrar başka bir güne taşınamaz. Yalnızca bu etkinliği veya tekrarın kendisini değiştirin.",
   'error.not_organizer': "Bu etkinliğin düzenleyeni siz değilsiniz ve davet gönderemezsiniz.",
   'error.invites_unavailable': "Postayla davet kullanılamıyor.",
   'error.invalid_invite': "Davet okunamıyor.",

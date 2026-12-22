@@ -2780,6 +2780,7 @@ export default {
   'error.mail2pdf_missing': "На сервере нет преобразования в PDF (Python и WeasyPrint).",
   'error.invalid_action': "Это действие не подходит для письма.",
   'error.invalid_invite_mailbox': "Этот почтовый ящик не может отправлять приглашения (нет SMTP).",
+  'error.series_day': "Это повторение нельзя перенести на другой день. Измените только это событие или само повторение.",
   'error.not_organizer': "Вы не организатор этого события и не можете отправлять приглашения.",
   'error.invites_unavailable': "Приглашения по почте недоступны.",
   'error.invalid_invite': "Не удаётся прочитать приглашение.",

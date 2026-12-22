@@ -2780,6 +2780,7 @@ export default {
   'error.mail2pdf_missing': "Sul server manca la conversione in PDF (Python e WeasyPrint).",
   'error.invalid_action': "Questa azione non è adatta all'email.",
   'error.invalid_invite_mailbox': "Questa casella di posta non può inviare inviti (SMTP mancante).",
+  'error.series_day': "Questa ripetizione non può essere spostata a un altro giorno. Modifica solo questo evento o la ripetizione stessa.",
   'error.not_organizer': "Non sei l'organizzatore di questo evento e non puoi inviare inviti.",
   'error.invites_unavailable': "Gli inviti via email non sono disponibili.",
   'error.invalid_invite': "Impossibile leggere l'invito.",

@@ -2780,6 +2780,7 @@ export default {
   'error.mail2pdf_missing': "PDF-konverteringen mangler på serveren (Python og WeasyPrint).",
   'error.invalid_action': "Denne handlingen passer ikke til e-posten.",
   'error.invalid_invite_mailbox': "Denne postkassen kan ikke sende invitasjoner (SMTP mangler).",
+  'error.series_day': "Denne gjentakelsen kan ikke flyttes til en annen dag. Endre bare denne hendelsen eller selve gjentakelsen.",
   'error.not_organizer': "Du er ikke arrangør av denne hendelsen og kan ikke sende invitasjoner.",
   'error.invites_unavailable': "Invitasjoner på e-post er ikke tilgjengelige.",
   'error.invalid_invite': "Invitasjonen kan ikke leses.",

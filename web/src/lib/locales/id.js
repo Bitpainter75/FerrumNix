@@ -2780,6 +2780,7 @@ export default {
   'error.mail2pdf_missing': "Konversi PDF tidak ada di server (Python dan WeasyPrint).",
   'error.invalid_action': "Tindakan ini tidak cocok dengan email tersebut.",
   'error.invalid_invite_mailbox': "Kotak surat ini tidak dapat mengirim undangan (SMTP tidak ada).",
+  'error.series_day': "Pengulangan ini tidak dapat dipindahkan ke hari lain. Ubah hanya acara ini atau pengulangannya sendiri.",
   'error.not_organizer': "Anda bukan penyelenggara acara ini dan tidak dapat mengirim undangan.",
   'error.invites_unavailable': "Undangan lewat email tidak tersedia.",
   'error.invalid_invite': "Undangan tidak dapat dibaca.",

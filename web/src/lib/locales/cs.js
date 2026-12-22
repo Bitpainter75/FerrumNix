@@ -2780,6 +2780,7 @@ export default {
   'error.mail2pdf_missing': "Na serveru chybí převod do PDF (Python a WeasyPrint).",
   'error.invalid_action': "Tato akce se k e-mailu nehodí.",
   'error.invalid_invite_mailbox': "Tato poštovní schránka nemůže odesílat pozvánky (chybí SMTP).",
+  'error.series_day': "Toto opakování nelze přesunout na jiný den. Změňte jen tuto událost nebo samotné opakování.",
   'error.not_organizer': "Nejste organizátorem této události a nemůžete odesílat pozvánky.",
   'error.invites_unavailable': "Pozvánky e-mailem nejsou k dispozici.",
   'error.invalid_invite': "Pozvánku nelze přečíst.",

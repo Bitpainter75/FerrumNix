@@ -2780,6 +2780,7 @@ export default {
   'error.mail2pdf_missing': "PDF-muunnos puuttuu palvelimelta (Python ja WeasyPrint).",
   'error.invalid_action': "Tämä toiminto ei sovi viestiin.",
   'error.invalid_invite_mailbox': "Tämä postilaatikko ei voi lähettää kutsuja (SMTP puuttuu).",
+  'error.series_day': "Tätä toistoa ei voi siirtää toiselle päivälle. Muuta vain tätä tapahtumaa tai itse toistoa.",
   'error.not_organizer': "Et ole tämän tapahtuman järjestäjä etkä voi lähettää kutsuja.",
   'error.invites_unavailable': "Sähköpostikutsut eivät ole käytettävissä.",
   'error.invalid_invite': "Kutsua ei voi lukea.",

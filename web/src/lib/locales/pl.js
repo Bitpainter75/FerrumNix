@@ -2780,6 +2780,7 @@ export default {
   'error.mail2pdf_missing': "Na serwerze brakuje konwersji do PDF (Python i WeasyPrint).",
   'error.invalid_action': "Ta akcja nie pasuje do wiadomości.",
   'error.invalid_invite_mailbox': "Z tej skrzynki pocztowej nie można wysyłać zaproszeń (brak SMTP).",
+  'error.series_day': "Tego powtarzania nie można przenieść na inny dzień. Zmień tylko to wydarzenie albo samo powtarzanie.",
   'error.not_organizer': "Zaproszenia może wysyłać tylko organizator tego wydarzenia.",
   'error.invites_unavailable': "Zaproszenia e-mailem są niedostępne.",
   'error.invalid_invite': "Nie można odczytać zaproszenia.",

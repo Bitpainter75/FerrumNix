@@ -2780,6 +2780,7 @@ export default {
   'error.mail2pdf_missing': "A conversão para PDF não está disponível no servidor (Python e WeasyPrint).",
   'error.invalid_action': "Esta ação não serve para o e-mail.",
   'error.invalid_invite_mailbox': "Esta caixa de correio não pode enviar convites (SMTP ausente).",
+  'error.series_day': "Esta repetição não pode ser movida para outro dia. Altere apenas este evento ou a própria repetição.",
   'error.not_organizer': "Você não é o organizador deste evento e não pode enviar convites.",
   'error.invites_unavailable': "Convites por e-mail não estão disponíveis.",
   'error.invalid_invite': "Não é possível ler o convite.",

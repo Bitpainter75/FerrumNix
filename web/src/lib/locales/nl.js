@@ -2780,6 +2780,7 @@ export default {
   'error.mail2pdf_missing': "De PDF-conversie ontbreekt op de server (Python en WeasyPrint).",
   'error.invalid_action': "Deze actie past niet bij de mail.",
   'error.invalid_invite_mailbox': "Via dit postvak kun je geen uitnodigingen versturen (SMTP ontbreekt).",
+  'error.series_day': "Deze herhaling kan niet naar een andere dag worden verplaatst. Wijzig alleen deze afspraak of de herhaling zelf.",
   'error.not_organizer': "Jij bent niet de organisator van deze afspraak en kunt geen uitnodigingen versturen.",
   'error.invites_unavailable': "Uitnodigingen per mail zijn niet beschikbaar.",
   'error.invalid_invite': "De uitnodiging is niet leesbaar.",

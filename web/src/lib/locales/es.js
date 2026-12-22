@@ -2780,6 +2780,7 @@ export default {
   'error.mail2pdf_missing': "Falta la conversión a PDF en el servidor (Python y WeasyPrint).",
   'error.invalid_action': "Esta acción no corresponde al correo.",
   'error.invalid_invite_mailbox': "Este buzón no puede enviar invitaciones (falta SMTP).",
+  'error.series_day': "Esta repetición no se puede mover a otro día. Cambia solo este evento o la propia repetición.",
   'error.not_organizer': "No eres el organizador de este evento y no puedes enviar invitaciones.",
   'error.invites_unavailable': "Las invitaciones por correo no están disponibles.",
   'error.invalid_invite': "No se puede leer la invitación.",
