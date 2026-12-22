@@ -51,10 +51,11 @@
     doc = null
   })
 
-  // content: die Datei zum Speichern (immer im Format der geöffneten Datei).
-  export async function content() {
+  // content: die Datei zum Speichern (immer im Format der geöffneten Datei); onsnapshot läuft,
+  // sobald ihr Inhalt feststeht.
+  export async function content(format, onsnapshot) {
     try {
-      return { body: await doc.exportFile(), format: 'raw' }
+      return { body: await doc.exportFile(onsnapshot), format: 'raw' }
     } catch (err) {
       console.error('drawio export', err)
       throw new ApiError(422, 'doc_export_failed')

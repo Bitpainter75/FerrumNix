@@ -32,7 +32,7 @@
     bookOfflineItem,
     wheelStep,
   } from '../../lib/books.js'
-  import { offlineFetch, offlineSupported, writeOrQueue } from '../../lib/offline.js'
+  import { offlineFetch, offlineSupported, writeOrQueue, pendingBody } from '../../lib/offline.js'
   import { rangeFill } from '../../lib/range.js'
   import { isMarked, isLoading, toggleMark } from '../../lib/offlinestore.svelte.js'
 
@@ -208,7 +208,9 @@
       ])
       annotations = notes || []
       status = 'ready'
-      if (shouldOfferResume(progress)) resume = progress
+      // Ein noch nicht gesendeter Lesestand dieses Geräts ist jünger als der des Servers.
+      const known = pendingBody('/m/files/books/progress', { area, path }) || progress
+      if (shouldOfferResume(known)) resume = known
       await view.init({ showTextStart: false })
       started = true
     } catch (err) {
@@ -353,8 +355,8 @@
       annotations = [...annotations, saved]
       return saved
     } catch (err) {
-      if (err?.status) throw err
-      // ohne Netz: in die Warteschlange, vorläufig nur hier sichtbar
+      if (err?.status && err.status !== 401) throw err
+      // ohne Netz oder mit abgelaufener Sitzung: in die Warteschlange, vorläufig nur hier sichtbar
       await writeOrQueue('POST', '/m/files/books/annotations', { area, path, ...a })
       const local = { id: -Date.now(), createdAt: Math.floor(Date.now() / 1000), note: '', color: '', excerpt: '', ...a }
       annotations = [...annotations, local]

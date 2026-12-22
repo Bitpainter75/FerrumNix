@@ -6,6 +6,7 @@
   // werden verlinkt, wenn sie im Ordner der Seite oder darunter liegen, sonst nach "assets" kopiert.
   import { onMount, onDestroy, tick } from 'svelte'
   import { backLayerOnMount } from '../../lib/backlayer.js'
+  import { registerLeaveGuard } from '../../lib/leaveguard.js'
   import Icon from '../Icon.svelte'
   import WidthMenu from '../WidthMenu.svelte'
   import { reading, readingPx } from '../../lib/reading.svelte.js'
@@ -26,6 +27,19 @@
   let { area, path, canWrite = true, onclose, onsaved, onopenpath, onversions = null, inline = false, suggestLinks = null, resolveImage = null } = $props()
   // Zurück-Taste bzw. -Geste schließt diese Ebene statt die Seite zu verlassen (lib/backlayer.js).
   onMount(() => (inline ? undefined : backLayerOnMount(() => close())))
+  // Jeder andere Weg weg von der Seite (Baum, Suche, Navigation, Zurück) fragt ebenso nach. Ein
+  // eingebetteter Editor schließt dabei immer, damit er nicht für eine andere Seite stehen bleibt.
+  onMount(() =>
+    registerLeaveGuard({
+      unsaved: () => dirty,
+      ask: mayDiscard,
+      leave: () => {
+        if (!inline && !dirty) return
+        dirty = false
+        onclose()
+      },
+    }),
+  )
 
   let host = $state()
   let view = null
@@ -102,8 +116,20 @@
     view?.destroy()
   })
 
-  async function save() {
-    if (!canWrite || saving || !loaded) return
+  let running = null
+  function save() {
+    if (!canWrite || saving || !loaded) return running
+    running = saveNow()
+    return running
+  }
+
+  // mayDiscard wartet ein laufendes Speichern ab und fragt, wenn danach noch etwas offen ist.
+  async function mayDiscard() {
+    await running
+    return !dirty || askConfirm(t('editor.discard'), { danger: true })
+  }
+
+  async function saveNow() {
     saving = true
     error = ''
     const text = content
@@ -151,7 +177,8 @@
   }
 
   async function close() {
-    if (dirty && !(await askConfirm(t('editor.discard'), { danger: true }))) return
+    if (!(await mayDiscard())) return
+    dirty = false
     onclose()
   }
 
@@ -220,6 +247,12 @@
     if (files.length) attach(files)
   }
 
+  async function openPage(toArea, toPath) {
+    if (!(await mayDiscard())) return
+    dirty = false
+    onopenpath?.(toArea, toPath)
+  }
+
   // Klicks auf Links zu anderen Seiten bleiben im Editor bzw. Betrachter statt die Rohdatei zu
   // öffnen. Externe Links gehen in einem neuen Tab auf.
   async function previewClick(e) {
@@ -229,16 +262,11 @@
     const target = parseFileUrl(href, location.href)
     if (target && isMarkdown(target.path)) {
       e.preventDefault()
-      if (dirty && !(await askConfirm(t('editor.discard'), { danger: true }))) return
-      onopenpath?.(target.area, target.path)
+      openPage(target.area, target.path)
     } else if (/^https?:/i.test(href)) {
       a.setAttribute('target', '_blank')
       a.setAttribute('rel', 'noopener noreferrer')
     }
-  }
-
-  function onbeforeunload(e) {
-    if (dirty) e.preventDefault()
   }
 
   const tools = [
@@ -260,8 +288,6 @@
     { icon: 'folder', label: t('editor.imageFiles'), action: openPicker },
   ])
 </script>
-
-<svelte:window {onbeforeunload} />
 
 <input type="file" multiple hidden bind:this={imageInput} onchange={pickImage} />
 
@@ -312,7 +338,7 @@
         <footer class="backlinks">
           <h4>{t('editor.backlinks')}</h4>
           {#each links as l (l.path)}
-            <button class="link" onclick={async () => { if (!dirty || (await askConfirm(t('editor.discard'), { danger: true }))) onopenpath?.(area, l.path) }}>
+            <button class="link" onclick={() => openPage(area, l.path)}>
               <Icon name="file-text" size={16} />{l.name}
             </button>
           {/each}

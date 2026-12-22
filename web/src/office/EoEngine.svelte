@@ -64,9 +64,10 @@
   })
 
   // content: die Datei zum Speichern; format ist die Endung des Ziels (altes Format: das moderne).
-  export async function content(format) {
+  // onsnapshot läuft, sobald der Inhalt feststeht.
+  export async function content(format, onsnapshot) {
     try {
-      return { body: await doc.exportFile(format), format: 'raw' }
+      return { body: await doc.exportFile(format, onsnapshot), format: 'raw' }
     } catch (err) {
       if (err.message === 'eo_input_open') throw new ApiError(422, 'office_input_open')
       console.error('eo export', err)

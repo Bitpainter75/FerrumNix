@@ -119,14 +119,23 @@ export async function reloadItems() {
   offline.items = await offlineItems()
 }
 
+function sendQueue() {
+  flushQueue().catch(() => {})
+}
+
 // startOffline nach der Anmeldung (mit echtem Konto vom Server, nicht aus dem Speicher).
 export async function startOffline(me, fromStore = false) {
   // Geöffnete Mails im Arbeitsspeicher gehören nur diesem Konto (lib/mailcache.js).
   mailCache.setUser(me.id)
   offline.supported = offlineSupported()
   if (fromStore) offline.active = true
-  if (!offline.supported) return
   await setOfflineUser(me.id).catch(() => {})
+  // Bei jeder Anmeldung, auch nach einer abgelaufenen Sitzung ohne Neuladen der Seite.
+  if (navigator.onLine !== false) sendQueue()
+  if (!offline.supported) {
+    globalThis.addEventListener?.('online', sendQueue)
+    return
+  }
   await reloadItems()
   if (started) return
   started = true
@@ -136,7 +145,6 @@ export async function startOffline(me, fromStore = false) {
   timer = setInterval(() => {
     if (navigator.onLine !== false && !offline.active) refreshAll()
   }, REFRESH_MS)
-  if (navigator.onLine !== false) flushQueue().catch(() => {})
   // Mail-Ordner werden ohne Markieren offline gehalten (Vorgabe der Posteingang).
   if (navigator.onLine !== false && !offline.active) ensureMail()
 }

@@ -99,11 +99,12 @@ export function loadMessage(kind, bytes, title) {
 // exportFormats: Exporte je Art. Das Format xml liefert das Diagramm unkomprimiert; den
 // SVG-Export schreibt draw.io immer mit komprimiertem Diagramm, deshalb kommt bei .drawio.svg
 // das lesbare Diagramm aus einem zweiten Export dazu (svgWithDiagram). Im PNG steht es schon
-// unkomprimiert.
+// unkomprimiert. Der erste Export ist immer xml: er kommt sofort, damit gilt alles, was der Editor
+// danach meldet, als nicht enthalten (das Zeichnen eines Bildes dauert).
 export function exportFormats(kind) {
   if (kind === 'drawio') return ['xml']
   if (kind === 'drawio-svg') return ['xml', 'xmlsvg']
-  return ['xmlpng']
+  return ['xml', 'xmlpng']
 }
 
 // svgWithDiagram setzt das Diagramm in das Attribut content des äußeren svg-Elements.
@@ -168,6 +169,7 @@ export function mountDrawioFrame(container, opts) {
         if (pending) {
           const p = pending
           pending = null
+          p.onsnapshot?.()
           p.resolve(m)
         }
         break
@@ -186,9 +188,9 @@ export function mountDrawioFrame(container, opts) {
   }
 
   // request: ein Export, beantwortet mit dem Ereignis export (eins zur Zeit).
-  function request(format) {
+  function request(format, onsnapshot) {
     return new Promise((resolve, reject) => {
-      pending = { resolve, reject }
+      pending = { resolve, reject, onsnapshot }
       send({ action: 'export', format, spinKey: 'saving' })
       setTimeout(() => {
         if (pending?.resolve === resolve) {
@@ -204,10 +206,12 @@ export function mountDrawioFrame(container, opts) {
 
   return {
     // exportFile: die geänderte Datei in ihrem Format (Bytes).
-    async exportFile() {
+    async exportFile(onsnapshot) {
       if (pending) throw new Error('drawio_busy')
       const msgs = []
-      for (const format of exportFormats(opts.kind)) msgs.push(await request(format))
+      for (const format of exportFormats(opts.kind)) {
+        msgs.push(await request(format, msgs.length ? null : onsnapshot))
+      }
       return fileFromExport(opts.kind, msgs)
     },
     // setEditable: der Rahmen entsteht neu mit bzw. ohne Werkzeuge (nur beim Wechsel aus der

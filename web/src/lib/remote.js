@@ -176,6 +176,23 @@ export function connFormErrors(f, hasPassword = false) {
 
 // --- Übertragen zwischen den Hälften ---
 
+// remoteItems macht aus einer geladenen Liste Einträge mit der Verbindung und dem Ordner, von denen
+// sie stammt (listed: { ref, path }). Aktionen nehmen die Verbindung immer von hier, nie die gerade
+// gewählte: sonst träfe Löschen nach einem Wechsel denselben Pfad auf dem falschen Server.
+export function remoteItems(entries, listed) {
+  if (!listed.ref) return []
+  return entries.map((e) => ({
+    key: e.name,
+    name: e.name,
+    isDir: e.isDir,
+    size: e.size,
+    mtime: e.mtime,
+    link: !!e.link,
+    remote: listed.ref,
+    path: remoteJoin(listed.path, e.name),
+  }))
+}
+
 // conflictItemsUpload beschreibt Einträge der Ablage für die Konfliktprüfung auf dem Server; der
 // Schlüssel ist der Pfad in der Ablage (wie bei /m/files/move).
 export function conflictItemsUpload(items) {

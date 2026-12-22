@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { keyAction, moveCursor, targetsOf, toggleMark, cleanTargetPath, normalizeState, loadDualState, saveDualState, fkeys, uploadTarget, tabSwitches } from './dualpane.js'
+import { keyAction, moveCursor, targetsOf, toggleMark, cleanTargetPath, normalizeState, loadDualState, saveDualState, fkeys, uploadTarget, tabSwitches, marksAfterLoad, placedItems } from './dualpane.js'
 
 function memStorage() {
   const m = new Map()
@@ -126,5 +126,18 @@ describe('tabSwitches', () => {
   })
   it('leaves Tab alone on buttons outside the panes', () => {
     expect(tabSwitches(el('BUTTON', false))).toBe(false)
+  })
+})
+
+describe('list of a pane while the next folder loads', () => {
+  const entries = [{ name: 'a.txt', isDir: false, size: 1, mtime: 2 }]
+  it('keeps the place the list came from', () => {
+    expect(placedItems(entries, { area: 3, path: 'alt' })[0]).toMatchObject({ key: 'a.txt', area: 3, path: 'alt/a.txt' })
+    expect(placedItems(entries, { area: 3, path: '' })[0].path).toBe('a.txt')
+  })
+  it('keeps marks only when the same folder is loaded again', () => {
+    const marks = new Set(['a.txt', 'gone.txt'])
+    expect([...marksAfterLoad(marks, new Set(['a.txt', 'b.txt']), true)]).toEqual(['a.txt'])
+    expect([...marksAfterLoad(marks, new Set(['a.txt', 'b.txt']), false)]).toEqual([])
   })
 })

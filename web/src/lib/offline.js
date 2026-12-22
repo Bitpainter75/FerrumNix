@@ -46,7 +46,9 @@ import {
   USER_KEY,
   VIEW_KEY_PREFIX,
   dataCacheName,
-  flushEntries,
+  enqueue,
+  queueOutcome,
+  writeTarget,
   isStorableUrl,
   itemId,
   mailAttachmentPicks,
@@ -95,8 +97,12 @@ async function dataCache() {
 // setOfflineUser merkt das angemeldete Konto für den Service Worker. Meldet sich auf demselben
 // Gerät ein anderes Konto an, gehören die bisherigen Offline-Daten nicht ihm: weg damit.
 export async function setOfflineUser(id) {
-  if (!offlineSupported()) return
   const next = String(id || '')
+  // Ohne Service Worker (http im Heimnetz) gibt es keine Offline-Daten, aber die Warteschlange.
+  if (!offlineSupported()) {
+    userId = next
+    return
+  }
   try {
     const meta = await caches.open(META_CACHE)
     const prev = await meta.match(USER_KEY)
@@ -780,11 +786,22 @@ function writeQueue(list, storage = globalThis.localStorage) {
   }
 }
 
+function queueEntry(method, path, body) {
+  return { method: String(method).toUpperCase(), path, body: body === undefined ? null : body, at: Date.now() }
+}
+
+// queueWrite legt einen Vorgang für das angemeldete Konto ab (ohne Konto gehört er niemandem: 0).
 export function queueWrite(method, path, body, storage = globalThis.localStorage) {
-  const list = readQueue(storage)
-  list.push({ method: String(method).toUpperCase(), path, body: body === undefined ? null : body, at: Date.now() })
+  if (!userId) return 0
+  const list = enqueue(readQueue(storage), queueEntry(method, path, body))
   writeQueue(list, storage)
   return list.length
+}
+
+// pendingBody liefert den Inhalt eines noch wartenden PUT auf dasselbe Ziel (area, path), sonst null.
+export function pendingBody(path, body, storage = globalThis.localStorage) {
+  const target = writeTarget({ method: 'PUT', path, body })
+  return readQueue(storage).find((e) => writeTarget(e) === target)?.body ?? null
 }
 
 async function sendEntry(e) {
@@ -797,39 +814,71 @@ async function sendEntry(e) {
   return res.status
 }
 
+// sessionAccount: das Konto, dem die Sitzung gerade gehört ('' ohne Netz, ohne Anmeldung oder solange
+// der zweite Faktor fehlt). In einem anderen Tab kann sich inzwischen jemand anderes angemeldet haben.
+async function sessionAccount() {
+  const res = await fetch('/api/me', { credentials: 'same-origin', headers: { 'X-FerrumNix': '1' } })
+  if (!res.ok || res.headers.get('X-FerrumNix-Offline')) return ''
+  const me = await res.json()
+  return me?.totpRequired ? '' : String(me?.id ?? '')
+}
+
+// flushQueue sendet die Warteschlange der Reihe nach, nur solange die Sitzung ihrem Konto gehört.
+// Jeder Eintrag bleibt liegen, bis der Server ihn angenommen oder abgelehnt hat; was unterwegs
+// dazukommt, geht im selben Lauf mit, was gelöscht wurde (Abmelden), nicht mehr.
 let flushing = null
-export function flushQueue(storage = globalThis.localStorage, send = sendEntry) {
+export function flushQueue(storage = globalThis.localStorage, send = sendEntry, account = sessionAccount) {
   if (flushing) return flushing
   flushing = (async () => {
-    const list = readQueue(storage)
-    if (!list.length) return { sent: 0, dropped: 0, remaining: 0 }
-    const r = await flushEntries(list, send)
-    // Zwischendurch dazugekommene Einträge hinten anhängen.
-    const now = readQueue(storage)
-    writeQueue([...r.remaining, ...now.slice(list.length)], storage)
-    return { sent: r.sent, dropped: r.dropped, remaining: r.remaining.length }
+    const user = userId
+    const r = { sent: 0, dropped: 0, remaining: readQueue(storage).length }
+    if (!r.remaining || (await account().catch(() => '')) !== user) return r
+    while (userId === user) {
+      const entry = readQueue(storage)[0]
+      if (!entry) break
+      const outcome = queueOutcome(await send(entry).catch(() => 0))
+      if (outcome === 'retry' || userId !== user) break
+      outcome === 'done' ? r.sent++ : r.dropped++
+      const list = readQueue(storage)
+      const i = list.findIndex((e) => JSON.stringify(e) === JSON.stringify(entry))
+      if (i >= 0) writeQueue(list.filter((_, x) => x !== i), storage)
+    }
+    r.remaining = readQueue(storage).length
+    return r
   })().finally(() => (flushing = null))
   return flushing
 }
 
-// writeOrQueue schreibt sofort; scheitert es am Netz, kommt der Vorgang in die Warteschlange.
-// Antworten des Servers mit Fehler (4xx, 5xx) werden wie gewohnt geworfen.
-export async function writeOrQueue(method, path, body) {
-  try {
-    const res = await sendEntry({ method, path, body: body === undefined ? null : body })
-    if (res >= 200 && res < 300) return { queued: false }
-    if (res >= 500) {
-      queueWrite(method, path, body)
-      return { queued: true }
-    }
-    const err = new Error('HTTP ' + res)
-    err.status = res
-    throw err
-  } catch (err) {
-    if (err && err.status) throw err
-    queueWrite(method, path, body)
-    return { queued: true }
+// writeOrQueue schreibt sofort; scheitert es am Netz, an einer Störung des Servers oder an der
+// abgelaufenen Sitzung, kommt der Vorgang in die Warteschlange. Wartet dort schon ein älterer für
+// dasselbe Ziel, stellt sich der neue an dessen Stelle an, sonst überschriebe der alte ihn später.
+// Lehnt der Server ab (übrige 4xx), wird wie gewohnt geworfen.
+const newest = new Map() // je Ziel die Nummer des jüngsten Schreibens
+export async function writeOrQueue(method, path, body, storage = globalThis.localStorage, send = sendEntry, account = sessionAccount) {
+  const entry = queueEntry(method, path, body)
+  const target = writeTarget(entry)
+  const n = target ? (newest.get(target) || 0) + 1 : 0
+  if (target) newest.set(target, n)
+  if (target && readQueue(storage).some((e) => writeTarget(e) === target)) {
+    queueWrite(method, path, body, storage)
+    // Läuft gerade ein Durchgang, nimmt er den neuen Eintrag mit.
+    const r = await flushQueue(storage, send, account)
+    return { queued: r.remaining > 0 }
   }
+  const status = await send(entry).catch(() => 0)
+  const outcome = queueOutcome(status)
+  if (outcome === 'done') {
+    if (readQueue(storage).length) flushQueue(storage, send, account).catch(() => {})
+    return { queued: false }
+  }
+  if (outcome === 'retry') {
+    // Inzwischen kam ein jüngerer Stand für dasselbe Ziel: dieser darf nicht mehr hinterher.
+    if (target && newest.get(target) !== n) return { queued: false }
+    if (queueWrite(method, path, body, storage)) return { queued: true }
+  }
+  const err = new Error('HTTP ' + status)
+  err.status = status
+  throw err
 }
 
 // clearOffline löscht alles, was dieses Gerät offline hält: Speicher aller Konten, Verzeichnis,

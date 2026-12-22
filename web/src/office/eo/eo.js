@@ -28,7 +28,7 @@ export function eoBase() {
   return basePromise
 }
 
-const types = new Set(['hello', 'ready', 'dirty', 'error', 'file', 'pdf', 'save'])
+const types = new Set(['hello', 'ready', 'dirty', 'error', 'snapshot', 'file', 'pdf', 'save'])
 
 // checkHostMessage prüft eine Nachricht aus dem Rahmen: nur vom eigenen Rahmen (source), festes
 // Format mit Typfeld, Bytes als ArrayBuffer bis MAX_BYTES, kurze Texte. Liefert die Nachricht
@@ -41,6 +41,8 @@ export function checkHostMessage(ev, frameWindow) {
     case 'file':
       if (!Number.isInteger(m.id) || !(m.bytes instanceof ArrayBuffer) || m.bytes.byteLength === 0 || m.bytes.byteLength > MAX_BYTES) return null
       return { type: 'file', id: m.id, bytes: m.bytes }
+    case 'snapshot':
+      return Number.isInteger(m.id) ? { type: 'snapshot', id: m.id } : null
     case 'pdf':
       if (!(m.bytes instanceof ArrayBuffer) || m.bytes.byteLength === 0 || m.bytes.byteLength > MAX_BYTES) return null
       return { type: 'pdf', bytes: m.bytes }
@@ -95,6 +97,9 @@ export function mountEoFrame(container, opts) {
       case 'pdf':
         opts.onpdf?.(m.bytes)
         break
+      case 'snapshot':
+        waiting.get(m.id)?.onsnapshot?.()
+        break
       case 'file': {
         const w = waiting.get(m.id)
         waiting.delete(m.id)
@@ -117,11 +122,12 @@ export function mountEoFrame(container, opts) {
   return {
     frame,
     // exportFile: die geänderte Datei (aus dem Rahmen), im Format format (Endung ohne Punkt,
-    // etwa docx für ein altes .doc) oder dem der geöffneten.
-    exportFile(format) {
+    // etwa docx für ein altes .doc) oder dem der geöffneten. onsnapshot läuft, sobald ihr Inhalt
+    // feststeht; alles, was der Rahmen danach als geändert meldet, fehlt darin.
+    exportFile(format, onsnapshot) {
       const id = ++seq
       return new Promise((resolve, reject) => {
-        waiting.set(id, { resolve, reject })
+        waiting.set(id, { resolve, reject, onsnapshot })
         send({ type: 'export', id, format: typeof format === 'string' ? format : '' })
         setTimeout(() => {
           if (waiting.delete(id)) reject(new Error('eo_export_timeout'))

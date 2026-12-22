@@ -46,7 +46,7 @@ describe('drawio', () => {
     expect(loadMessage('drawio-png', new Uint8Array([137, 80]), 'a').xmlpng).toBe('data:image/png;base64,iVA=')
     expect(exportFormats('drawio')).toEqual(['xml'])
     expect(exportFormats('drawio-svg')).toEqual(['xml', 'xmlsvg'])
-    expect(exportFormats('drawio-png')).toEqual(['xmlpng'])
+    expect(exportFormats('drawio-png')).toEqual(['xml', 'xmlpng'])
     expect(new TextDecoder().decode(fileFromExport('drawio', [{ xml: '<mxfile/>', data: '' }]))).toBe('<mxfile/>')
     expect([...fileFromExport('drawio-png', [{ xml: 'x', data: 'data:image/png;base64,iVA=' }])]).toEqual([137, 80])
     expect(() => fileFromExport('drawio-png', [{ xml: 'x', data: 'data:image/svg+xml;base64,AA==' }])).toThrow()

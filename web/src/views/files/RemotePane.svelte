@@ -11,9 +11,9 @@
   import SourcePicker from './SourcePicker.svelte'
   import { t } from '../../lib/i18n.js'
   import { formatBytes, formatDateTime } from '../../lib/format.js'
-  import { moveCursor, targetsOf, toggleMark } from '../../lib/dualpane.js'
+  import { marksAfterLoad, moveCursor, targetsOf, toggleMark } from '../../lib/dualpane.js'
   import { useSectionViewPref } from '../../lib/sectionviews.js'
-  import { listRemote, remoteCrumbs, remoteJoin, remoteParent, sortRemote, remoteErrorText } from '../../lib/remote.js'
+  import { listRemote, remoteCrumbs, remoteItems, remoteParent, sortRemote, remoteErrorText } from '../../lib/remote.js'
   import { startDrag, currentDrag, endDrag, finePointer } from './dnd.js'
   import { longpress, onEmpty } from './press.js'
   import { dragSelection } from '../../lib/dragselect.js'
@@ -33,6 +33,8 @@
 
   let entries = $state([])
   let here = $state('')
+  // Verbindung, von der die gezeigte Liste stammt ('' solange keine geladen ist).
+  let listedRef = $state('')
   let start = $state('')
   let name = $state('')
   let loading = $state(false)
@@ -51,18 +53,7 @@
   let listEl = $state()
   let pendingCursor = null
 
-  let items = $derived(
-    sortRemote(entries, sortBy, sortDesc).map((e) => ({
-      key: e.name,
-      name: e.name,
-      isDir: e.isDir,
-      size: e.size,
-      mtime: e.mtime,
-      link: !!e.link,
-      remote: ref,
-      path: remoteJoin(here, e.name),
-    })),
-  )
+  let items = $derived(remoteItems(sortRemote(entries, sortBy, sortDesc), { ref: listedRef, path: here }))
   let cursorItem = $derived(items.find((i) => i.key === cursor) ?? null)
 
   $effect(() => {
@@ -73,18 +64,34 @@
     load(r, p)
   })
 
+  // Andere Verbindung: nichts vom vorigen Server stehen lassen, bis der neue antwortet.
+  function clearList() {
+    listedRef = ''
+    entries = []
+    here = ''
+    start = ''
+    name = ''
+    error = ''
+    marks = new Set()
+    cursor = null
+    pendingCursor = null
+  }
+
   async function load(r, p) {
+    if (listedRef !== r) clearList()
     loading = true
     try {
       const res = await listRemote(r, p)
       if (r !== ref || p !== path) return
+      const same = here === res.path
+      listedRef = r
       entries = res.entries || []
       here = res.path
       start = res.start
       name = res.name
       error = ''
       const names = new Set(entries.map((e) => e.name))
-      marks = new Set([...marks].filter((k) => names.has(k)))
+      marks = marksAfterLoad(marks, names, same)
       if (pendingCursor && names.has(pendingCursor)) {
         cursor = pendingCursor
         scrollToCursor()
@@ -93,17 +100,18 @@
     } catch (err) {
       if (r !== ref || p !== path) return
       entries = []
-      if (!here) here = p
+      listedRef = r
+      here = p || here
       error = remoteErrorText(err, t)
     } finally {
-      loading = false
+      if (r === ref && p === path) loading = false
     }
   }
 
   function locate(p) {
     marks = new Set()
     cursor = null
-    onlocate?.(ref, p)
+    onlocate?.(listedRef || ref, p)
   }
 
   function setSort(by) {
@@ -162,14 +170,15 @@
     const next = dragSelection(e, marks, it.key)
     if (next) marks = next
     const list = next ? items.filter((i) => next.has(i.key)) : [it]
-    startDrag(e, { remote: ref, paths: list.map((i) => i.path), items: list.map(({ name, isDir, size, mtime, path }) => ({ name, isDir, size, mtime, path })) })
+    startDrag(e, { remote: it.remote, paths: list.map((i) => i.path), items: list.map(({ name, isDir, size, mtime, path }) => ({ name, isDir, size, mtime, path })) })
   }
 
   // accepts: von der Ablage immer, vom selben Server nur in einen anderen Ordner.
   function accepts(drag, toPath) {
     if (!drag?.paths?.length) return false
+    if (!listedRef) return false
     if (drag.remote === undefined) return drag.area !== undefined
-    if (drag.remote !== ref) return false
+    if (drag.remote !== listedRef) return false
     return !drag.paths.some((p) => p === toPath || toPath.startsWith(p + '/') || remoteParent(p) === toPath)
   }
 
@@ -223,13 +232,14 @@
     return items.filter((i) => !i.isDir)
   }
   export function canWrite() {
-    return !error
+    return !!listedRef && !error
   }
   export function canManage() {
     return false
   }
+  // Verbindung und Ordner der gezeigten Liste; ref ist leer, solange noch keine geladen ist.
   export function place() {
-    return { ref, path: here }
+    return { ref: listedRef, path: here, name }
   }
   export function reload() {
     if (ref) load(ref, path)

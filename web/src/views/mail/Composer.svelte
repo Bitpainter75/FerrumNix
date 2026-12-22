@@ -23,7 +23,7 @@
   import { formatBytes } from '../../lib/format.js'
   import { mailErrorText } from '../../lib/mail.js'
   import { backLayerOnMount, narrowScreen } from '../../lib/backlayer.js'
-  import { saveBeforeClose } from '../../lib/draftclose.js'
+  import { createUploads, saveBeforeClose } from '../../lib/draftclose.js'
   import {
     composeFrom,
     sendMail,
@@ -79,8 +79,14 @@
   let fileInput = $state()
   let timer
   let uploadSeq = 0
+  const uploads = createUploads()
+  const aborts = new Map() // je Platzhalter der Abbruch seines Hochladens
+  let waiting = $state(false) // Schließen wartet auf das Hochladen
+  let saveAfterUploads = false
 
   let uploading = $derived(attachments.some((a) => !a.id))
+  // Fertige Anhänge: erst sie gehören zum Entwurf, ein neuer oder entfernter ist eine Änderung.
+  let attached = $derived(attachments.filter((a) => a.id).map((a) => a.id).join())
   let title = $derived(
     {
       reply: t('mailclient.compose.reply'),
@@ -93,7 +99,7 @@
 
   // Jede Änderung nach dem Aufbau macht den Entwurf "geändert".
   $effect(() => {
-    void [to, cc, bcc, subject, html, text, attachments.length, acc]
+    void [to, cc, bcc, subject, html, text, attached, acc]
     if (ready) {
       dirty = true
       rev++
@@ -186,7 +192,8 @@
 
   // Speichervorgänge laufen nacheinander: sonst schicken automatisches Speichern und Schließen
   // beide den alten Stand von draft mit, und im Entwürfe-Ordner bleiben zwei Fassungen.
-  // Ergebnis: ob der Entwurf jetzt gespeichert ist.
+  // Ergebnis: ob der Entwurf jetzt gespeichert ist. Was noch hochlädt, fehlt darin; dann wird nach dem
+  // Hochladen noch einmal gespeichert.
   let saving = null
   let leaving = false // Senden oder Verwerfen läuft: kein Speichern und kein Schließen dazwischen
   async function save(quiet = false) {
@@ -210,6 +217,7 @@
       const res = await saveDraft(acc, body())
       draft = res.draft
       savedAt = Date.now()
+      if (uploads.active) saveAfterUploads = true
       if (rev === at) dirty = false
       // Auch das automatische Speichern nimmt die Meldung eines gescheiterten Speicherns weg.
       if (!quiet || error === saveError) error = ''
@@ -223,7 +231,11 @@
   }
 
   async function send() {
-    if (busy || uploading || loading) return
+    if (busy || loading) return
+    if (uploading) {
+      error = t('mailclient.compose.stillUploading')
+      return
+    }
     if (!flushAddresses()) {
       error = t('mailclient.compose.badAddress')
       return
@@ -235,6 +247,11 @@
     if (!subject.trim() && !(await askConfirm(t('mailclient.compose.noSubjectAsk')))) return
     while (saving) await saving
     if (leaving) return
+    // Während der Rückfrage oder des Speicherns kann ein Anhang dazugekommen sein.
+    if (uploading) {
+      error = t('mailclient.compose.stillUploading')
+      return
+    }
     leaving = true
     busy = true
     error = ''
@@ -258,7 +275,7 @@
     busy = true
     try {
       if (draft?.account) await discardDraft(draft)
-      for (const a of attachments) if (a.id) deleteUpload(a.id).catch(() => {})
+      for (const a of [...attachments]) removeAttachment(a)
     } catch {
       // Ein Rest im Entwürfe-Ordner ist kein Grund, das Fenster offen zu lassen.
     }
@@ -275,7 +292,9 @@
     closing = true
     try {
       while (saving) await saving
-      const res = await saveBeforeClose({ isDirty: () => dirty && !loading, save: () => save() })
+      waiting = uploads.active
+      if (waiting) error = ''
+      const res = await saveBeforeClose({ isDirty: () => dirty && !loading, save: () => ((waiting = false), save()), uploads })
       if (res.ok) onclose?.({ saved: res.saved })
       else {
         await tick()
@@ -283,55 +302,98 @@
       }
     } finally {
       closing = false
+      waiting = false
     }
   }
 
   // --- Anhänge ---
 
-  async function addFiles(files) {
+  // Dateien gehen nacheinander hoch, zählen aber alle sofort als laufend: sonst gälte das Hochladen
+  // zwischen zwei Dateien kurz als fertig.
+  function addFiles(files) {
+    let before = Promise.resolve()
     for (const file of files) {
       const key = 'u' + ++uploadSeq
-      attachments = [...attachments, { key, name: file.name, size: file.size, progress: 0 }]
-      try {
-        const info = await uploadAttachment(file, (p) => {
-          attachments = attachments.map((a) => (a.key === key ? { ...a, progress: p } : a))
-        })
-        attachments = attachments.map((a) => (a.key === key ? info : a))
-      } catch (err) {
-        attachments = attachments.filter((a) => a.key !== key)
-        error = t('mailclient.compose.uploadFailed', { name: file.name, error: errorText(err) })
+      const abort = new AbortController()
+      aborts.set(key, abort)
+      const progress = (p) => {
+        attachments = attachments.map((a) => (a.key === key ? { ...a, progress: p } : a))
       }
+      const previous = before
+      before = attach(
+        { key, name: file.name, size: file.size, progress: 0 },
+        async () => {
+          await previous
+          return uploadAttachment(file, progress, abort.signal)
+        },
+        (err) => t('mailclient.compose.uploadFailed', { name: file.name, error: errorText(err) }),
+      )
     }
+  }
+
+  // attach zeigt einen Platzhalter, bis run() den fertigen Anhang liefert. Wurde der Platzhalter
+  // inzwischen weggenommen (oder das Fenster geschlossen), wird auch der fertige verworfen.
+  function attach(holder, run, failText) {
+    attachments = [...attachments, holder]
+    const present = () => attachments.some((a) => a.key === holder.key)
+    return uploads.add(
+      (async () => {
+        try {
+          const info = await run()
+          if (!present()) deleteUpload(info.id).catch(() => {})
+          else {
+            attachments = attachments.map((a) => (a.key === holder.key ? info : a))
+            if (ready) {
+              dirty = true
+              rev++
+            }
+          }
+          return true
+        } catch (err) {
+          if (!present()) return true
+          attachments = attachments.filter((a) => a.key !== holder.key)
+          error = failText(err)
+          return false
+        } finally {
+          aborts.delete(holder.key)
+          // Beim Speichern lud noch etwas hoch: den Entwurf jetzt vervollständigen.
+          setTimeout(() => {
+            if (uploads.active) return
+            if (error === t('mailclient.compose.stillUploading')) error = ''
+            if (!saveAfterUploads) return
+            saveAfterUploads = false
+            if (dirty && !closing) save(true)
+          })
+        }
+      })(),
+    )
   }
 
   function removeAttachment(a) {
-    attachments = attachments.filter((x) => x !== a)
+    attachments = attachments.filter((x) => (a.id ? x.id !== a.id : x.key !== a.key))
+    if (!a.id) aborts.get(a.key)?.abort()
     if (a.id) deleteUpload(a.id).catch(() => {})
   }
 
-  async function picked(area, path) {
+  function picked(area, path) {
     picking = false
-    try {
-      const info = await attachFromFiles(area, path)
-      attachments = [...attachments, info]
-    } catch (err) {
-      error = errorText(err)
-    }
+    attach({ key: 'f' + ++uploadSeq, name: path.split('/').pop(), size: 0, progress: 0 }, () => attachFromFiles(area, path), errorText)
   }
 
   // addDocs hängt Dokumente der Sicht Dokumente an, je eins nacheinander mit Platzhalter.
-  async function addDocs(ids) {
+  function addDocs(ids) {
     pickingDocs = false
+    let before = Promise.resolve()
     for (const id of ids) {
-      const key = 'd' + ++uploadSeq
-      attachments = [...attachments, { key, name: t('mailclient.compose.docLoading'), size: 0, progress: 0 }]
-      try {
-        const info = await attachFromDoc(id)
-        attachments = attachments.map((a) => (a.key === key ? info : a))
-      } catch (err) {
-        attachments = attachments.filter((a) => a.key !== key)
-        error = t('mailclient.compose.docFailed', { error: errorText(err) })
-      }
+      const previous = before
+      before = attach(
+        { key: 'd' + ++uploadSeq, name: t('mailclient.compose.docLoading'), size: 0, progress: 0 },
+        async () => {
+          await previous
+          return attachFromDoc(id)
+        },
+        (err) => t('mailclient.compose.docFailed', { error: errorText(err) }),
+      )
     }
   }
 
@@ -396,6 +458,12 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="composer" class:drag={dragOver} onkeydown={onkey} {ondrop} {ondragover} ondragleave={() => (dragOver = false)}>
     {#if error}<p class="error" role="alert" bind:this={errorBox}>{error}</p>{/if}
+    {#if waiting}
+      <p class="wait" role="status">
+        <span>{t('mailclient.compose.waitUploads')}</span>
+        <button type="button" class="plain small" onclick={() => uploads.cancelWait()}>{t('files.cancel')}</button>
+      </p>
+    {/if}
     {#if loading}
       <p class="dim">{t('app.loading')}</p>
     {:else}
@@ -500,6 +568,17 @@
     flex-direction: column;
     gap: 6px;
     min-height: min(70vh, 640px);
+  }
+
+  .wait {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0;
+    padding: 8px 12px;
+    border-radius: var(--radius);
+    background: var(--surface-2);
   }
 
   .composer.drag {

@@ -95,6 +95,23 @@ export function formOf(fields) {
   return f
 }
 
+// saveContact speichert Felder und Foto in zwei Schritten. known ist { contact, sent }: der Stand des
+// Servers und die von hier zuletzt gespeicherten Felder samt Adressbuch. Nach dem ersten Schritt
+// meldet onstep den neuen Stand: scheitert dann nur das Foto, geht der nächste Versuch an denselben
+// Kontakt mit dem neuen etag, statt einen zweiten anzulegen oder am alten etag zu scheitern. photo ist
+// die neue Datei, drop entfernt das vorhandene Foto.
+export async function saveContact(known, { book, fields, photo = null, drop = false }, onstep, calls = { createContact, updateContact, uploadPhoto, removePhoto }) {
+  const sent = JSON.stringify([book, fields])
+  let contact = known.contact
+  if (!contact || known.sent !== sent) {
+    contact = contact ? await calls.updateContact(contact.id, contact.etag, fields, book) : await calls.createContact(book, fields)
+    onstep({ contact, sent })
+  }
+  if (photo) contact = await calls.uploadPhoto(contact.id, photo)
+  else if (drop && contact.hasPhoto) contact = await calls.removePhoto(contact.id)
+  return contact
+}
+
 // fieldsOf macht aus dem Formular wieder Felder: leere Einträge fallen weg, Text getrimmt.
 export function fieldsOf(form) {
   const trim = (s) => (s || '').trim()
