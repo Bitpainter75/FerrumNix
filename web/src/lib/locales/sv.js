@@ -2687,6 +2687,8 @@ export default {
   'docpick.attach': "Bifoga",
   'mailclient.compose.removeAttachment': "Ta bort bilaga",
   'mailclient.compose.uploadFailed': "Det gick inte att bifoga {name}: {error}",
+  'mailclient.compose.stillUploading': "En bilaga laddas fortfarande upp. Skicka mejlet när den är klar.",
+  'mailclient.compose.waitUploads': "Bilagor laddas fortfarande upp. Därefter sparas utkastet och fönstret stängs.",
   'mailclient.compose.saveDraft': "Spara utkast",
   'mailclient.compose.saveFailed': "Utkastet kunde inte sparas: {error}",
   'mailclient.compose.savedAt': "Utkastet sparades {time}",

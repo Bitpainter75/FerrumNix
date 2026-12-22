@@ -2687,6 +2687,8 @@ export default {
   'docpick.attach': "Załącz",
   'mailclient.compose.removeAttachment': "Usuń załącznik",
   'mailclient.compose.uploadFailed': "Nie udało się załączyć {name}: {error}",
+  'mailclient.compose.stillUploading': "Załącznik jest jeszcze przesyłany. Wyślij wiadomość, gdy będzie gotowy.",
+  'mailclient.compose.waitUploads': "Załączniki są jeszcze przesyłane. Potem wersja robocza zostanie zapisana, a okno zamknięte.",
   'mailclient.compose.saveDraft': "Zapisz wersję roboczą",
   'mailclient.compose.saveFailed': "Nie udało się zapisać wersji roboczej: {error}",
   'mailclient.compose.savedAt': "Wersja robocza zapisana o {time}",

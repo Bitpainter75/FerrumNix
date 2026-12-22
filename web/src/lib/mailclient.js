@@ -343,9 +343,11 @@ export const attachFromFiles = (area, path) => api('POST', `${base}/uploads/file
 export const attachFromDoc = (id) => api('POST', `${base}/uploads/docs`, { id })
 export const deleteUpload = (id) => api('DELETE', `${base}/uploads/${id}`)
 
-// uploadAttachment lädt einen Anhang mit Fortschritt hoch (XMLHttpRequest, wie in der Ablage).
-export function uploadAttachment(file, onProgress) {
+// uploadAttachment lädt einen Anhang mit Fortschritt hoch (XMLHttpRequest, wie in der Ablage). signal
+// bricht ab.
+export function uploadAttachment(file, onProgress, signal = null) {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new ApiError(0, 'aborted'))
     const xhr = new XMLHttpRequest()
     xhr.open('POST', `/api${base}/uploads?${new URLSearchParams({ name: file.name || 'Anhang' })}`)
     xhr.setRequestHeader('X-FerrumNix', '1')
@@ -364,6 +366,8 @@ export function uploadAttachment(file, onProgress) {
       else reject(new ApiError(xhr.status, data && data.error))
     }
     xhr.onerror = () => reject(new ApiError(0, 'network'))
+    xhr.onabort = () => reject(new ApiError(0, 'aborted'))
+    signal?.addEventListener('abort', () => xhr.abort())
     xhr.send(file)
   })
 }

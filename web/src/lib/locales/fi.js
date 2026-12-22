@@ -2687,6 +2687,8 @@ export default {
   'docpick.attach': "Liitä",
   'mailclient.compose.removeAttachment': "Poista liite",
   'mailclient.compose.uploadFailed': "Tiedostoa {name} ei voitu liittää: {error}",
+  'mailclient.compose.stillUploading': "Liitettä ladataan vielä. Lähetä viesti, kun se on valmis.",
+  'mailclient.compose.waitUploads': "Liitteitä ladataan vielä. Sen jälkeen luonnos tallennetaan ja ikkuna sulkeutuu.",
   'mailclient.compose.saveDraft': "Tallenna luonnos",
   'mailclient.compose.saveFailed': "Luonnosta ei voitu tallentaa: {error}",
   'mailclient.compose.savedAt': "Luonnos tallennettu klo {time}",

@@ -2714,6 +2714,8 @@ export default {
   'docpick.attach': "Anhängen",
   'mailclient.compose.removeAttachment': "Anhang entfernen",
   'mailclient.compose.uploadFailed': "{name} ließ sich nicht anhängen: {error}",
+  'mailclient.compose.stillUploading': "Ein Anhang lädt noch hoch. Sende die Mail, sobald er fertig ist.",
+  'mailclient.compose.waitUploads': "Anhänge laden noch hoch. Danach wird der Entwurf gespeichert und das Fenster geschlossen.",
   'mailclient.compose.saveDraft': "Entwurf speichern",
   'mailclient.compose.saveFailed': "Der Entwurf konnte nicht gespeichert werden: {error}",
   'mailclient.compose.savedAt': "Entwurf gespeichert um {time}",

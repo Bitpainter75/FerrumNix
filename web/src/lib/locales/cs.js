@@ -2687,6 +2687,8 @@ export default {
   'docpick.attach': "Připojit",
   'mailclient.compose.removeAttachment': "Odebrat přílohu",
   'mailclient.compose.uploadFailed': "{name} nelze připojit: {error}",
+  'mailclient.compose.stillUploading': "Příloha se ještě nahrává. Odešlete e-mail, až bude hotová.",
+  'mailclient.compose.waitUploads': "Přílohy se ještě nahrávají. Potom se koncept uloží a okno se zavře.",
   'mailclient.compose.saveDraft': "Uložit koncept",
   'mailclient.compose.saveFailed': "Koncept se nepodařilo uložit: {error}",
   'mailclient.compose.savedAt': "Koncept uložen v {time}",

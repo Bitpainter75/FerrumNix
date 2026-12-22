@@ -2687,6 +2687,8 @@ export default {
   'docpick.attach': "Anexar",
   'mailclient.compose.removeAttachment': "Remover anexo",
   'mailclient.compose.uploadFailed': "Não foi possível anexar {name}: {error}",
+  'mailclient.compose.stillUploading': "Um anexo ainda está sendo enviado. Envie o e-mail quando ele estiver pronto.",
+  'mailclient.compose.waitUploads': "Ainda há anexos sendo enviados. Depois disso, o rascunho é salvo e a janela se fecha.",
   'mailclient.compose.saveDraft': "Salvar rascunho",
   'mailclient.compose.saveFailed': "Não foi possível salvar o rascunho: {error}",
   'mailclient.compose.savedAt': "Rascunho salvo às {time}",

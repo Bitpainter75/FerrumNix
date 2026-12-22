@@ -2687,6 +2687,8 @@ export default {
   'docpick.attach': "Allega",
   'mailclient.compose.removeAttachment': "Rimuovi allegato",
   'mailclient.compose.uploadFailed': "Impossibile allegare {name}: {error}",
+  'mailclient.compose.stillUploading': "Un allegato è ancora in caricamento. Invia l'e-mail quando è pronto.",
+  'mailclient.compose.waitUploads': "Alcuni allegati sono ancora in caricamento. Poi la bozza viene salvata e la finestra si chiude.",
   'mailclient.compose.saveDraft': "Salva bozza",
   'mailclient.compose.saveFailed': "Impossibile salvare la bozza: {error}",
   'mailclient.compose.savedAt': "Bozza salvata alle {time}",

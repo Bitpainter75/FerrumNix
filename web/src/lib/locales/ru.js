@@ -2687,6 +2687,8 @@ export default {
   'docpick.attach': "Прикрепить",
   'mailclient.compose.removeAttachment': "Удалить вложение",
   'mailclient.compose.uploadFailed': "Не удалось прикрепить {name}: {error}",
+  'mailclient.compose.stillUploading': "Вложение ещё загружается. Отправьте письмо, когда загрузка завершится.",
+  'mailclient.compose.waitUploads': "Вложения ещё загружаются. После этого черновик будет сохранён, а окно закроется.",
   'mailclient.compose.saveDraft': "Сохранить черновик",
   'mailclient.compose.saveFailed': "Не удалось сохранить черновик: {error}",
   'mailclient.compose.savedAt': "Черновик сохранён в {time}",

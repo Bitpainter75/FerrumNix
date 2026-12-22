@@ -2687,6 +2687,8 @@ export default {
   'docpick.attach': "Adjuntar",
   'mailclient.compose.removeAttachment': "Quitar adjunto",
   'mailclient.compose.uploadFailed': "No se pudo adjuntar {name}: {error}",
+  'mailclient.compose.stillUploading': "Todavía se está subiendo un adjunto. Envía el correo cuando haya terminado.",
+  'mailclient.compose.waitUploads': "Todavía se están subiendo adjuntos. Después se guarda el borrador y se cierra la ventana.",
   'mailclient.compose.saveDraft': "Guardar borrador",
   'mailclient.compose.saveFailed': "No se pudo guardar el borrador: {error}",
   'mailclient.compose.savedAt': "Borrador guardado a las {time}",

@@ -2715,6 +2715,8 @@ export default {
   'docpick.attach': "Attach",
   'mailclient.compose.removeAttachment': "Remove attachment",
   'mailclient.compose.uploadFailed': "Could not attach {name}: {error}",
+  'mailclient.compose.stillUploading': "An attachment is still uploading. Send the mail once it has finished.",
+  'mailclient.compose.waitUploads': "Attachments are still uploading. After that the draft is saved and the window closes.",
   'mailclient.compose.saveDraft': "Save draft",
   'mailclient.compose.saveFailed': "The draft could not be saved: {error}",
   'mailclient.compose.savedAt': "Draft saved at {time}",

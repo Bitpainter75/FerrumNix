@@ -2687,6 +2687,8 @@ export default {
   'docpick.attach': "Joindre",
   'mailclient.compose.removeAttachment': "Retirer la pièce jointe",
   'mailclient.compose.uploadFailed': "Impossible de joindre {name} : {error}",
+  'mailclient.compose.stillUploading': "Une pièce jointe est encore en cours d'envoi. Envoyez le message dès qu'elle est prête.",
+  'mailclient.compose.waitUploads': "Des pièces jointes sont encore en cours d'envoi. Ensuite, le brouillon est enregistré et la fenêtre se ferme.",
   'mailclient.compose.saveDraft': "Enregistrer le brouillon",
   'mailclient.compose.saveFailed': "Le brouillon n'a pas pu être enregistré : {error}",
   'mailclient.compose.savedAt': "Brouillon enregistré à {time}",

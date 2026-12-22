@@ -2687,6 +2687,8 @@ export default {
   'docpick.attach': "Ekle",
   'mailclient.compose.removeAttachment': "Eki kaldır",
   'mailclient.compose.uploadFailed': "Eklenemedi: {name}: {error}",
+  'mailclient.compose.stillUploading': "Bir ek hâlâ yükleniyor. Tamamlanınca e-postayı gönderin.",
+  'mailclient.compose.waitUploads': "Ekler hâlâ yükleniyor. Ardından taslak kaydedilir ve pencere kapanır.",
   'mailclient.compose.saveDraft': "Taslağı kaydet",
   'mailclient.compose.saveFailed': "Taslak kaydedilemedi: {error}",
   'mailclient.compose.savedAt': "Taslak kaydedildi, saat {time}",

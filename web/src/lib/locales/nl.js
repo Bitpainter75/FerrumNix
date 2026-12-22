@@ -2687,6 +2687,8 @@ export default {
   'docpick.attach': "Bijvoegen",
   'mailclient.compose.removeAttachment': "Bijlage verwijderen",
   'mailclient.compose.uploadFailed': "{name} kon niet worden bijgevoegd: {error}",
+  'mailclient.compose.stillUploading': "Er wordt nog een bijlage geüpload. Verstuur de mail zodra dat klaar is.",
+  'mailclient.compose.waitUploads': "Er worden nog bijlagen geüpload. Daarna wordt het concept opgeslagen en het venster gesloten.",
   'mailclient.compose.saveDraft': "Concept opslaan",
   'mailclient.compose.saveFailed': "Het concept kon niet worden opgeslagen: {error}",
   'mailclient.compose.savedAt': "Concept opgeslagen om {time}",

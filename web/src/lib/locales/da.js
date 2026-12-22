@@ -2687,6 +2687,8 @@ export default {
   'docpick.attach': "Vedhæft",
   'mailclient.compose.removeAttachment': "Fjern vedhæftet fil",
   'mailclient.compose.uploadFailed': "Kunne ikke vedhæfte {name}: {error}",
+  'mailclient.compose.stillUploading': "En vedhæftet fil uploades stadig. Send mailen, når den er færdig.",
+  'mailclient.compose.waitUploads': "Vedhæftede filer uploades stadig. Derefter gemmes kladden, og vinduet lukkes.",
   'mailclient.compose.saveDraft': "Gem kladde",
   'mailclient.compose.saveFailed': "Kladden kunne ikke gemmes: {error}",
   'mailclient.compose.savedAt': "Kladde gemt kl. {time}",

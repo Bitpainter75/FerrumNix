@@ -2687,6 +2687,8 @@ export default {
   'docpick.attach': "Legg ved",
   'mailclient.compose.removeAttachment': "Fjern vedlegget",
   'mailclient.compose.uploadFailed': "Kunne ikke legge ved {name}: {error}",
+  'mailclient.compose.stillUploading': "Et vedlegg lastes fortsatt opp. Send e-posten når det er ferdig.",
+  'mailclient.compose.waitUploads': "Vedlegg lastes fortsatt opp. Deretter lagres utkastet og vinduet lukkes.",
   'mailclient.compose.saveDraft': "Lagre utkast",
   'mailclient.compose.saveFailed': "Utkastet kunne ikke lagres: {error}",
   'mailclient.compose.savedAt': "Utkast lagret kl. {time}",

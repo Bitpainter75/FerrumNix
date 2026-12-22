@@ -2687,6 +2687,8 @@ export default {
   'docpick.attach': "Lampirkan",
   'mailclient.compose.removeAttachment': "Hapus lampiran",
   'mailclient.compose.uploadFailed': "Tidak dapat melampirkan {name}: {error}",
+  'mailclient.compose.stillUploading': "Sebuah lampiran masih diunggah. Kirim email setelah selesai.",
+  'mailclient.compose.waitUploads': "Lampiran masih diunggah. Setelah itu draf disimpan dan jendela ditutup.",
   'mailclient.compose.saveDraft': "Simpan draf",
   'mailclient.compose.saveFailed': "Draf tidak dapat disimpan: {error}",
   'mailclient.compose.savedAt': "Draf disimpan pukul {time}",
