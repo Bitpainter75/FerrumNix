@@ -727,12 +727,12 @@ func (m *Module) RespondInvite(ctx context.Context, u auth.User, calendarID int6
 	switch {
 	case partstat == "DECLINED":
 		if found {
-			if err := m.deleteObject(ctx, o.CalendarID, o.ID, ""); err != nil {
+			if err := m.deleteObject(ctx, o.CalendarID, o.ID, o.ETag); err != nil {
 				return InviteInfo{}, nil, "", err
 			}
 		}
 	case found:
-		saved, err := m.saveObject(ctx, o.CalendarID, o.ID, o.Name, store, "")
+		saved, err := m.saveObject(ctx, o.CalendarID, o.ID, o.Name, store, o.ETag)
 		if err != nil {
 			return InviteInfo{}, nil, "", err
 		}
@@ -853,7 +853,7 @@ func (m *Module) ApplyReply(ctx context.Context, u auth.User, data []byte, sende
 	if !changed {
 		return InviteInfo{}, errUnknownAttendee
 	}
-	saved, err := m.saveObject(ctx, o.CalendarID, o.ID, o.Name, stored, "")
+	saved, err := m.saveObject(ctx, o.CalendarID, o.ID, o.Name, stored, o.ETag)
 	if err != nil {
 		return InviteInfo{}, err
 	}
@@ -892,11 +892,11 @@ func (m *Module) ApplyCancel(ctx context.Context, u auth.User, data []byte, send
 		}
 		excludeOccurrence(stored, recurrenceKey(t), m.zone.loc)
 		removeOverrideAt(stored, recurrenceKey(t), m.zone.loc)
-		if _, err := m.saveObject(ctx, o.CalendarID, o.ID, o.Name, stored, ""); err != nil {
+		if _, err := m.saveObject(ctx, o.CalendarID, o.ID, o.Name, stored, o.ETag); err != nil {
 			return InviteInfo{}, err
 		}
 		info.ObjectID, info.CalendarID = o.ID, o.CalendarID
-	} else if err := m.deleteObject(ctx, o.CalendarID, o.ID, ""); err != nil {
+	} else if err := m.deleteObject(ctx, o.CalendarID, o.ID, o.ETag); err != nil {
 		return InviteInfo{}, err
 	}
 	info.CanApply = true
