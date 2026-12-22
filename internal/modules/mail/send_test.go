@@ -211,6 +211,20 @@ func TestUploadsOwnOnlyAndCleanup(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(e.m.uploadDir, "1", b.ID)); err != nil {
 		t.Fatal("fresh upload removed")
 	}
+	// Scheitert die Abfrage zu einer Datei, gilt sie nicht als verwaist.
+	file := filepath.Join(e.m.uploadDir, "1", b.ID)
+	old := time.Now().Add(-25 * time.Hour)
+	os.Chtimes(file, old, old)
+	for _, q := range []string{"ALTER TABLE mail_uploads RENAME TO up_real",
+		"CREATE VIEW mail_uploads AS SELECT abs(-9223372036854775807 - 1) AS id, user_id, created_at FROM up_real"} {
+		if _, err := e.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.m.cleanupUploads(context.Background())
+	if _, err := os.Stat(file); err != nil {
+		t.Fatal("upload removed after a read error")
+	}
 }
 
 const original = `From: Ben Bäcker <ben@example.org>

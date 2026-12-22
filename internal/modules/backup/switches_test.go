@@ -97,6 +97,16 @@ func TestCatchUpWhenSourceReturns(t *testing.T) {
 	if n := e.m.runCatchUp(context.Background()); n != 0 {
 		t.Fatalf("started %d while source empty", n)
 	}
+	// Lässt sich der Plan gerade nicht lesen, bleibt er vorgemerkt.
+	e.m.mu.Lock()
+	e.m.catchUpAt = time.Time{}
+	e.m.mu.Unlock()
+	e.db.Exec("ALTER TABLE backup_plans RENAME TO plans_away")
+	e.m.runCatchUp(context.Background())
+	e.db.Exec("ALTER TABLE plans_away RENAME TO backup_plans")
+	if !pending() {
+		t.Fatal("plan forgotten after a read error")
+	}
 	if err := os.WriteFile(filepath.Join(src, "b", "f"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}

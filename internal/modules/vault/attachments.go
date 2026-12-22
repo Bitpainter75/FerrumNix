@@ -373,11 +373,17 @@ func (m *Module) CleanupAttachments(ctx context.Context) (int, error) {
 		}
 		for rows.Next() {
 			var id string
-			if rows.Scan(&id) == nil {
-				known[id] = true
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return removed, err
 			}
+			known[id] = true
 		}
 		rows.Close()
+		// Nur eine vollständige Liste sagt, was verwaist ist; sonst gingen gültige Anhänge verloren.
+		if err := rows.Err(); err != nil {
+			return removed, err
+		}
 		dir := filepath.Join(root, ud.Name())
 		files, err := os.ReadDir(dir)
 		if err != nil {
