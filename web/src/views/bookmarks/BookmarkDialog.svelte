@@ -9,7 +9,7 @@
   import TagInput from './TagInput.svelte'
   import FolderSelect from './FolderSelect.svelte'
   import { t, errorText } from '../../lib/i18n.js'
-  import { createBookmark, updateBookmark, deleteBookmark, refreshBookmark, fetchMeta, isHttpUrl, hostOf } from '../../lib/bookmarks.js'
+  import { createBookmark, updateBookmark, deleteBookmark, refreshBookmark, fetchMeta, isHttpUrl, hostOf, refreshedValue } from '../../lib/bookmarks.js'
 
   // bookmark: vorhandenes Lesezeichen oder null; initial: { url, title, folderId } für neue.
   // onsaved(bookmark), onfolder(folder) für einen neu angelegten Ordner, onopen(id) öffnet ein
@@ -102,10 +102,12 @@
     busy = true
     error = ''
     try {
+      const before = shown
       const b = await refreshBookmark(start.b.id)
       shown = b
-      title = b.title
-      description = b.description
+      // Eigene, noch nicht gespeicherte Eingaben bleiben stehen.
+      title = refreshedValue(title, before.title, b.title)
+      description = refreshedValue(description, before.description, b.description)
       if (b.fetchError) error = t('bookmarks.fetchFailed')
     } catch (err) {
       error = errorText(err)

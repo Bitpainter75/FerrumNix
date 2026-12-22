@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import {
   bookmarksQuery,
   bookmarksPath,
+  refreshedValue,
   parseBookmarksRest,
   sharedFromParams,
   urlFromText,
@@ -240,5 +241,13 @@ describe('Abgleich mit Floccus', () => {
   it('nennt Adresse und Ordner für Floccus', () => {
     expect(floccusSetup('https://nix.example/')).toEqual({ url: 'https://nix.example/linkwarden', folder: 'Floccus', secure: true })
     expect(floccusSetup('http://192.168.1.5:8080').secure).toBe(false)
+  })
+})
+
+describe('refreshedValue', () => {
+  it('replaces only what was not edited', () => {
+    expect(refreshedValue('Alt', 'Alt', 'Neu')).toBe('Neu')
+    expect(refreshedValue('', '', 'Neu')).toBe('Neu')
+    expect(refreshedValue('Mein Titel', 'Alt', 'Neu')).toBe('Mein Titel')
   })
 })
