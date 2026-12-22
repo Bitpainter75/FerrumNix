@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Bitpainter75/FerrumNix/internal/settings"
 )
@@ -319,5 +320,37 @@ func TestParseHeadRobust(t *testing.T) {
 	for _, in := range []string{"<", "<title", "<title>offen", `<meta content="offen`, "<!--", "<script>", "<a b='", "</"} {
 		parseHead([]byte(in))
 		parseNetscape([]byte(in))
+	}
+}
+
+// Eine große Datei ohne Notizen: die Suche nach <DD> lief früher für jedes Lesezeichen bis zum
+// Dateiende (3000 Einträge brauchten eine halbe Minute).
+func TestParseNetscapeLargeFile(t *testing.T) {
+	icon := strings.Repeat("A", 600)
+	var sb strings.Builder
+	sb.WriteString("<DL><p>\n")
+	const n = 3000
+	for i := range n {
+		fmt.Fprintf(&sb, "<DT><A HREF=\"https://example.org/%d\" ICON=\"data:image/png;base64,%s\">Seite %d</A>\n", i, icon, i)
+	}
+	sb.WriteString("</DL><p>\n")
+	start := time.Now()
+	root := parseNetscape([]byte(sb.String()))
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("parsing took %v", d)
+	}
+	if len(root.items) != n || root.items[n-1].title != "Seite 2999" {
+		t.Fatalf("%d items", len(root.items))
+	}
+}
+
+// Fehlende End-Tags: der Text endet am nächsten Tag der Liste, gleich in welcher Schreibweise.
+func TestParseNetscapeMissingEndTags(t *testing.T) {
+	root := parseNetscape([]byte("<dl><DT><A HREF=\"https://a.example\">Eins <b>fett\n<Dt><a href=\"https://b.example\">Zwei</A><dD>Notiz <br>mehr\n<DT><H3>Ordner\n<DL><dt><a href=\"https://c.example\">Drei</DL>"))
+	if len(root.items) != 2 || root.items[1].title != "Zwei" || root.items[1].note != "Notiz \nmehr" {
+		t.Fatalf("%+v", root.items)
+	}
+	if len(root.folders) != 1 || root.folders[0].name != "Ordner" || len(root.folders[0].items) != 1 || root.folders[0].items[0].title != "Drei" {
+		t.Fatalf("%+v", root.folders)
 	}
 }

@@ -111,35 +111,35 @@ func parseNetscape(b []byte) *impFolder {
 	return root
 }
 
+// listTags beginnen in der Liste einen neuen Eintrag oder schließen eine Ebene.
+var listTags = []string{"<dt", "<dd", "<dl", "</dl"}
+
 // textEnd findet das Ende des Textes eines <A> oder <H3>: das End-Tag oder, wenn es fehlt, das
 // nächste Tag einer neuen Zeile.
 func textEnd(b []byte, endTag string) int {
-	k := indexFold(b, endTag)
-	if n := nextListTag(b); n >= 0 && (k < 0 || n < k) {
-		k = n
-	}
-	if k < 0 {
-		k = len(b)
-	}
-	return k
+	return nextTag(b, append([]string{endTag}, listTags...))
 }
 
 // ddEnd: eine Notiz endet am nächsten <DT>, <DD>, <DL> oder </DL>.
-func ddEnd(b []byte) int {
-	if n := nextListTag(b); n >= 0 {
-		return n
-	}
-	return len(b)
-}
+func ddEnd(b []byte) int { return nextTag(b, listTags) }
 
-func nextListTag(b []byte) int {
-	best := -1
-	for _, t := range []string{"<dt", "<dd", "<dl", "</dl"} {
-		if k := indexFold(b, t); k >= 0 && (best < 0 || k < best) {
-			best = k
+// nextTag ist die Stelle des ersten der Tags oder das Ende von b. Geprüft wird nur an jedem '<' und
+// nie über den ersten Treffer hinaus: eine Suche je Tag liefe für jedes Lesezeichen bis zum
+// Dateiende, wenn eines davon nirgends vorkommt (Dateien ohne Notizen haben kein <DD>).
+func nextTag(b []byte, tags []string) int {
+	for i := 0; i < len(b); i++ {
+		j := bytes.IndexByte(b[i:], '<')
+		if j < 0 {
+			break
+		}
+		i += j
+		for _, t := range tags {
+			if len(b)-i >= len(t) && strings.EqualFold(string(b[i:i+len(t)]), t) {
+				return i
+			}
 		}
 	}
-	return best
+	return len(b)
 }
 
 // stripTags entfernt Markup aus einer Notiz (<br> wird zum Zeilenumbruch).
