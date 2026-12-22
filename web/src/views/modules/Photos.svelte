@@ -153,6 +153,9 @@
   // around: Stelle, die sofort da sein soll (der Betrachter bleibt beim Neuladen dort offen).
   async function load(keep = false, around = -1) {
     const n = ++run
+    // Seiten der vorigen Liste zählen nicht mehr; auf sie zu warten ließe Kacheln leer.
+    pending = new Map()
+    reloadLater = false
     loading = true
     try {
       const res = await getPhotos(s, 0, pageSize)
@@ -200,13 +203,14 @@
     }
   }
 
-  const pending = new Map()
+  let pending = new Map()
   async function ensure(first, last) {
     const r = run
+    const open = pending
     const waits = []
     for (const p of pagesFor(first, Math.min(last, total - 1), pageSize, loaded)) {
-      if (!pending.has(p)) {
-        pending.set(
+      if (!open.has(p)) {
+        open.set(
           p,
           getPhotoItems(s, p * pageSize, pageSize)
             .then((res) => {
@@ -217,10 +221,10 @@
               loaded.add(p)
             })
             .catch(() => {})
-            .finally(() => pending.delete(p)),
+            .finally(() => open.delete(p)),
         )
       }
-      waits.push(pending.get(p))
+      waits.push(open.get(p))
     }
     await Promise.all(waits)
   }
@@ -236,6 +240,14 @@
     return () => clearInterval(timer)
   })
 
+  // Von selbst neu laden: bei offenem Betrachter erst nach dem Schließen, sonst stünde unter ihm
+  // plötzlich ein anderes oder gar kein Foto.
+  let reloadLater = false
+  function reloadQuietly() {
+    if (viewerIndex >= 0) reloadLater = true
+    else load(true, grid?.topRow().index ?? -1)
+  }
+
   let day = onThisDay()
 
   // Einlesen der Angaben (Datum aus EXIF usw.): Fortschritt zeigen und am Ende neu laden.
@@ -244,7 +256,7 @@
     // Über Mitternacht offen: "An diesem Tag" und seine Zahl gelten für den neuen Tag.
     if (day !== onThisDay()) {
       day = onThisDay()
-      if (s.today) load()
+      if (s.today) reloadQuietly()
       else loadFacets()
     }
     try {
@@ -253,7 +265,7 @@
       meta = st
       if (was && (was.pending > 0 || !complete) && st.pending === 0 && !st.running) {
         complete = true
-        load(true)
+        reloadQuietly()
       }
     } catch {
       // ohne Stand kein Hinweis
@@ -632,6 +644,7 @@
     const i = viewerIndex
     viewerIndex = -1
     grid?.reveal(i)
+    if (reloadLater) reloadQuietly()
   }
 
   // Angaben des Fotos im Betrachter (Kamera, Datum) für die Leiste darunter.

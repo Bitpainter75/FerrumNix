@@ -212,8 +212,9 @@
     })
   })
 
-  // Fehlende Einträge im Fenster anfordern.
+  // Fehlende Einträge im Fenster anfordern, auch nach einer neuen Liste (items) bei gleicher Lage.
   $effect(() => {
+    items
     const rows = vis.rows
     if (!rows.length) return
     const first = rows[0].start
