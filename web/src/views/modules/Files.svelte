@@ -75,7 +75,7 @@
   import SourcePicker from '../files/SourcePicker.svelte'
   import * as remote from '../../lib/remotejob.svelte.js'
   import { cleanRemoteInput, remoteBase } from '../../lib/remote.js'
-  import { fkeys, keyAction, cleanTargetPath, loadDualState, saveDualState, tabSwitches } from '../../lib/dualpane.js'
+  import { fkeys, keyAction, cleanTargetPath, loadDualState, saveDualState, tabSwitches, marksAfterLoad, placedItems } from '../../lib/dualpane.js'
   import { menuKeys } from '../../lib/filemenu.js'
   import { isAudioName, isTagEditable, musicActionLink, audioFilesOf, folderTracks, albumOrder } from '../../lib/music.js'
   import { playList, enqueue } from '../../lib/player.svelte.js'
@@ -91,7 +91,6 @@
   import { wikiData, refreshWikis } from '../../lib/wikistore.svelte.js'
   import { createWiki, wikiRoute } from '../../lib/wiki.js'
   import {
-    joinPath,
     parentPath,
     baseName,
     isWithin,
@@ -116,6 +115,8 @@
 
   let areas = $state([])
   let entries = $state([])
+  // Ort, von dem entries stammt (während der nächste Ordner lädt noch der vorige).
+  let listed = $state.raw({ area: 0, path: '' })
   let kindHits = $state([])
   let level = $state(0)
   let loading = $state(false)
@@ -301,15 +302,7 @@
           path: h.path,
           place: [areaLabel(areas.find((a) => a.id === h.areaId)) || h.areaName, parentPath(h.path)].filter(Boolean).join(' / '),
         }))
-      : sortEntries(entries, sortBy, sortDesc).map((e) => ({
-          key: e.name,
-          name: e.name,
-          isDir: e.isDir,
-          size: e.size,
-          mtime: e.mtime,
-          area: loc.area,
-          path: joinPath(dir, e.name),
-        })),
+      : placedItems(sortEntries(entries, sortBy, sortDesc), listed),
   )
   let fileItems = $derived(items.filter((i) => !i.isDir))
   let selectedItems = $derived(items.filter((i) => selected.has(i.key)))
@@ -527,7 +520,10 @@
     const src = activePane()
     const list = src?.getTargets() ?? []
     if (!list.length) return
-    const ref = dual.remote.ref
+    // Die Verbindung kommt aus der gezeigten Liste, nicht aus der Auswahl: die kann während der
+    // Rückfrage oder solange ein anderer Server noch antwortet schon eine andere sein.
+    const { ref, path: remoteDir } = paneRefs[1]?.place() ?? {}
+    if (!ref) return
     if (remoteActive) {
       const to = validLoc(dual.panes[0])
       if (!paneRefs[0]?.canWrite()) {
@@ -550,7 +546,7 @@
       return
     }
     const from = validLoc(dual.panes[0])
-    const here = paneRefs[1]?.place()?.path || '/'
+    const here = remoteDir || '/'
     const text = await askText(t(copy ? 'remote.copyTo' : 'remote.moveTo', { n: list.length }), here)
     if (text === null || text === undefined) return
     const target = cleanRemoteInput(text)
@@ -564,9 +560,10 @@
   // Ziehen: auf die Verbindung (hochladen oder innerhalb des Servers verschieben) und von ihr in
   // die Ablage (herunterladen). Zwischen Ablage und Server wird beim Ziehen immer kopiert.
   async function remoteDropOnRemote(drag, toPath) {
-    const ref = dual.remote.ref
+    const ref = paneRefs[1]?.place()?.ref
+    if (!ref) return
     if (drag.remote) {
-      const msg = await remoteCall(() => remote.moveWithin(ref, drag.paths, toPath))
+      const msg = await remoteCall(() => remote.moveWithin(drag.remote, drag.paths, toPath))
       if (msg) error = msg
       refreshPanes()
       return
@@ -580,7 +577,7 @@
     const list = pane?.getTargets() ?? [it]
     const multi = list.length > 1 && list.some((x) => x.key === it.key)
     const out = []
-    if (it.isDir && !multi) out.push({ icon: 'folder', label: t('files.open'), action: () => locateRemote(dual.remote.ref, it.path) })
+    if (it.isDir && !multi) out.push({ icon: 'folder', label: t('files.open'), action: () => locateRemote(it.remote, it.path) })
     out.push({ icon: 'copy', label: t('files.dual.copyOther'), action: () => remoteTransfer(true) })
     out.push({ icon: 'move', label: t('files.dual.moveOther'), action: () => remoteTransfer(false) })
     if (!multi) out.push({ icon: 'edit', label: t('files.rename'), action: () => dualRename() })
@@ -642,7 +639,7 @@
     const src = activePane()
     if (remoteActive) {
       const it = src?.getCursorItem()
-      if (it && (await remoteCall(() => remote.rename(dual.remote.ref, it)))) refreshPanes()
+      if (it && (await remoteCall(() => remote.rename(it.remote, it)))) refreshPanes()
       return
     }
     const it = src?.getCursorItem()
@@ -660,7 +657,8 @@
   async function dualMkdir() {
     const src = activePane()
     if (remoteActive) {
-      if (await remoteCall(() => remote.mkdir(dual.remote.ref, src.place().path))) refreshPanes()
+      const { ref, path } = src?.place() ?? {}
+      if (ref && (await remoteCall(() => remote.mkdir(ref, path)))) refreshPanes()
       return
     }
     if (!src?.canWrite()) return
@@ -680,7 +678,7 @@
     const list = src?.getTargets() ?? []
     if (remoteActive) {
       if (!list.length) return
-      const msg = await remoteCall(() => remote.remove(dual.remote.ref, list))
+      const msg = await remoteCall(() => remote.remove(list[0].remote, list, src.place().name))
       if (msg) error = msg
       if (msg !== null) src.clearMarks()
       refreshPanes()
@@ -951,14 +949,28 @@
   async function load() {
     const wanted = pendingSelect
     pendingSelect = null
+    const a = loc.area
+    const p = loc.path
+    // Inzwischen woanders: die Antwort gehört nicht mehr hierher.
+    const gone = () => a !== loc.area || p !== loc.path
+    // Anderer Bereich: nichts vom vorigen stehen lassen.
+    if (listed.area !== a) {
+      listed = { area: a, path: p }
+      entries = []
+      level = 0
+      selected = new Set()
+    }
     loading = true
     try {
-      const q = new URLSearchParams({ area: String(loc.area), path: loc.path })
+      const q = new URLSearchParams({ area: String(a), path: p })
       const res = await get(`/m/files/list?${q}`)
+      if (gone()) return
+      const same = listed.path === p
+      listed = { area: a, path: p }
       entries = res.entries
       level = res.level
       error = ''
-      selected = new Set([...selected].filter((k) => res.entries.some((e) => e.name === k)))
+      selected = marksAfterLoad(selected, new Set(res.entries.map((e) => e.name)), same)
       if (pendingOpen) {
         const name = pendingOpen
         const edit = pendingEdit
@@ -970,11 +982,13 @@
         else if (i >= 0) viewer = { items: fileItems, index: i }
       }
     } catch (err) {
+      if (gone()) return
+      listed = { area: a, path: p }
       entries = []
       level = 0
       error = errorText(err)
     } finally {
-      loading = false
+      if (!gone()) loading = false
     }
     if (wanted) await revealEntry(wanted)
   }
@@ -1567,9 +1581,9 @@
 
   let nameValue = $state('')
 
-  function askName(kind, current = '', place = currentPlace()) {
+  function askName(kind, current = '', place = currentPlace(), item = null) {
     nameValue = current || (kind === 'newfile' ? t('files.newNoteName') : kind === 'newsheet' ? t('office.newSheetName') : kind === 'newdoc' ? t('office.newDocName') : kind === 'newslide' ? t('office.newSlideName') : kind === 'newdiagram' ? t('office.newDiagramName') : '')
-    dialog = { kind, current, place }
+    dialog = { kind, current, place, item }
   }
 
   async function submitName(e) {
@@ -1602,7 +1616,7 @@
         const res = await newOffice(p.area, p.dir, withExt(nameValue, officeExt.doc), currentLanguage() === 'de' ? 'de' : 'en')
         openOffice(p.area, res.path)
         return
-      } else renamed = (await post('/m/files/rename', { area: p.area, path: joinPath(p.dir, d.current), name: nameValue })).path
+      } else renamed = (await post('/m/files/rename', { area: d.item.area, path: d.item.path, name: nameValue })).path
       p.after(renamed)
     } catch (err) {
       error = errorText(err)
@@ -1761,7 +1775,7 @@
       newNote: { icon: 'file-plus', label: t('files.newNote'), action: () => askName('newfile', '', o.inside) },
       uploadFiles: { icon: 'upload', label: t('files.uploadFiles'), action: () => startPick(fileInput, o.inside) },
       uploadFolder: { icon: 'folder-up', label: t('files.uploadFolder'), action: () => startPick(folderInput, o.inside) },
-      rename: { icon: 'edit', label: t('files.rename'), action: () => askName('rename', it.name, place) },
+      rename: { icon: 'edit', label: t('files.rename'), action: () => askName('rename', it.name, place, it) },
       copyOther: { icon: 'copy', label: t('files.dual.copyOther'), action: () => dualTransfer(true) },
       moveOther: { icon: 'move', label: t('files.dual.moveOther'), action: () => dualTransfer(false) },
       move: { icon: 'move', label: t('files.move'), action: () => (dialog = { kind: 'move', list, copy: false, place }) },
@@ -1935,7 +1949,7 @@
     else if (e.key === 'F2' && !e.ctrlKey && !e.metaKey && !e.altKey && canWrite && selectedItems.length === 1 && !hits && !pageOnly && !loc.docs && !loc.kind) {
       // F2 benennt wie in der Zwei-Fenster-Ansicht um, nur im offenen Ordner (nicht in Suchtreffern).
       e.preventDefault()
-      askName('rename', selectedItems[0].name, simplePlace())
+      askName('rename', selectedItems[0].name, simplePlace(), selectedItems[0])
     }
   }
 

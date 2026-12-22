@@ -70,6 +70,27 @@ export function targetsOf(items, marks, cursor) {
   return it ? [it] : []
 }
 
+// marksAfterLoad: Markierungen nach dem Laden einer Liste. Nur beim Neuladen desselben Orts bleiben
+// die noch vorhandenen; in einem anderen Ordner wären gleichnamige Einträge sonst ungewollt markiert.
+export function marksAfterLoad(marks, names, same) {
+  return new Set(same ? [...marks].filter((k) => names.has(k)) : [])
+}
+
+// placedItems macht aus einer geladenen Liste Einträge mit dem Ort, von dem sie stammt (listed:
+// { area, path }), nicht dem gerade gewählten: solange der nächste Ordner lädt, zeigte ein Eintrag
+// sonst auf einen gleichnamigen an anderer Stelle.
+export function placedItems(entries, listed) {
+  return entries.map((e) => ({
+    key: e.name,
+    name: e.name,
+    isDir: e.isDir,
+    size: e.size,
+    mtime: e.mtime,
+    area: listed.area,
+    path: listed.path ? listed.path + '/' + e.name : e.name,
+  }))
+}
+
 // toggleMark schaltet die Markierung eines Eintrags um und gibt eine neue Menge zurück.
 export function toggleMark(marks, key) {
   const s = new Set(marks)

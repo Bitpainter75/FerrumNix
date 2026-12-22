@@ -77,9 +77,9 @@ export async function mkdir(ref, dir) {
 
 // remove löscht nach Rückfrage im Hintergrund; auf dem Server gibt es keinen Papierkorb. Das
 // Versprechen erfüllt sich mit dem Ende ('' , Fehler zeigt die Statusanzeige; null bei Abbruch
-// der Rückfrage).
-export async function remove(ref, items) {
-  const msg = items.length === 1 ? t('remote.deleteOne', { name: items[0].name }) : t('remote.deleteMany', { n: items.length })
+// der Rückfrage). server ist der Name der Verbindung für die Rückfrage.
+export async function remove(ref, items, server) {
+  const msg = items.length === 1 ? t('remote.deleteOne', { name: items[0].name, server }) : t('remote.deleteMany', { n: items.length, server })
   if (!(await askConfirm(msg, { danger: true, okLabel: t('files.delete') }))) return null
   const res = await remoteDelete(
     ref,

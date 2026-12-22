@@ -13,9 +13,9 @@
   import { get } from '../../lib/api.js'
   import { t, errorText } from '../../lib/i18n.js'
   import { formatBytes, formatDateTime } from '../../lib/format.js'
-  import { joinPath, parentPath, crumbs, entryPointFor, sortEntries, canDropInto, Level } from '../../lib/files.js'
+  import { parentPath, crumbs, entryPointFor, sortEntries, canDropInto, Level } from '../../lib/files.js'
   import { resolveViewPref, cachedPrefs, loadPrefs, rememberPref } from '../../lib/viewprefs.js'
-  import { moveCursor, targetsOf, toggleMark, uploadTarget } from '../../lib/dualpane.js'
+  import { marksAfterLoad, moveCursor, placedItems, targetsOf, toggleMark, uploadTarget } from '../../lib/dualpane.js'
   import { startDrag, currentDrag, endDrag, finePointer } from './dnd.js'
   import { longpress, onEmpty } from './press.js'
   import { dragSelection } from '../../lib/dragselect.js'
@@ -44,6 +44,8 @@
   const fallback = { view: 'list', sort: 'name', desc: false }
 
   let entries = $state([])
+  // Ort, von dem die gezeigte Liste stammt; bis der nächste geladen ist, nicht der gewählte.
+  let listed = $state.raw({ area: 0, path: '' })
   let level = $state(0)
   let loading = $state(false)
   let error = $state('')
@@ -63,17 +65,7 @@
   let areaObj = $derived(areas.find((a) => a.id === area))
   let entry = $derived(entryPointFor(areaObj, path))
 
-  let items = $derived(
-    sortEntries(entries, sortBy, sortDesc).map((e) => ({
-      key: e.name,
-      name: e.name,
-      isDir: e.isDir,
-      size: e.size,
-      mtime: e.mtime,
-      area,
-      path: joinPath(path, e.name),
-    })),
-  )
+  let items = $derived(placedItems(sortEntries(entries, sortBy, sortDesc), listed))
   let cursorItem = $derived(items.find((i) => i.key === cursor) ?? null)
   // Im Raster zeigt die Auswahl die Markierungen, ohne sie den Zeiger.
   let shown = $derived(marks.size ? marks : cursor ? new Set([cursor]) : new Set())
@@ -114,16 +106,26 @@
   }
 
   async function load(a, p) {
+    // Anderer Bereich: nichts vom vorigen stehen lassen, dessen Rechte und Pfade gelten dort nicht.
+    if (listed.area !== a) {
+      listed = { area: a, path: p }
+      entries = []
+      level = 0
+      marks = new Set()
+      cursor = null
+    }
     loading = true
     try {
       const q = new URLSearchParams({ area: String(a), path: p })
       const res = await get(`/m/files/list?${q}`)
       if (a !== area || p !== path) return
+      const same = listed.path === p
+      listed = { area: a, path: p }
       entries = res.entries
       level = res.level
       error = ''
       const names = new Set(res.entries.map((e) => e.name))
-      marks = new Set([...marks].filter((k) => names.has(k)))
+      marks = marksAfterLoad(marks, names, same)
       if (pendingCursor && names.has(pendingCursor)) {
         cursor = pendingCursor
         scrollToCursor()
@@ -131,11 +133,12 @@
       pendingCursor = null
     } catch (err) {
       if (a !== area || p !== path) return
+      listed = { area: a, path: p }
       entries = []
       level = 0
       error = errorText(err)
     } finally {
-      loading = false
+      if (a === area && p === path) loading = false
     }
     if (want && want !== wantDone && want.area === a && want.path === p) {
       const name = want.name
@@ -177,7 +180,7 @@
 
   function openItem(it) {
     if (!it) return
-    if (it.isDir) locate(area, it.path)
+    if (it.isDir) locate(it.area, it.path)
     else onopenfile?.(it, items.filter((i) => !i.isDir))
   }
 
@@ -219,7 +222,7 @@
       if (next) marks = next
       const list = next ? items.filter((i) => next.has(i.key)) : [it]
       // items: Angaben für die Konfliktprüfung, wenn auf eine Verbindung gezogen wird.
-      startDrag(e, { area, paths: list.map((i) => i.path), items: list.map(({ name, isDir, size, mtime, path }) => ({ name, isDir, size, mtime, path })) })
+      startDrag(e, { area: it.area, paths: list.map((i) => i.path), items: list.map(({ name, isDir, size, mtime, path }) => ({ name, isDir, size, mtime, path })) })
     },
     accepts: (e, it) => canDropInto(currentDrag(e), it.area, it.path),
     drop: (e, it) => dropOn(e, it.area, it.path),

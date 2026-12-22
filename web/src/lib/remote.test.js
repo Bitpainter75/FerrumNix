@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   isRef,
   remoteJoin,
+  remoteItems,
   remoteParent,
   remoteBase,
   remoteCrumbs,
@@ -142,5 +143,15 @@ describe('transfers', () => {
     expect(codeText('', t)).toBe('')
     expect(remoteErrorText({ code: 'not_found', data: { message: 'x' } }, t)).toBe('nicht gefunden (x)')
     expect(remoteErrorText({ code: '' }, t)).toBe('unbekannt')
+  })
+})
+
+describe('remoteItems', () => {
+  const entries = [{ name: 'www', isDir: true, size: 0, mtime: 1 }]
+  it('ties every entry to the server its list came from', () => {
+    expect(remoteItems(entries, { ref: 'c1', path: '/srv' })).toEqual([{ key: 'www', name: 'www', isDir: true, size: 0, mtime: 1, link: false, remote: 'c1', path: '/srv/www' }])
+  })
+  it('has nothing to act on while no list is loaded', () => {
+    expect(remoteItems(entries, { ref: '', path: '/srv' })).toEqual([])
   })
 })
