@@ -101,6 +101,10 @@ type Module struct {
 	emlMu     sync.Mutex
 	emlFailed map[string]bool
 	docsMu    sync.Mutex
+	// placeMu: Umbenennen und Löschen halten sie lesend, solange Platte und Datenbank
+	// auseinanderliegen; der Eingangslauf schreibend, wenn er aus beiden zusammen schließt, wo die
+	// Datei eines Dokuments liegt. Nie innerhalb einer Transaktion nehmen.
+	placeMu sync.RWMutex
 	// orphanCheck: wann der Eingangslauf zuletzt Dokumente ohne Datei gesucht hat.
 	orphanCheck time.Time
 	// refileMu lässt nur ein Nachziehen im Hintergrund zur Zeit zu (docs_storage.go).
