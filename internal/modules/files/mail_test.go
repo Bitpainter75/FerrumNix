@@ -526,3 +526,39 @@ func TestMailFileName(t *testing.T) {
 		t.Errorf("long name: %d %q", len(got), got[len(got)-8:])
 	}
 }
+
+// Scheitert das Ablegen einer Mail mittendrin, bleibt nichts liegen, auch nach mehreren Läufen.
+func TestMailPartialFilingLeavesNothing(t *testing.T) {
+	e := newMailEnv(t)
+	good := e.m.mailConvert
+	broken := true
+	e.m.mailConvert = func(ctx context.Context, raw []byte, outDir string, remote bool) (mailOutput, error) {
+		out, err := good(ctx, raw, outDir, remote)
+		if broken && err == nil {
+			out.Files = append(out.Files, "fehlt.txt") // die dritte Datei lässt sich nicht lesen
+		}
+		return out, err
+	}
+	e.imap.put(t, "anna@example.org", "imap-geheim", "Consume", testMail(1))
+	mb := e.createMailbox(t, nil)
+	for range 2 {
+		if n, errText := e.fetch(t, mb.ID); n != 0 || errText == "" {
+			t.Fatalf("fetched %d, error %q", n, errText)
+		}
+		if files := e.inboxFiles(t); len(files) != 0 {
+			t.Fatalf("left behind: %v", files)
+		}
+	}
+	var origins int
+	e.db.QueryRow("SELECT count(*) FROM doc_origins").Scan(&origins)
+	if origins != 0 {
+		t.Fatalf("%d origins left", origins)
+	}
+	broken = false
+	if n, errText := e.fetch(t, mb.ID); n != 1 || errText != "" {
+		t.Fatalf("fetched %d, error %q", n, errText)
+	}
+	if files := e.inboxFiles(t); len(files) != 2 || strings.Contains(strings.Join(files, ","), "(2)") {
+		t.Fatalf("inbox files: %v", files)
+	}
+}
