@@ -2,6 +2,7 @@ package files
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -349,13 +350,31 @@ func (m *Module) fetchMailboxLocked(ctx context.Context, mb Mailbox) (int, error
 	if err != nil {
 		return 0, err
 	}
-	uids := search.AllUIDs()
-	if len(uids) > mailMaxPerRun {
-		uids = uids[:mailMaxPerRun]
+	known, err := m.mailSeenUIDs(ctx, mb.ID, sel.UIDValidity)
+	if err != nil {
+		return 0, err
+	}
+	// Die Grenze je Lauf zählt nur neue Mails: bleiben abgelegte im Ordner ("als gelesen
+	// markieren"), kämen spätere sonst nie an die Reihe.
+	var uids []imap.UID
+	var filed imap.UIDSet
+	for _, uid := range search.AllUIDs() {
+		if known[uid] {
+			filed.AddNum(uid)
+		} else if len(uids) < mailMaxPerRun {
+			uids = append(uids, uid)
+		}
 	}
 
 	done := 0
 	var errs []error
+	if len(filed) > 0 {
+		// Schon abgelegt, nur der Schritt danach fehlt noch (etwa weil das Verschieben beim
+		// letzten Mal scheiterte). Löschen ist hier erlaubt: die Dateien gibt es ja.
+		if err := m.afterFiled(client, mb, filed); err != nil {
+			errs = append(errs, err)
+		}
+	}
 	for _, uid := range uids {
 		if ctx.Err() != nil {
 			errs = append(errs, ctx.Err())
@@ -378,20 +397,10 @@ func (m *Module) fetchMailboxLocked(ctx context.Context, mb Mailbox) (int, error
 	return done, errors.Join(errs...)
 }
 
-// processMail legt eine Mail ab, falls das noch nicht geschehen ist, und führt danach den
-// eingestellten Schritt aus. wrote sagt, ob dabei Dateien entstanden sind.
+// processMail legt eine noch nicht abgelegte Mail ab und führt danach den eingestellten Schritt
+// aus. wrote sagt, ob dabei Dateien entstanden sind.
 func (m *Module) processMail(ctx context.Context, client *mailClient, mb Mailbox, validity uint32, uid imap.UID, inbox Inbox, area Area) (bool, error) {
 	set := imap.UIDSetNum(uid)
-	seen, err := m.mailSeen(ctx, mb.ID, validity, uid, "")
-	if err != nil {
-		return false, err
-	}
-	if seen {
-		// Schon abgelegt, nur der Schritt danach fehlt noch (etwa weil das Verschieben beim
-		// letzten Mal scheiterte). Löschen ist hier erlaubt: die Dateien gibt es ja.
-		return false, m.afterMail(client, mb, set, true)
-	}
-
 	section := &imap.FetchItemBodySection{Peek: true}
 	msgs, err := client.Fetch(set, &imap.FetchOptions{
 		UID:         true,
@@ -421,12 +430,19 @@ func (m *Module) processMail(ctx context.Context, client *mailClient, mb Mailbox
 		}
 	}
 	// Dieselbe Mail unter neuer UID (etwa nach einer Kopie zurück in den Ordner): nicht doppelt.
+	// Die Message-ID allein genügt nicht, manche Absender verwenden sie mehrfach. Einträge von vor
+	// Migration 60 tragen keine Prüfsumme; dann lieber noch einmal ablegen als ungelesen löschen.
+	hash := fmt.Sprintf("%x", sha256.Sum256(raw))
 	if messageID != "" {
-		if dup, err := m.mailSeen(ctx, mb.ID, 0, 0, messageID); err == nil && dup {
-			if err := m.rememberMail(ctx, mb.ID, validity, uid, messageID); err != nil {
+		dup, err := m.mailFiled(ctx, mb.ID, messageID, hash)
+		if err != nil {
+			return false, err
+		}
+		if dup {
+			if err := m.rememberMail(ctx, mb.ID, validity, uid, messageID, hash); err != nil {
 				return false, err
 			}
-			return false, m.afterMail(client, mb, set, true)
+			return false, m.afterMail(client, mb, set)
 		}
 	}
 
@@ -437,23 +453,54 @@ func (m *Module) processMail(ctx context.Context, client *mailClient, mb Mailbox
 	if len(written) == 0 {
 		return false, errors.New("conversion produced no files")
 	}
-	if err := m.rememberMail(ctx, mb.ID, validity, uid, messageID); err != nil {
+	if err := m.rememberMail(ctx, mb.ID, validity, uid, messageID, hash); err != nil {
 		return true, err
 	}
-	return true, m.afterMail(client, mb, set, true)
+	return true, m.afterMail(client, mb, set)
 }
 
-// afterMail führt den Schritt nach dem Ablegen aus. Gelöscht wird nur, wenn written wahr ist,
-// also mindestens eine Datei geschrieben wurde.
-func (m *Module) afterMail(client *mailClient, mb Mailbox, set imap.UIDSet, written bool) error {
+// afterFiled holt den Schritt danach für Mails nach, die ein früherer Lauf abgelegt hat. Kopierte,
+// die MoveMails nur markieren konnte, werden nicht noch einmal kopiert.
+func (m *Module) afterFiled(client *mailClient, mb Mailbox, set imap.UIDSet) error {
+	if mb.After == "move" && !client.Caps().Has(imap.CapMove) {
+		marked, err := client.UIDSearch(&imap.SearchCriteria{Flag: []imap.Flag{imap.FlagDeleted}, UID: []imap.UIDSet{set}}, nil).Wait()
+		if err != nil {
+			return err
+		}
+		var rest, copied imap.UIDSet
+		for _, uid := range marked.AllUIDs() {
+			copied.AddNum(uid)
+		}
+		all, _ := set.Nums()
+		for _, uid := range all {
+			if !copied.Contains(uid) {
+				rest.AddNum(uid)
+			}
+		}
+		if len(copied) > 0 {
+			if err := DeleteMails(client, copied); err != nil {
+				return err
+			}
+		}
+		if len(rest) == 0 {
+			return nil
+		}
+		set = rest
+	}
+	return m.afterMail(client, mb, set)
+}
+
+// afterMail führt den Schritt nach dem Ablegen aus. Nur für Mails aufrufen, deren Dateien
+// geschrieben sind.
+func (m *Module) afterMail(client *mailClient, mb Mailbox, set imap.UIDSet) error {
 	switch mb.After {
 	case "move":
-		if _, err := client.Move(set, mb.MoveFolder).Wait(); err != nil {
+		if err := MoveMails(client, set, mb.MoveFolder); err != nil {
 			// Ordner fehlt: anlegen und noch einmal.
 			if cerr := client.Create(mb.MoveFolder, nil).Wait(); cerr != nil {
 				return fmt.Errorf("move to %q: %w", mb.MoveFolder, err)
 			}
-			if _, err := client.Move(set, mb.MoveFolder).Wait(); err != nil {
+			if err := MoveMails(client, set, mb.MoveFolder); err != nil {
 				return fmt.Errorf("move to %q: %w", mb.MoveFolder, err)
 			}
 		}
@@ -461,37 +508,76 @@ func (m *Module) afterMail(client *mailClient, mb Mailbox, set imap.UIDSet, writ
 	case "seen":
 		return client.Store(set, &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagSeen}}, nil).Close()
 	case "delete":
-		if !written {
-			return nil
-		}
-		if err := client.Store(set, &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagDeleted}}, nil).Close(); err != nil {
-			return err
-		}
-		if client.Caps().Has(imap.CapUIDPlus) {
-			return client.UIDExpunge(set).Close()
-		}
-		return client.Expunge().Close()
+		return DeleteMails(client, set)
 	}
 	return nil
 }
 
-func (m *Module) mailSeen(ctx context.Context, mailboxID int64, validity uint32, uid imap.UID, messageID string) (bool, error) {
-	var one int
-	var err error
-	if messageID != "" {
-		err = m.db.QueryRowContext(ctx, "SELECT 1 FROM mail_seen WHERE mailbox_id = ? AND message_id = ? LIMIT 1", mailboxID, messageID).Scan(&one)
-	} else {
-		err = m.db.QueryRowContext(ctx, "SELECT 1 FROM mail_seen WHERE mailbox_id = ? AND uidvalidity = ? AND uid = ?", mailboxID, validity, uid).Scan(&one)
+// MoveMails verschiebt Mails des gewählten Ordners (auch für das Modul mail). Kann der Server kein
+// MOVE, wird kopiert und erst nach gelungener Kopie gelöscht; der Ersatz in go-imap schickt alle
+// Befehle auf einmal und löschte auch, wenn das Kopieren scheiterte.
+func MoveMails(client *imapclient.Client, set imap.UIDSet, folder string) error {
+	if client.Caps().Has(imap.CapMove) {
+		_, err := client.Move(set, folder).Wait()
+		return err
 	}
-	if err != nil {
-		return false, nil
+	if _, err := client.Copy(set, folder).Wait(); err != nil {
+		return err
 	}
-	return true, nil
+	return DeleteMails(client, set)
 }
 
-func (m *Module) rememberMail(ctx context.Context, mailboxID int64, validity uint32, uid imap.UID, messageID string) error {
-	_, err := m.db.ExecContext(ctx, `INSERT INTO mail_seen(mailbox_id, uidvalidity, uid, message_id, done_at) VALUES(?, ?, ?, ?, ?)
-		ON CONFLICT DO NOTHING`, mailboxID, validity, uid, messageID, m.now().Unix())
+// DeleteMails löscht Mails des gewählten Ordners endgültig, und nur diese. Ohne UIDPLUS kennt IMAP
+// nur EXPUNGE für alles Markierte; hat ein anderes Programm weitere Mails als gelöscht markiert,
+// bleibt es deshalb bei der Markierung.
+func DeleteMails(client *imapclient.Client, set imap.UIDSet) error {
+	if err := client.Store(set, &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagDeleted}}, nil).Close(); err != nil {
+		return err
+	}
+	if client.Caps().Has(imap.CapUIDPlus) {
+		return client.UIDExpunge(set).Close()
+	}
+	marked, err := client.UIDSearch(&imap.SearchCriteria{Flag: []imap.Flag{imap.FlagDeleted}}, nil).Wait()
+	if err != nil {
+		return err
+	}
+	for _, uid := range marked.AllUIDs() {
+		if !set.Contains(uid) {
+			return nil
+		}
+	}
+	return client.Expunge().Close()
+}
+
+// mailSeenUIDs sind die schon abgelegten Mails eines Postfachs unter der gültigen UIDVALIDITY.
+func (m *Module) mailSeenUIDs(ctx context.Context, mailboxID int64, validity uint32) (map[imap.UID]bool, error) {
+	rows, err := m.db.QueryContext(ctx, "SELECT uid FROM mail_seen WHERE mailbox_id = ? AND uidvalidity = ?", mailboxID, validity)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[imap.UID]bool{}
+	for rows.Next() {
+		var uid imap.UID
+		if err := rows.Scan(&uid); err != nil {
+			return nil, err
+		}
+		out[uid] = true
+	}
+	return out, rows.Err()
+}
+
+// mailFiled sagt, ob genau diese Mail (Message-ID und Inhalt) schon abgelegt ist.
+func (m *Module) mailFiled(ctx context.Context, mailboxID int64, messageID, hash string) (bool, error) {
+	var n int
+	err := m.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM mail_seen WHERE mailbox_id = ? AND message_id = ? AND hash = ?",
+		mailboxID, messageID, hash).Scan(&n)
+	return n > 0, err
+}
+
+func (m *Module) rememberMail(ctx context.Context, mailboxID int64, validity uint32, uid imap.UID, messageID, hash string) error {
+	_, err := m.db.ExecContext(ctx, `INSERT INTO mail_seen(mailbox_id, uidvalidity, uid, message_id, hash, done_at) VALUES(?, ?, ?, ?, ?, ?)
+		ON CONFLICT DO NOTHING`, mailboxID, validity, uid, messageID, hash, m.now().Unix())
 	return err
 }
 

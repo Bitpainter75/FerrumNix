@@ -939,12 +939,5 @@ func expungeUID(pc *pconn, folder string, uid imap.UID) error {
 	if _, err := selectFolder(pc, folder, false); err != nil {
 		return err
 	}
-	set := imap.UIDSetNum(uid)
-	if err := pc.client.Store(set, &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagDeleted}}, nil).Close(); err != nil {
-		return err
-	}
-	if pc.client.Caps().Has(imap.CapUIDPlus) || pc.client.Caps().Has(imap.CapIMAP4rev2) {
-		return pc.client.UIDExpunge(set).Close()
-	}
-	return pc.client.Expunge().Close()
+	return files.DeleteMails(pc.client, imap.UIDSetNum(uid))
 }

@@ -25,6 +25,11 @@ type testIMAP struct {
 }
 
 func startTestIMAP(t *testing.T, user, password string) *testIMAP {
+	return startTestIMAPCaps(t, user, password, imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapIMAP4rev2: {}})
+}
+
+// startTestIMAPCaps: mit diesen Fähigkeiten, etwa nur IMAP4rev1 ohne UIDPLUS und MOVE.
+func startTestIMAPCaps(t *testing.T, user, password string, caps imap.CapSet) *testIMAP {
 	t.Helper()
 	mem := imapmemserver.New()
 	mem.AddUser(imapmemserver.NewUser(user, password))
@@ -32,7 +37,7 @@ func startTestIMAP(t *testing.T, user, password string) *testIMAP {
 		NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
 			return mem.NewSession(), nil, nil
 		},
-		Caps:         imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapIMAP4rev2: {}},
+		Caps:         caps,
 		InsecureAuth: true,
 		Logger:       nopLogger{},
 	})
@@ -352,6 +357,90 @@ func TestMailDeleteOnlyAfterSomethingWasWritten(t *testing.T) {
 	}
 	if c := e.imap.count(t, "anna@example.org", "imap-geheim", "Consume"); c != 0 {
 		t.Fatalf("mail not deleted: %d", c)
+	}
+}
+
+// Bleiben die Mails im Ordner ("als gelesen markieren"), zählt die Grenze je Lauf nur neue: sonst
+// füllten hundert schon abgelegte jeden Lauf und spätere kämen nie an die Reihe.
+func TestMailLimitCountsOnlyNewMails(t *testing.T) {
+	e := newMailEnv(t)
+	var mails []string
+	for i := range mailMaxPerRun + 3 {
+		mails = append(mails, testMail(i))
+	}
+	e.imap.put(t, "anna@example.org", "imap-geheim", "Consume", mails...)
+	mb := e.createMailbox(t, map[string]any{"after": "seen"})
+	for _, want := range []int{mailMaxPerRun, 3, 0} {
+		if n, errText := e.fetch(t, mb.ID); n != want || errText != "" {
+			t.Fatalf("fetched %d, want %d, error %q", n, want, errText)
+		}
+	}
+	// Den Schritt danach holt ein späterer Lauf für alle schon abgelegten nach.
+	if _, err := e.db.Exec("UPDATE mailboxes SET after = 'delete' WHERE id = ?", mb.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.fetch(t, mb.ID)
+	if c := e.imap.count(t, "anna@example.org", "imap-geheim", "Consume"); c != 0 {
+		t.Fatalf("%d mails left", c)
+	}
+}
+
+// Eine andere Mail mit bekannter Message-ID wird abgelegt, erst eine wirklich gleiche gilt als
+// Dublette.
+func TestMailSameMessageIDOtherContent(t *testing.T) {
+	e := newMailEnv(t)
+	other := strings.Replace(testMail(1), "Betrag: 10 Euro", "Betrag: 99 Euro", 1)
+	e.imap.put(t, "anna@example.org", "imap-geheim", "Consume", testMail(1))
+	mb := e.createMailbox(t, map[string]any{"after": "delete"})
+	if n, _ := e.fetch(t, mb.ID); n != 1 {
+		t.Fatalf("first: %d", n)
+	}
+	e.imap.put(t, "anna@example.org", "imap-geheim", "Consume", testMail(1), other)
+	if n, errText := e.fetch(t, mb.ID); n != 1 || errText != "" || e.converts.Load() != 2 {
+		t.Fatalf("fetched %d, converted %d, error %q", n, e.converts.Load(), errText)
+	}
+	// Einträge von früher tragen keine Prüfsumme: im Zweifel ablegen.
+	e.db.Exec("UPDATE mail_seen SET hash = ''")
+	e.imap.put(t, "anna@example.org", "imap-geheim", "Consume", testMail(1))
+	if n, _ := e.fetch(t, mb.ID); n != 1 {
+		t.Fatalf("without checksum: %d", n)
+	}
+	if c := e.imap.count(t, "anna@example.org", "imap-geheim", "Consume"); c != 0 {
+		t.Fatalf("%d mails left", c)
+	}
+}
+
+// Ohne UIDPLUS räumt EXPUNGE alles Markierte weg, auch eine markierte Mail, die noch gar nicht
+// abgelegt ist. Solange es eine solche gibt, bleibt die abgelegte nur markiert; der nächste Lauf
+// räumt auf, ohne sie ein zweites Mal zu kopieren.
+func TestMailExpungeSparesForeignMails(t *testing.T) {
+	for _, after := range []string{"delete", "move"} {
+		t.Run(after, func(t *testing.T) {
+			e := newMailEnv(t)
+			e.imap = startTestIMAPCaps(t, "anna@example.org", "imap-geheim", imap.CapSet{imap.CapIMAP4rev1: {}})
+			e.imap.put(t, "anna@example.org", "imap-geheim", "Consume", testMail(1), testMail(2))
+			c := e.imap.client(t, "anna@example.org", "imap-geheim")
+			defer c.Close()
+			if _, err := c.Select("Consume", nil).Wait(); err != nil {
+				t.Fatal(err)
+			}
+			if err := c.Store(imap.UIDSetNum(2), &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagDeleted}}, nil).Close(); err != nil {
+				t.Fatal(err)
+			}
+			mb := e.createMailbox(t, map[string]any{"after": after})
+			if n, errText := e.fetch(t, mb.ID); n != 2 || errText != "" {
+				t.Fatalf("fetched %d, error %q", n, errText)
+			}
+			if n, errText := e.fetch(t, mb.ID); n != 0 || errText != "" {
+				t.Fatalf("second fetch %d, error %q", n, errText)
+			}
+			if c := e.imap.count(t, "anna@example.org", "imap-geheim", "Consume"); c != 0 {
+				t.Fatalf("%d mails left", c)
+			}
+			if c := e.imap.count(t, "anna@example.org", "imap-geheim", "Consume/Erledigt"); after == "move" && c != 2 {
+				t.Fatalf("%d mails in the done folder", c)
+			}
+		})
 	}
 }
 

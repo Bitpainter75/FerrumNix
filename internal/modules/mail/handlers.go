@@ -15,6 +15,7 @@ import (
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
 	"github.com/Bitpainter75/FerrumNix/internal/modules/calendar"
 	"github.com/Bitpainter75/FerrumNix/internal/modules/contacts"
+	"github.com/Bitpainter75/FerrumNix/internal/modules/files"
 )
 
 // --- Postfächer ---
@@ -979,8 +980,7 @@ func (m *Module) handleMove(w http.ResponseWriter, r *http.Request) {
 			_, err := pc.client.Copy(set, req.To).Wait()
 			return err
 		}
-		_, err := pc.client.Move(set, req.To).Wait()
-		return err
+		return files.MoveMails(pc.client, set, req.To)
 	})
 	m.forgetSync(key.account) // Liste neu abgleichen (sync.go)
 	if err != nil {
@@ -1012,17 +1012,10 @@ func (m *Module) handleDelete(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if trash != "" && trash != req.Folder {
-			_, err := pc.client.Move(set, trash).Wait()
-			return err
+			return files.MoveMails(pc.client, set, trash)
 		}
 		permanent = true
-		if err := pc.client.Store(set, &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagDeleted}}, nil).Close(); err != nil {
-			return err
-		}
-		if pc.client.Caps().Has(imap.CapUIDPlus) || pc.client.Caps().Has(imap.CapIMAP4rev2) {
-			return pc.client.UIDExpunge(set).Close()
-		}
-		return pc.client.Expunge().Close()
+		return files.DeleteMails(pc.client, set)
 	})
 	m.forgetSync(key.account) // Liste neu abgleichen (sync.go)
 	if err != nil {

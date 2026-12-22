@@ -1931,4 +1931,10 @@ UPDATE folder_views SET sort = 'added', sort_desc = 1 WHERE area_id = 0 AND path
 	`
 ALTER TABLE photo_marks ADD COLUMN rotation INTEGER NOT NULL DEFAULT 0 CHECK (rotation IN (0, 90, 180, 270));
 `,
+
+	// 60: Prüfsumme (SHA-256) der abgelegten Mail. Eine andere Mail mit schon bekannter Message-ID
+	// ist keine Dublette. Leer bei Einträgen von vorher.
+	`
+ALTER TABLE mail_seen ADD COLUMN hash TEXT NOT NULL DEFAULT '';
+`,
 }

@@ -592,6 +592,47 @@ func TestFlagsMoveDelete(t *testing.T) {
 	}
 }
 
+// Server ohne MOVE und UIDPLUS: Verschieben und Löschen treffen nie andere als gelöscht markierte
+// Mails, und scheitert das Kopieren, bleibt die Mail, wo sie ist.
+func TestMoveDeleteWithoutUIDPlus(t *testing.T) {
+	e := newEnvCaps(t, imap.CapSet{imap.CapIMAP4rev1: {}})
+	e.put("INBOX", mailText(1, "Eins"), mailText(2, "Zwei"), mailText(3, "Drei"))
+	e.put("Archiv")
+	c := e.client()
+	defer c.Close()
+	total := func(folder string) uint32 {
+		t.Helper()
+		sel, err := c.Select(folder, nil).Wait()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sel.NumMessages
+	}
+	if r := e.do(1, "POST", "/accounts/10/move", map[string]any{"folder": "INBOX", "uids": []uint32{1}, "to": "Fehlt"}); r.code == 200 {
+		t.Fatalf("move to a missing folder: %s", r.body)
+	}
+	if n := total("INBOX"); n != 3 {
+		t.Fatalf("%d mails after a failed move", n)
+	}
+	c.Store(imap.UIDSetNum(3), &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagDeleted}}, nil).Close()
+	if r := e.do(1, "POST", "/accounts/10/move", map[string]any{"folder": "INBOX", "uids": []uint32{1}, "to": "Archiv"}); r.code != 200 {
+		t.Fatalf("move: %d %s", r.code, r.body)
+	}
+	if n := total("Archiv"); n != 1 {
+		t.Fatalf("%d mails in Archiv", n)
+	}
+	if n := total("INBOX"); n != 3 {
+		t.Fatalf("%d mails, a foreign one was expunged", n)
+	}
+	c.Store(imap.UIDSetNum(3), &imap.StoreFlags{Op: imap.StoreFlagsDel, Silent: true, Flags: []imap.Flag{imap.FlagDeleted}}, nil).Close()
+	if r := e.do(1, "POST", "/accounts/10/delete", map[string]any{"folder": "INBOX", "uids": []uint32{1}}); r.code != 200 {
+		t.Fatalf("delete: %d %s", r.code, r.body)
+	}
+	if n := total("INBOX"); n != 2 {
+		t.Fatalf("%d mails after delete", n)
+	}
+}
+
 func TestFolderAdmin(t *testing.T) {
 	e := newEnv(t)
 	e.put("INBOX", mailText(1, "Eins"))
