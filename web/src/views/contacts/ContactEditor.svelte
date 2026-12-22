@@ -1,11 +1,13 @@
 <script>
-  import { untrack } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   // Bearbeiten eines Kontakts mit allen Feldern, die auch das Handy kennt: Namensteile, Firma,
   // mehrere Telefone, Mails, Adressen und Websites mit Art, Geburtstag und Jahrestag (auch ohne
   // Jahr), Notiz, Gruppen. Speichern prüft das ETag; hat jemand anderes (oder das Handy über
   // CardDAV) inzwischen geändert, kommt ein Hinweis statt stillem Überschreiben.
   import Icon from '../Icon.svelte'
   import { t, errorText } from '../../lib/i18n.js'
+  import { askConfirm } from '../../lib/ask.svelte.js'
+  import { registerLeaveGuard } from '../../lib/leaveguard.js'
   import {
     formOf,
     fieldsOf,
@@ -16,16 +18,15 @@
     urlTypes,
     splitBirthday,
     joinBirthday,
-    createContact,
-    updateContact,
-    uploadPhoto,
-    removePhoto,
+    saveContact,
     photoUrl,
     initials,
     displayName,
   } from '../../lib/contacts.js'
 
-  let { contact = null, books = [], bookId = 0, groups = [], onsaved, oncancel } = $props()
+  // onstored(contact): die Felder sind gespeichert, das Foto noch nicht. onrefresh(): gespeichert,
+  // nachdem das Formular schon geschlossen war.
+  let { contact = null, books = [], bookId = 0, groups = [], onsaved, onstored, onrefresh, oncancel } = $props()
 
   // Das Formular entsteht einmal aus dem Kontakt; spätere Änderungen am Kontakt von außen
   // überschreiben keine Eingaben.
@@ -42,6 +43,31 @@
   let photoFile = $state(null)
   let photoPreview = $state('')
   let dropPhoto = $state(false)
+
+  // Ungespeichert ist, was vom Stand beim Öffnen abweicht; jeder Wechsel fragt dann vorher nach.
+  const snapshot = () => JSON.stringify([form, book, bday, anniv, groupText, dropPhoto])
+  const opened = untrack(snapshot)
+  const unsaved = () => !!photoFile || snapshot() !== opened
+  let running = null
+  let gone = false
+  onMount(() => {
+    const off = registerLeaveGuard({
+      unsaved: () => !gone && unsaved(),
+      ask: async () => {
+        await running
+        return gone || askConfirm(t('editor.discard'), { danger: true })
+      },
+      leave: () => {
+        if (gone) return
+        gone = true
+        oncancel?.()
+      },
+    })
+    return () => {
+      gone = true
+      off()
+    }
+  })
 
   let writable = $derived(books.filter((b) => b.canWrite))
   let name = $derived(displayName(fieldsOf(form)))
@@ -80,8 +106,15 @@
     dropPhoto = true
   }
 
-  async function save(e) {
+  // Stand des Servers und zuletzt gespeicherte Felder (saveContact).
+  let known = { contact: untrack(() => contact), sent: '' }
+
+  function save(e) {
     e?.preventDefault()
+    if (!busy) running = saveNow()
+  }
+
+  async function saveNow() {
     error = ''
     conflict = false
     form.birthday = joinBirthday(bday.date, bday.noYear)
@@ -94,10 +127,13 @@
     busy = true
     try {
       const fields = fieldsOf(form)
-      let saved = contact ? await updateContact(contact.id, contact.etag, fields, book) : await createContact(book, fields)
-      if (photoFile) saved = await uploadPhoto(saved.id, photoFile)
-      else if (dropPhoto && contact?.hasPhoto) saved = await removePhoto(saved.id)
+      const saved = await saveContact(known, { book, fields, photo: photoFile, drop: dropPhoto }, (k) => {
+        known = k
+        if (!gone) onstored?.(k.contact)
+      })
       if (photoPreview) URL.revokeObjectURL(photoPreview)
+      if (gone) return onrefresh?.()
+      gone = true
       onsaved?.(saved)
     } catch (err) {
       if (err?.status === 409 && err.code === 'conflict') conflict = true

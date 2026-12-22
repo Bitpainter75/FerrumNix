@@ -19,6 +19,7 @@
   import { longpress } from '../files/press.js'
   import { t, errorText, currentLanguage } from '../../lib/i18n.js'
   import { navigate } from '../../lib/router.svelte.js'
+  import { mayLeave } from '../../lib/leaveguard.js'
   import { modulePath } from '../../lib/routes.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
   import { panelStyle } from '../../lib/panels.svelte.js'
@@ -153,6 +154,8 @@
   // Nur die zuletzt angeforderte Anzeige gilt (schnelles Blättern mit den Pfeiltasten).
   let openSeq = 0
   async function open(it) {
+    // Ein offenes Formular mit Eingaben fragt vorher nach.
+    if (!(await mayLeave())) return false
     const seq = ++openSeq
     try {
       const c = await getContact(it.id)
@@ -161,7 +164,7 @@
       mode = 'view'
       return true
     } catch (err) {
-      error = errorText(err)
+      if (seq === openSeq) error = errorText(err)
       return false
     }
   }
@@ -173,7 +176,7 @@
     e?.preventDefault()
     const items = [{ icon: 'eye', label: t('files.open'), action: () => open(it) }]
     if (bookOf(it.addressBookId)?.canWrite) {
-      items.push({ icon: 'edit', label: t('contacts.edit'), action: async () => { if (await open(it)) mode = 'edit' } })
+      items.push({ icon: 'edit', label: t('contacts.edit'), action: async () => { if (await open(it)) startEdit() } })
       items.push({ divider: true })
       items.push({ icon: 'trash', label: t('contacts.delete'), danger: true, action: async () => { if (await open(it)) remove() } })
     }
@@ -205,12 +208,40 @@
     if (it) open(it)
   }
 
-  function startNew() {
+  // Ein noch laufender Abruf darf ein Formular nicht wieder schließen (openSeq).
+  // stored: Stand nach einem Speichern, bei dem nur das Foto scheiterte.
+  let stored = null
+  async function startNew() {
+    if (!(await mayLeave())) return
+    openSeq++
+    stored = null
     selected = null
     mode = 'new'
   }
 
+  function startEdit() {
+    openSeq++
+    stored = null
+    mode = 'edit'
+  }
+
+  const refresh = () => Promise.all([load(), loadBooks()]).catch(() => {})
+
+  function keepStored(c) {
+    stored = c
+    refresh()
+  }
+
+  // cancel schließt das Formular: zurück zum Kontakt, bei einem neuen ohne gespeicherten zur Liste.
+  function cancel() {
+    selected = stored || (mode === 'edit' ? selected : null)
+    stored = null
+    mode = 'view'
+  }
+
   async function saved(c) {
+    openSeq++
+    stored = null
     selected = c
     mode = 'view'
     await Promise.all([load(), loadBooks()])
@@ -351,19 +382,19 @@
       {#if mode === 'new'}
         <div class="card pad">
           <h2 class="dh">{t('contacts.new')}</h2>
-          <ContactEditor {books} bookId={book} {groups} onsaved={saved} oncancel={close} />
+          <ContactEditor {books} bookId={book} {groups} onsaved={saved} onstored={keepStored} onrefresh={refresh} oncancel={cancel} />
         </div>
       {:else if selected && mode === 'edit'}
         <div class="card pad">
-          <button class="back plain" onclick={() => (mode = 'view')}><Icon name="chevron-left" size={16} /> {selected.name}</button>
+          <button class="back plain" onclick={async () => { if (await mayLeave()) mode = 'view' }}><Icon name="chevron-left" size={16} /> {selected.name}</button>
           {#key selected.id + selected.etag}
-            <ContactEditor contact={selected} {books} {groups} onsaved={saved} oncancel={() => (mode = 'view')} />
+            <ContactEditor contact={selected} {books} {groups} onsaved={saved} onstored={keepStored} onrefresh={refresh} oncancel={cancel} />
           {/key}
         </div>
       {:else if selected}
         <div class="card pad">
           <button class="back plain mobile-only" onclick={close}><Icon name="chevron-left" size={16} /> {t('contacts.title')}</button>
-          <ContactView contact={selected} bookName={bookOf(selected.addressBookId)?.name || ''} onedit={() => (mode = 'edit')} ondelete={remove} />
+          <ContactView contact={selected} bookName={bookOf(selected.addressBookId)?.name || ''} onedit={startEdit} ondelete={remove} />
         </div>
       {:else}
         <div class="placeholder dim">

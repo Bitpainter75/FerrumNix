@@ -16,6 +16,7 @@ import {
   telHref,
   davUrls,
   uploadPhoto,
+  saveContact,
 } from './contacts.js'
 
 describe('contact form', () => {
@@ -116,5 +117,52 @@ describe('raw uploads', () => {
     expect(seen.url).toBe('/api/m/contacts/contacts/7/photo')
     expect(seen.init.method).toBe('PUT')
     expect(seen.init.headers['X-FerrumNix']).toBe('1')
+  })
+})
+
+describe('saveContact', () => {
+  // Server mit einem Kontakt je Anlegen; das Foto scheitert so oft wie angegeben.
+  function server(photoFails) {
+    const log = []
+    let n = 0
+    let rev = 0
+    const made = (id) => ({ id, etag: 'e' + ++rev, hasPhoto: false })
+    let etag = 'e0'
+    const keep = (c) => ((etag = c.etag), c)
+    return {
+      log,
+      calls: {
+        createContact: async () => (log.push('create'), keep(made(++n))),
+        updateContact: async (id, tag) => {
+          log.push('update ' + tag)
+          if (tag !== etag) throw Object.assign(new Error('conflict'), { status: 409 })
+          return keep(made(id))
+        },
+        uploadPhoto: async (id) => {
+          log.push('photo ' + id)
+          if (photoFails-- > 0) throw new Error('photo')
+          return keep({ ...made(id), hasPhoto: true })
+        },
+        removePhoto: async (id) => (log.push('remove'), keep(made(id))),
+      },
+    }
+  }
+
+  it('creates one contact when only the photo failed the first time', async () => {
+    const s = server(1)
+    let known = { contact: null, sent: '' }
+    const job = { book: 1, fields: { given: 'Erika' }, photo: {} }
+    await expect(saveContact(known, job, (k) => (known = k), s.calls)).rejects.toThrow('photo')
+    const c = await saveContact(known, job, (k) => (known = k), s.calls)
+    expect(c).toMatchObject({ id: 1, hasPhoto: true })
+    expect(s.log).toEqual(['create', 'photo 1', 'photo 1'])
+  })
+
+  it('goes on with the new etag after a failed photo', async () => {
+    const s = server(1)
+    let known = { contact: { id: 7, etag: 'e0', hasPhoto: false }, sent: '' }
+    await expect(saveContact(known, { book: 1, fields: { given: 'A' }, photo: {} }, (k) => (known = k), s.calls)).rejects.toThrow('photo')
+    await saveContact(known, { book: 1, fields: { given: 'B' }, photo: {} }, (k) => (known = k), s.calls)
+    expect(s.log).toEqual(['update e0', 'photo 7', 'update e1', 'photo 7'])
   })
 })
