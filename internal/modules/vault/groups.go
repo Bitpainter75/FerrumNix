@@ -174,7 +174,10 @@ type rotateRequest struct {
 	KeyWrap    string `json:"keyWrap"`
 	Name       string `json:"name"`
 	KeyVersion int64  `json:"keyVersion"`
-	Items      []struct {
+	// Revision der Gruppe, von der der Browser ausging (Name inzwischen geändert: group_changed);
+	// 0 bei älterer Oberfläche.
+	Revision int64 `json:"revision"`
+	Items    []struct {
 		ID      string `json:"id"`
 		KeyWrap string `json:"keyWrap"`
 	} `json:"items"`
@@ -203,8 +206,8 @@ func (m *Module) handleGroupRotate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	var version int64
-	err = tx.QueryRowContext(r.Context(), "SELECT key_version FROM vault_groups WHERE id = ? AND owner_id = ?", id, u.ID).Scan(&version)
+	var version, revision int64
+	err = tx.QueryRowContext(r.Context(), "SELECT key_version, revision FROM vault_groups WHERE id = ? AND owner_id = ?", id, u.ID).Scan(&version, &revision)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
@@ -213,7 +216,7 @@ func (m *Module) handleGroupRotate(w http.ResponseWriter, r *http.Request) {
 		m.internal(w, "load group", err)
 		return
 	}
-	if req.KeyVersion != version+1 {
+	if req.KeyVersion != version+1 || (req.Revision != 0 && req.Revision != revision) {
 		writeError(w, http.StatusConflict, "group_changed")
 		return
 	}

@@ -30,6 +30,8 @@ type itemInput struct {
 	KeyWrap  string `json:"keyWrap"`
 	Data     string `json:"data"`
 	Revision int64  `json:"revision"`
+	// KeyVersion: Version des Gruppenschlüssels, mit dem keyWrap verpackt ist (nur mit Gruppe).
+	KeyVersion int64 `json:"keyVersion"`
 }
 
 func (in itemInput) valid(withID bool) bool {
@@ -58,13 +60,38 @@ func nullID(s string) any {
 	return s
 }
 
-// ownsGroup sagt, ob die Gruppe dem Konto gehört.
-func ownsGroup(ctx context.Context, q interface {
+type rowQuerier interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, uid int64, gid string) (bool, error) {
-	var n int
-	err := q.QueryRowContext(ctx, "SELECT COUNT(*) FROM vault_groups WHERE id = ? AND owner_id = ?", gid, uid).Scan(&n)
-	return n > 0, err
+}
+
+// checkGroupKey prüft in der Transaktion des Schreibens, dass die Gruppe dem Konto gehört und der
+// Eintrag mit ihrem aktuellen Schlüssel verpackt ist. Sonst legte ein Gerät, das eine Erneuerung
+// noch nicht kennt, Einträge an, die niemand mehr öffnen kann. Rückgabe: leer, wenn alles stimmt,
+// sonst group_not_found oder group_changed (auch ohne Angabe der Version, also bei einer älteren
+// Oberfläche: deren Meldung dazu bittet um Neuladen).
+func checkGroupKey(ctx context.Context, tx rowQuerier, uid int64, in itemInput) (string, error) {
+	if in.GroupID == "" {
+		return "", nil
+	}
+	var version int64
+	err := tx.QueryRowContext(ctx, "SELECT key_version FROM vault_groups WHERE id = ? AND owner_id = ?", in.GroupID, uid).Scan(&version)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "group_not_found", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if in.KeyVersion != version {
+		return "group_changed", nil
+	}
+	return "", nil
+}
+
+func groupErrorStatus(code string) int {
+	if code == "group_not_found" {
+		return http.StatusNotFound
+	}
+	return http.StatusConflict
 }
 
 func (m *Module) requireVault(w http.ResponseWriter, r *http.Request, uid int64) bool {
@@ -124,18 +151,16 @@ func (m *Module) insertItems(w http.ResponseWriter, r *http.Request, uid int64, 
 	now := m.now().Unix()
 	out := make([]Item, 0, len(list))
 	for _, in := range list {
-		if in.GroupID != "" {
-			ok, err := ownsGroup(r.Context(), tx, uid, in.GroupID)
-			if err != nil {
-				m.internal(w, "group", err)
-				return nil, false
-			}
-			if !ok {
-				writeError(w, http.StatusNotFound, "group_not_found")
-				return nil, false
-			}
+		code, err := checkGroupKey(r.Context(), tx, uid, in)
+		if err != nil {
+			m.internal(w, "group", err)
+			return nil, false
 		}
-		_, err := tx.ExecContext(r.Context(), `INSERT INTO vault_items(id, owner_id, group_id, type, key_wrap, data,
+		if code != "" {
+			writeError(w, groupErrorStatus(code), code)
+			return nil, false
+		}
+		_, err = tx.ExecContext(r.Context(), `INSERT INTO vault_items(id, owner_id, group_id, type, key_wrap, data,
 			revision, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, 1, ?, ?)`,
 			in.ID, uid, nullID(in.GroupID), in.Type, in.KeyWrap, in.Data, now, now)
 		if err != nil {
@@ -207,11 +232,17 @@ func (m *Module) handleItemBatch(w http.ResponseWriter, r *http.Request) {
 
 // ownItem liest einen eigenen Eintrag; fremde und unbekannte ergeben sql.ErrNoRows.
 func (m *Module) ownItem(ctx context.Context, uid int64, id string) (Item, error) {
-	return scanItem(m.db.QueryRowContext(ctx, "SELECT "+itemCols+" FROM vault_items WHERE id = ? AND owner_id = ?", id, uid))
+	return ownItemIn(ctx, m.db, uid, id)
+}
+
+func ownItemIn(ctx context.Context, q rowQuerier, uid int64, id string) (Item, error) {
+	return scanItem(q.QueryRowContext(ctx, "SELECT "+itemCols+" FROM vault_items WHERE id = ? AND owner_id = ?", id, uid))
 }
 
 // handleItemUpdate ersetzt einen Eintrag. revision muss dem gespeicherten Stand entsprechen,
-// sonst 409 mit dem aktuellen Stand (anderes Gerät hat inzwischen gespeichert).
+// sonst 409 mit dem aktuellen Stand (anderes Gerät hat inzwischen gespeichert). Auch bei
+// group_changed kommt er mit: das Erneuern eines Gruppenschlüssels erhöht die Revision, ohne den
+// Inhalt zu ändern, der Browser kann seine Eingaben dann neu verpackt noch einmal schicken.
 func (m *Module) handleItemUpdate(w http.ResponseWriter, r *http.Request) {
 	u := userOf(r)
 	id := r.PathValue("id")
@@ -223,7 +254,13 @@ func (m *Module) handleItemUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_item")
 		return
 	}
-	cur, err := m.ownItem(r.Context(), u.ID, id)
+	tx, err := m.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		m.internal(w, "begin", err)
+		return
+	}
+	defer tx.Rollback()
+	cur, err := ownItemIn(r.Context(), tx, u.ID, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
@@ -236,33 +273,28 @@ func (m *Module) handleItemUpdate(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "conflict", "item": cur})
 		return
 	}
-	if in.GroupID != "" {
-		ok, err := ownsGroup(r.Context(), m.db, u.ID, in.GroupID)
-		if err != nil {
-			m.internal(w, "group", err)
-			return
-		}
-		if !ok {
-			writeError(w, http.StatusNotFound, "group_not_found")
-			return
-		}
+	code, err := checkGroupKey(r.Context(), tx, u.ID, in)
+	if err != nil {
+		m.internal(w, "group", err)
+		return
+	}
+	if code != "" {
+		writeJSON(w, groupErrorStatus(code), map[string]any{"error": code, "item": cur})
+		return
 	}
 	now := m.now().Unix()
-	res, err := m.db.ExecContext(r.Context(), `UPDATE vault_items SET group_id = ?, type = ?, key_wrap = ?, data = ?,
+	if _, err := tx.ExecContext(r.Context(), `UPDATE vault_items SET group_id = ?, type = ?, key_wrap = ?, data = ?,
 		revision = revision + 1, updated_at = ? WHERE id = ? AND owner_id = ? AND revision = ?`,
-		nullID(in.GroupID), in.Type, in.KeyWrap, in.Data, now, id, u.ID, in.Revision)
-	if err != nil {
+		nullID(in.GroupID), in.Type, in.KeyWrap, in.Data, now, id, u.ID, in.Revision); err != nil {
 		m.internal(w, "update item", err)
 		return
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		cur, _ = m.ownItem(r.Context(), u.ID, id)
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "conflict", "item": cur})
+	if cur, err = ownItemIn(r.Context(), tx, u.ID, id); err != nil {
+		m.internal(w, "load item", err)
 		return
 	}
-	cur, err = m.ownItem(r.Context(), u.ID, id)
-	if err != nil {
-		m.internal(w, "load item", err)
+	if err := tx.Commit(); err != nil {
+		m.internal(w, "commit", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, cur)

@@ -131,7 +131,11 @@ func (c *client) setup() {
 
 func (c *client) addItem(itemID, group string) {
 	c.e.t.Helper()
-	st, out := c.v("POST", "/items", map[string]any{"id": itemID, "groupId": group, "type": "login", "keyWrap": blob("ik"), "data": blob("data")})
+	version := 0
+	if group != "" {
+		version = 1
+	}
+	st, out := c.v("POST", "/items", map[string]any{"id": itemID, "groupId": group, "keyVersion": version, "type": "login", "keyWrap": blob("ik"), "data": blob("data")})
 	if st != 200 {
 		c.e.t.Fatalf("add item: %d %v", st, out)
 	}

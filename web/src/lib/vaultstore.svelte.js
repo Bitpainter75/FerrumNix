@@ -37,6 +37,7 @@ import {
 } from './vaultcrypto.js'
 import { t } from './i18n.js'
 import { normalizeEntry, withHistory, copyTitle } from './vault.js'
+import { rebasedRevision, withFreshKeys } from './vaultretry.js'
 import { parsePins, shouldBootstrap, bootstrapPins, withPin, pinState, splitPending, formatFingerprint, MAX_PINS } from './vaultpins.js'
 import { createPasskey, getPasskey, passkeyError, rememberPasskey, forgetPasskey, rememberedPasskeys, localPasskeys } from './passkey.js'
 
@@ -119,7 +120,9 @@ export async function setupVault(password) {
 }
 
 function newSession(uid, vaultKey, privateKey, material) {
-	return { uid, vaultKey, privateKey, material, groupKeys: new Map(), itemKeys: new Map(), sharedGroupKeys: new Map(), pins: null }
+	// groupKeys: je eigener Gruppe {key, version}; beides gehört zusammen und geht beim Schreiben
+	// zusammen an den Server. sealed: der verschlüsselte Inhalt je Eintrag, wie zuletzt vom Server.
+	return { uid, vaultKey, privateKey, material, groupKeys: new Map(), itemKeys: new Map(), sealed: new Map(), sharedGroupKeys: new Map(), pins: null }
 }
 
 // Die verpackten Schlüssel bleiben kurz im Speicher, damit ein Tippfehler im Kennwort nicht
@@ -243,16 +246,7 @@ export async function reloadAll() {
 		get(base + '/shared')
 	])
 	if (session !== s) return
-	const gl = []
-	for (const g of groups.groups) {
-		try {
-			const key = await unwrapGroupKey(s.vaultKey, s.uid, g.id, g.keyWrap)
-			s.groupKeys.set(g.id, key)
-			gl.push({ ...g, own: true, ownerId: s.uid, name: await decryptGroupName(key, s.uid, g.id, g.name) })
-		} catch {
-			gl.push({ ...g, own: true, ownerId: s.uid, name: '?', broken: true })
-		}
-	}
+	const gl = await openGroups(s, groups.groups)
 	const il = []
 	for (const it of items.items) il.push(await decryptOwn(s, it))
 	// Geteilte Gruppen und Einträge.
@@ -292,12 +286,44 @@ export async function reloadAll() {
 	await loadAttachments().catch(() => {})
 }
 
+// openGroups öffnet die Schlüssel und Namen der eigenen Gruppen.
+async function openGroups(s, list) {
+	const out = []
+	for (const g of list) {
+		try {
+			const key = await unwrapGroupKey(s.vaultKey, s.uid, g.id, g.keyWrap)
+			s.groupKeys.set(g.id, { key, version: g.keyVersion })
+			out.push({ ...g, own: true, ownerId: s.uid, name: await decryptGroupName(key, s.uid, g.id, g.name) })
+		} catch {
+			out.push({ ...g, own: true, ownerId: s.uid, name: '?', broken: true })
+		}
+	}
+	return out
+}
+
+// refreshGroups holt Gruppen und ihre Schlüssel neu (ein anderes Gerät hat einen erneuert), ohne
+// die Einträge anzufassen: offene Eingaben bleiben.
+async function refreshGroups(s) {
+	const res = await get(base + '/groups')
+	const list = await openGroups(s, res.groups)
+	if (session === s) vault.groups = list
+	return list
+}
+
 async function decryptOwn(s, it) {
 	const out = { id: it.id, ownerId: s.uid, own: true, groupId: it.groupId, type: it.type, revision: it.revision, createdAt: it.createdAt, updatedAt: it.updatedAt }
 	try {
-		const wrapping = it.groupId ? s.groupKeys.get(it.groupId) : s.vaultKey
-		const ik = await unwrapItemKey(wrapping, s.uid, it.id, it.keyWrap)
+		let ik
+		try {
+			ik = await unwrapItemKey(wrappingFor(s, it.groupId).key, s.uid, it.id, it.keyWrap)
+		} catch (err) {
+			// Während des Ladens kann ein anderes Gerät den Gruppenschlüssel erneuert haben. Der
+			// Schlüssel eines Eintrags bleibt dabei gleich.
+			ik = s.itemKeys.get(it.id)
+			if (!ik) throw err
+		}
 		s.itemKeys.set(it.id, ik)
+		s.sealed.set(it.id, it.data)
 		out.entry = normalizeEntry(await decryptItem(ik, s.uid, it.id, it.data), it.type)
 	} catch {
 		out.entry = normalizeEntry({}, it.type)
@@ -315,11 +341,19 @@ function requireSession() {
 	return session
 }
 
+// wrappingFor: der Schlüssel, der Eintragsschlüssel verpackt, mit seiner Version (0 ohne Gruppe).
 function wrappingFor(s, groupId) {
-	if (!groupId) return s.vaultKey
+	if (!groupId) return { key: s.vaultKey, version: 0 }
 	const k = s.groupKeys.get(groupId)
-	if (!k) throw new Error('group_not_found')
+	if (!k) throw codeError('group_not_found')
 	return k
+}
+
+// wrapFor verpackt einen Eintragsschlüssel für seine Gruppe. Der Server nimmt ihn nur mit der
+// aktuellen Version des Gruppenschlüssels an.
+async function wrapFor(s, groupId, id, ik) {
+	const w = wrappingFor(s, groupId)
+	return { keyWrap: await wrapItemKey(w.key, s.uid, id, ik), keyVersion: w.version }
 }
 
 // --- Einträge ---
@@ -332,15 +366,13 @@ export async function saveItem({ id, type, groupId = '', entry }) {
 		const nid = newId()
 		const ik = newRawKey()
 		const e = normalizeEntry(entry, type)
-		const body = {
-			id: nid,
-			groupId,
-			type,
-			keyWrap: await wrapItemKey(wrappingFor(s, groupId), s.uid, nid, ik),
-			data: await encryptItem(ik, s.uid, nid, e)
-		}
-		const res = await post(base + '/items', body)
+		const data = await encryptItem(ik, s.uid, nid, e)
+		const res = await withFreshKeys(
+			async () => post(base + '/items', { id: nid, groupId, type, ...(await wrapFor(s, groupId, nid, ik)), data }),
+			() => refreshGroups(s)
+		)
 		s.itemKeys.set(nid, ik)
+		s.sealed.set(nid, data)
 		const item = { id: nid, ownerId: s.uid, own: true, groupId, type, revision: res.revision, createdAt: res.createdAt, updatedAt: res.updatedAt, entry: e }
 		vault.items = [...vault.items, item]
 		return item
@@ -351,13 +383,18 @@ export async function saveItem({ id, type, groupId = '', entry }) {
 	if (!ik) throw new Error('vault_broken')
 	let e = normalizeEntry(entry, cur.type)
 	if (cur.type === 'login') e = withHistory(cur.entry, e)
-	const res = await api('PUT', `${base}/items/${encodeURIComponent(id)}`, {
-		groupId,
-		type: cur.type,
-		keyWrap: await wrapItemKey(wrappingFor(s, groupId), s.uid, id, ik),
-		data: await encryptItem(ik, s.uid, id, e),
-		revision: cur.revision
-	})
+	const data = await encryptItem(ik, s.uid, id, e)
+	let revision = cur.revision
+	const res = await withFreshKeys(
+		async () => api('PUT', `${base}/items/${encodeURIComponent(id)}`, { groupId, type: cur.type, ...(await wrapFor(s, groupId, id, ik)), data, revision }),
+		async (err) => {
+			// Hat ein anderes Gerät nur den Gruppenschlüssel erneuert, ist der Inhalt noch derselbe:
+			// auf dem neuen Stand noch einmal. Hat es den Eintrag geändert, bleibt es beim Konflikt.
+			revision = rebasedRevision(err, s.sealed.get(id))
+			await refreshGroups(s)
+		}
+	)
+	s.sealed.set(id, data)
 	const item = { ...cur, groupId, revision: res.revision, updatedAt: res.updatedAt, entry: e }
 	vault.items = vault.items.map((i) => (i.id === id ? item : i))
 	return item
@@ -367,6 +404,7 @@ export async function deleteItem(id) {
 	requireSession()
 	await api('DELETE', `${base}/items/${encodeURIComponent(id)}`)
 	session?.itemKeys.delete(id)
+	session?.sealed.delete(id)
 	vault.items = vault.items.filter((i) => i.id !== id)
 	vault.shares = vault.shares.filter((x) => !(x.kind === 'item' && x.targetId === id))
 	const { [id]: _gone, ...rest } = vault.attachments
@@ -384,16 +422,24 @@ export async function importEntries(list, groupId = '', onprogress) {
 	const withFiles = []
 	for (let i = 0; i < list.length; i += 200) {
 		const chunk = list.slice(i, i + 200)
-		const body = []
+		const sealed = []
 		for (const x of chunk) {
 			const nid = newId()
 			const ik = newRawKey()
 			const e = normalizeEntry(x.entry, x.type)
-			body.push({ id: nid, groupId, type: x.type, keyWrap: await wrapItemKey(wrappingFor(s, groupId), s.uid, nid, ik), data: await encryptItem(ik, s.uid, nid, e) })
+			sealed.push({ id: nid, groupId, type: x.type, data: await encryptItem(ik, s.uid, nid, e) })
 			s.itemKeys.set(nid, ik)
 			if (x.attachments?.length) withFiles.push({ id: nid, files: x.attachments })
 		}
-		await post(base + '/items/batch', { items: body })
+		// Alle oder keiner: nach einer Erneuerung des Gruppenschlüssels den ganzen Teil neu verpacken.
+		await withFreshKeys(
+			async () => {
+				const items = []
+				for (const it of sealed) items.push({ ...it, ...(await wrapFor(s, groupId, it.id, s.itemKeys.get(it.id))) })
+				return post(base + '/items/batch', { items })
+			},
+			() => refreshGroups(s)
+		)
 		done += chunk.length
 		onprogress?.(done)
 	}
@@ -427,7 +473,7 @@ export async function createGroup(name) {
 		keyWrap: await wrapGroupKey(s.vaultKey, s.uid, id, key),
 		name: await encryptGroupName(key, s.uid, id, name)
 	})
-	s.groupKeys.set(id, key)
+	s.groupKeys.set(id, { key, version: g.keyVersion })
 	const out = { ...g, own: true, ownerId: s.uid, name }
 	vault.groups = [...vault.groups, out]
 	return out
@@ -436,7 +482,7 @@ export async function createGroup(name) {
 export async function renameGroup(id, name) {
 	const s = requireSession()
 	const g = vault.groups.find((x) => x.id === id)
-	const key = s.groupKeys.get(id)
+	const { key } = wrappingFor(s, id)
 	const res = await api('PUT', `${base}/groups/${encodeURIComponent(id)}`, { name: await encryptGroupName(key, s.uid, id, name), revision: g.revision })
 	vault.groups = vault.groups.map((x) => (x.id === id ? { ...x, ...res, name } : x))
 }
@@ -460,24 +506,33 @@ export async function moveItem(id, groupId) {
 
 // rotateGroup erneuert den Schlüssel einer Gruppe (nach dem Entfernen eines Empfängers): neuer
 // Schlüssel, alle Eintragsschlüssel der Gruppe neu verpackt, Schlüssel für die verbliebenen
-// Empfänger neu verpackt.
+// Empfänger neu verpackt. Schreibt ein anderes Gerät gleichzeitig in die Gruppe oder ändert ihre
+// Empfänger, lehnt der Server ab; dann einmal neu mit dem neuen Stand.
 export async function rotateGroup(id) {
 	const s = requireSession()
-	const g = vault.groups.find((x) => x.id === id)
-	if (!g) return
-	const [items, shares, people] = await Promise.all([get(base + '/items'), get(base + '/shares'), loadPeople(true)])
+	// Nach einer Ablehnung holt rotateOnce ohnehin alles neu.
+	return withFreshKeys(() => rotateOnce(s, id), () => {})
+}
+
+async function rotateOnce(s, id) {
+	const [groups, items, shares, people] = await Promise.all([refreshGroups(s), get(base + '/items'), get(base + '/shares'), loadPeople(true)])
+	const g = groups.find((x) => x.id === id)
+	// Gelöscht, oder ein anderes Gerät war schneller: dessen Schlüssel gilt jetzt auch hier.
+	if (!g || !g.needsRotation) return
+	const old = wrappingFor(s, id).key
 	const key = newRawKey()
 	const version = g.keyVersion + 1
 	const body = {
 		keyWrap: await wrapGroupKey(s.vaultKey, s.uid, id, key),
 		name: await encryptGroupName(key, s.uid, id, g.name),
 		keyVersion: version,
+		revision: g.revision,
 		items: [],
 		shareKeys: []
 	}
 	for (const it of items.items.filter((x) => x.groupId === id)) {
 		let ik = s.itemKeys.get(it.id)
-		if (!ik) ik = await unwrapItemKey(s.groupKeys.get(id), s.uid, it.id, it.keyWrap)
+		if (!ik) ik = await unwrapItemKey(old, s.uid, it.id, it.keyWrap)
 		body.items.push({ id: it.id, keyWrap: await wrapItemKey(key, s.uid, it.id, ik) })
 	}
 	const pubs = new Map(people.users.filter((u) => u.publicKey).map((u) => [u.id, u.publicKey]))
@@ -492,7 +547,7 @@ export async function rotateGroup(id) {
 		}
 	}
 	await post(`${base}/groups/${encodeURIComponent(id)}/rotate`, body)
-	s.groupKeys.set(id, key)
+	s.groupKeys.set(id, { key, version })
 }
 
 // --- Teilen ---
@@ -505,13 +560,12 @@ export async function loadPeople(fresh = false) {
 }
 
 function rawKeyFor(s, kind, targetId) {
-	return kind === 'item' ? s.itemKeys.get(targetId) : s.groupKeys.get(targetId)
+	return kind === 'item' ? s.itemKeys.get(targetId) : s.groupKeys.get(targetId)?.key
 }
 
 function labelFor(s, kind, targetId) {
 	if (kind === 'item') return aad.shareItem(s.uid, targetId)
-	const g = vault.groups.find((x) => x.id === targetId)
-	return aad.shareGroup(s.uid, targetId, g?.keyVersion || 1)
+	return aad.shareGroup(s.uid, targetId, s.groupKeys.get(targetId).version)
 }
 
 // shareTarget gibt einen Eintrag oder eine Gruppe einem Konto ({userId}) oder einer Gruppe von
@@ -522,8 +576,7 @@ function labelFor(s, kind, targetId) {
 export async function shareTarget(kind, targetId, recipient) {
 	const s = requireSession()
 	const people = await loadPeople(true)
-	const raw = rawKeyFor(s, kind, targetId)
-	if (!raw) throw new Error('not_found')
+	if (!rawKeyFor(s, kind, targetId)) throw new Error('not_found')
 	const ids = recipient.userId ? [recipient.userId] : people.groups.find((g) => g.id === recipient.groupId)?.memberIds || []
 	if (recipient.userId) {
 		const u = people.users.find((x) => x.id === recipient.userId)
@@ -535,16 +588,22 @@ export async function shareTarget(kind, targetId, recipient) {
 		}
 	}
 	const pins = await loadPins(s)
-	const keys = []
-	const version = kind === 'group' ? vault.groups.find((x) => x.id === targetId)?.keyVersion || 1 : 1
-	for (const uid of ids) {
-		if (uid === s.uid) continue
-		const u = people.users.find((x) => x.id === uid)
-		if (!u?.publicKey) continue
-		if (pins.broken || pinState(pins.pins, uid, await hashOf(u.publicKey)) !== 'ok') continue
-		keys.push({ userId: uid, wrapped: await shareWrap(u.publicKey, raw, labelFor(s, kind, targetId)), keyVersion: version })
-	}
-	const share = await post(base + '/shares', { kind, targetId, ...(recipient.userId ? { userId: recipient.userId } : { groupId: recipient.groupId }), keys })
+	const share = await withFreshKeys(
+		async () => {
+			const raw = rawKeyFor(s, kind, targetId)
+			const version = kind === 'group' ? s.groupKeys.get(targetId).version : 1
+			const keys = []
+			for (const uid of ids) {
+				if (uid === s.uid) continue
+				const u = people.users.find((x) => x.id === uid)
+				if (!u?.publicKey) continue
+				if (pins.broken || pinState(pins.pins, uid, await hashOf(u.publicKey)) !== 'ok') continue
+				keys.push({ userId: uid, wrapped: await shareWrap(u.publicKey, raw, labelFor(s, kind, targetId)), keyVersion: version })
+			}
+			return post(base + '/shares', { kind, targetId, ...(recipient.userId ? { userId: recipient.userId } : { groupId: recipient.groupId }), keys })
+		},
+		() => refreshGroups(s)
+	)
 	vault.shares = [...vault.shares, share]
 	// Wartende Mitglieder gleich als Bestätigung anzeigen.
 	if (recipient.groupId) maintenance().catch(() => {})
@@ -675,7 +734,12 @@ export async function maintenance() {
 			vault.confirmations = confirm.map((c) => ({ ...c, fingerprint: formatFingerprint(c.hash), previousFingerprint: formatFingerprint(c.previous) }))
 		}
 		const keys = []
+		// Hat ein anderes Gerät einen Gruppenschlüssel erneuert, kennt diese Sitzung noch den alten:
+		// nie den alten unter der neuen Version verteilen.
+		const stale = (k) => k.kind === 'group' && s.groupKeys.get(k.targetId)?.version !== k.keyVersion
+		if (auto.some(stale)) await refreshGroups(s)
 		for (const k of pins.broken ? [] : auto) {
+			if (stale(k)) continue
 			const raw = rawKeyFor(s, k.kind, k.targetId)
 			if (!raw) continue
 			const label = k.kind === 'item' ? aad.shareItem(s.uid, k.targetId) : aad.shareGroup(s.uid, k.targetId, k.keyVersion)

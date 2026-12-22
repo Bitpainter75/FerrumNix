@@ -111,7 +111,7 @@ func TestAttachmentsOwnershipAndSharing(t *testing.T) {
 	}
 	// Über eine geteilte Gruppe.
 	anna.v("POST", "/groups", map[string]any{"id": "group-00000000001", "keyWrap": blob("gk"), "name": blob("gn")})
-	anna.v("POST", "/items", map[string]any{"id": id(2), "groupId": "group-00000000001", "type": "login", "keyWrap": blob("ik"), "data": blob("d")})
+	anna.v("POST", "/items", map[string]any{"id": id(2), "groupId": "group-00000000001", "keyVersion": 1, "type": "login", "keyWrap": blob("ik"), "data": blob("d")})
 	anna.upload(id(2), aid(4), data)
 	anna.v("POST", "/shares", map[string]any{"kind": "group", "targetId": "group-00000000001", "userId": cara.user.ID,
 		"keys": []any{map[string]any{"userId": cara.user.ID, "wrapped": blob("rsa"), "keyVersion": 1}}})
