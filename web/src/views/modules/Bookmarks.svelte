@@ -19,6 +19,7 @@
   import Menu from '../Menu.svelte'
   import ContextMenu from '../files/ContextMenu.svelte'
   import RowActions from '../RowActions.svelte'
+  import SelectBox from '../SelectBox.svelte'
   import BookmarkSidebar from '../bookmarks/BookmarkSidebar.svelte'
   import BookmarkIcon from '../bookmarks/BookmarkIcon.svelte'
   import BookmarkDialog from '../bookmarks/BookmarkDialog.svelte'
@@ -803,7 +804,7 @@
               oncontextmenu={(e) => { e.preventDefault(); bookmarkMenu(e, b) }}
               use:longpress={() => bookmarkMenu(null, b)}
             >
-              <input class="check" type="checkbox" checked={selected.has(b.id)} aria-label={t('bookmarks.select')} onclick={(e) => { e.stopPropagation(); toggle(b) }} />
+              <span class="check"><SelectBox checked={selected.has(b.id)} label={t('bookmarks.select')} onpick={(e) => (e.shiftKey && anchor !== null ? clickItem(e, b) : toggle(b))} /></span>
               <span class="tile-actions"><RowActions actions={rowActions(b)} minWidth={0} overlay /></span>
               <button class="more" aria-label={t('bookmarks.more')} onclick={(e) => { e.stopPropagation(); bookmarkMenu(e, b) }}><Icon name="more" size={16} /></button>
               <div class="tile-ico"><BookmarkIcon bookmark={b} size={40} /></div>
@@ -834,7 +835,7 @@
               oncontextmenu={(e) => { e.preventDefault(); bookmarkMenu(e, b) }}
               use:longpress={() => bookmarkMenu(null, b)}
             >
-              <input class="check" type="checkbox" checked={selected.has(b.id)} aria-label={t('bookmarks.select')} onclick={(e) => { e.stopPropagation(); toggle(b) }} />
+              <span class="check"><SelectBox checked={selected.has(b.id)} label={t('bookmarks.select')} onpick={(e) => (e.shiftKey && anchor !== null ? clickItem(e, b) : toggle(b))} /></span>
               <BookmarkIcon bookmark={b} size={22} />
               <span class="main">
                 <a class="title" href={linkHref(b.url)} target="_blank" rel="noopener noreferrer" onclick={(e) => e.preventDefault()} draggable="false">{b.title || hostOf(b.url)}</a>
@@ -1061,6 +1062,7 @@
 
   /* Liste */
   .row {
+    position: relative;
     display: grid;
     grid-template-columns: 20px 22px minmax(0, 1fr) auto auto 32px;
     align-items: center;
@@ -1135,11 +1137,7 @@
   }
 
   .check {
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    accent-color: var(--accent);
-    cursor: pointer;
+    display: inline-flex;
     opacity: 0;
     transition: opacity 0.1s;
   }
@@ -1191,6 +1189,8 @@
     position: absolute;
     top: 10px;
     left: 10px;
+    --sel-area: -10px;
+    --sel-area-width: auto;
   }
 
   .tile .more {

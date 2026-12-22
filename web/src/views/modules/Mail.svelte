@@ -17,6 +17,7 @@
   import Icon from '../Icon.svelte'
   import Menu from '../Menu.svelte'
   import Resizer from '../Resizer.svelte'
+  import SelectBox from '../SelectBox.svelte'
   import Viewer from '../files/Viewer.svelte'
   import ContextMenu from '../files/ContextMenu.svelte'
   import { longpress } from '../files/press.js'
@@ -1157,7 +1158,7 @@
               use:longpress={() => rowContext(null, it)}
               onkeydown={(e) => e.key === 'Enter' && open(it)}
             >
-              <input type="checkbox" checked={selected.has(it.uid)} onclick={(e) => e.stopPropagation()} onchange={() => toggle(it)} aria-label={t('mailclient.select')} />
+              <SelectBox checked={selected.has(it.uid)} label={t('mailclient.select')} onpick={(e) => (e.shiftKey && anchor ? clickRow(e, it) : toggle(it))} />
               <div class="meta">
                 <div class="line1">
                   <span class="from">{it.fromName || it.fromAddr || t('mailclient.noSender')}</span>
@@ -1377,9 +1378,10 @@
   }
 
   .row {
+    position: relative;
     display: flex;
     align-items: flex-start;
-    gap: 8px;
+    gap: 12px;
     padding: 8px 12px 8px 10px;
     border-bottom: 1px solid var(--border);
     border-left: 3px solid transparent;
@@ -1398,13 +1400,13 @@
     border-left-color: var(--accent);
   }
 
-  .row input[type='checkbox'] {
+  .row :global(.sel-box) {
     margin-top: 3px;
     opacity: 0.35;
   }
 
-  .row:hover input[type='checkbox'],
-  .row.sel input[type='checkbox'] {
+  .row:hover :global(.sel-box),
+  .row.sel :global(.sel-box) {
     opacity: 1;
   }
 

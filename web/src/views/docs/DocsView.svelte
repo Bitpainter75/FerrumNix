@@ -6,6 +6,7 @@
   // und Sortierung; im Eingangs-Modus (inbox gesetzt) stattdessen je Dokument eine Karte zum
   // Prüfen und Ablegen. Auf dem Handy werden die Zeilen zu Karten.
   import { onMount, tick, untrack } from 'svelte'
+  import SelectBox from '../SelectBox.svelte'
   import SelectDot from '../SelectDot.svelte'
   import { offline, isMarked as offlineMarked, mark as offlineMark, unmark as offlineUnmark } from '../../lib/offlinestore.svelte.js'
   import { offlineView } from '../../lib/offline.js'
@@ -586,6 +587,7 @@
     const next = new Set(selected)
     next.has(d.id) ? next.delete(d.id) : next.add(d.id)
     selected = next
+    anchor = d.id
   }
 
   // Klick wählt aus (Strg/Befehl ergänzt, Umschalt bis hierher), Doppelklick öffnet. Auf
@@ -955,7 +957,7 @@
           {#each items as d (d.areaId + ':' + d.path)}
             <tr tabindex="-1" draggable={canDrag && !!d.id} ondragstart={(e) => dragDoc(e, d)} ondragend={endDocDrag} data-doc-key={d.id || undefined} onclick={(e) => clickDoc(e, d, items)} ondblclick={() => onopen?.(d, items)} oncontextmenu={(e) => contextDoc(e, d)} use:longpress={() => longpressDoc(d)} class:picked={selected.has(d.id)}>
               <td class="sel">
-                {#if d.id}<input type="checkbox" checked={selected.has(d.id)} onclick={(e) => e.stopPropagation()} onchange={() => toggle(d)} aria-label={t('docbulk.select', { name: docTitle(d) })} />{/if}
+                {#if d.id}<SelectBox checked={selected.has(d.id)} label={t('docbulk.select', { name: docTitle(d) })} onpick={(e) => (e.shiftKey && anchor !== null ? clickDoc(e, d, items) : toggle(d))} />{/if}
               </td>
               <td class="title">
                 <span class="t">{docTitle(d)}</span>
@@ -1363,6 +1365,19 @@
   th.sel,
   td.sel {
     width: 32px;
+  }
+
+  /* Die ganze Zelle gehört zum Kästchen. */
+  td.sel {
+    position: relative;
+    --sel-area: 0;
+    --sel-area-width: auto;
+  }
+
+  @media (max-width: 900px) {
+    td.sel {
+      --sel-area: 0 -4px -10px -20px;
+    }
   }
 
   tbody tr:focus {

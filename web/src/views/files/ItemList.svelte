@@ -4,6 +4,7 @@
   import Icon from '../Icon.svelte'
   import { t } from '../../lib/i18n.js'
   import { formatBytes, formatDateTime } from '../../lib/format.js'
+  import SelectBox from '../SelectBox.svelte'
   import { longpress } from './press.js'
   import FileBadge from './FileBadge.svelte'
 
@@ -98,17 +99,9 @@
       use:longpress={() => onlongpress(it)}
     >
       {#if ontoggle}
-        <input
-          class="check"
-          type="checkbox"
-          checked={selected.has(it.key)}
-          aria-label={t('select.item', { name: it.name })}
-          onclick={(e) => {
-            e.stopPropagation()
-            ontoggle(it)
-          }}
-          ondblclick={(e) => e.stopPropagation()}
-        />
+        <span class="check box">
+          <SelectBox checked={selected.has(it.key)} label={t('select.item', { name: it.name })} onpick={(e) => (e.shiftKey && selecting ? onclick(e, it) : ontoggle(it))} />
+        </span>
       {/if}
       <span class="name">
         <FileBadge item={it} />
@@ -148,7 +141,12 @@
     font-size: 0.82rem;
   }
 
+  .check.box {
+    display: inline-flex;
+  }
+
   .item {
+    position: relative;
     cursor: default;
     user-select: none;
   }

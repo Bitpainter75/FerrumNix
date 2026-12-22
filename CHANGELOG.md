@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Mail, Files, Documents and Bookmarks: the checkboxes in lists are easier to hit. The whole left edge of a row now belongs to the checkbox, so a click just beside it no longer opens the entry and loses the selection. Shift and a click on a checkbox selects everything in between.
+
 ## 0.9.25
 
 - Files: "Compare" in the selection bar and the context menu compares two files or two folders, also from different areas; in the two-pane view also one entry from each half, with a button in the key bar. Two text files appear side by side with the differences highlighted, arrows between the sides take over a section to the left or right, both sides can be edited with write access and saved separately (Ctrl+S saves the side you typed in, with versions and the usual question if someone else saved in the meantime). Other files show size, date, dimensions and a preview side by side, and whether the contents are identical (checked by checksum). Each side can be moved to the trash.
