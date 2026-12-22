@@ -394,7 +394,8 @@
     if (!(await askConfirm(t('wiki.deleteConfirm', { name: n.title }), { danger: true }))) return
     if (!(await closeEditorOf(n))) return
     try {
-      await post('/m/files/delete', { area: wiki.areaId, paths: [n.path] })
+      const res = await post('/m/files/delete', { area: wiki.areaId, paths: [n.path] })
+      if (res?.errors?.length) throw { code: res.errors[0].error || 'internal' }
       await load()
       if (current && (current === n.page || current.startsWith(n.path + '/'))) go(wikiRoute(id))
     } catch (err) {
