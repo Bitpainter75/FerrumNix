@@ -867,6 +867,51 @@ func TestMirror(t *testing.T) {
 	}
 }
 
+// Dateien, die schon vorher im Zielordner lagen, gehören nicht der Spiegelung: sie bleiben auch
+// dann, wenn das Album kein Favorit mehr ist. Eigene bleiben eigene, auch wenn ein Lauf scheitert.
+func TestMirrorKeepsFilesItDidNotWrite(t *testing.T) {
+	e := newEnv(t)
+	e.addServer(e.anna)
+	favs := []string{"db:album.title=Machine%20Head&contributor.name=Deep%20Purple"}
+	e.lms.set(func(f *fakeLyrion) { f.favs = favs })
+	own, foreign := "Spiegel/Deep Purple/Machine Head/01 Highway Star.flac", "Spiegel/Deep Purple/Machine Head/02 Leo.flac"
+	put := func(name, data string) {
+		e.files.mu.Lock()
+		e.files.files[name] = data
+		e.files.mu.Unlock()
+	}
+	put(foreign, "zwei-flac")
+	target := map[string]any{"area": 1, "dir": "Spiegel"}
+	run := func() mirrorState {
+		if r := e.do(e.anna, "POST", "/servers/1/mirror", target); r.code != http.StatusAccepted {
+			t.Fatalf("start %d %s", r.code, r.body)
+		}
+		return e.waitMirror()
+	}
+	if st := run(); st.Copied != 1 {
+		t.Fatalf("first %+v", st)
+	}
+	run() // unverändert: ändert nichts daran, wem was gehört
+	// Die eigene Datei ist beschädigt, und der Server liefert sie gerade nicht.
+	put(own, "x")
+	slow := make(chan struct{})
+	e.lms.set(func(f *fakeLyrion) { f.slow = slow })
+	if r := e.do(e.anna, "POST", "/servers/1/mirror", target); r.code != http.StatusAccepted {
+		t.Fatalf("start %d %s", r.code, r.body)
+	}
+	e.do(e.anna, "DELETE", "/mirror", nil)
+	if st := e.waitMirror(); st.Phase != "cancelled" {
+		t.Fatalf("cancel %+v", st)
+	}
+	close(slow)
+	e.lms.set(func(f *fakeLyrion) { f.favs, f.slow = nil, nil })
+	st := run()
+	got, trashed := e.files.snapshot()
+	if got[foreign] != "zwei-flac" || st.Removed != 1 || len(trashed) != 1 || trashed[0] != own {
+		t.Fatalf("state %+v files %v trashed %v", st, got, trashed)
+	}
+}
+
 func TestMirrorCancel(t *testing.T) {
 	e := newEnv(t)
 	e.addServer(e.anna)
