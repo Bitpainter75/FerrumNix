@@ -3,6 +3,7 @@ package music
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -226,5 +227,27 @@ func TestNativeCover(t *testing.T) {
 		if err != nil || ext != ".png" || len(data) == 0 {
 			t.Errorf("%s: %v %q", c.name, err, ext)
 		}
+	}
+}
+
+// Ein Titel als Zahl brachte die Bibliothek beim Abfragen in Panik, also das ganze Programm: gelesen
+// wird in eigenen Goroutinen. Solche Dateien gehen an ffprobe.
+func TestReadTagsOddTypes(t *testing.T) {
+	box := func(name string, content string) string {
+		return string([]byte{0, 0, 0, byte(8 + len(content))}) + name + content
+	}
+	data := box("ftyp", "M4A \x00\x00\x00\x00") + box("moov", box("udta", box("meta", "\x00\x00\x00\x00"+
+		box("ilst", box("\xa9nam", box("data", "\x00\x00\x00\x15\x00\x00\x00\x00\x05"))))))
+	name := filepath.Join(t.TempDir(), "a.m4a")
+	if err := os.WriteFile(name, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := readTags(f, &probeResult{}); !errors.Is(err, errNotNative) {
+		t.Fatalf("got %v", err)
 	}
 }

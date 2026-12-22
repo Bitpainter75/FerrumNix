@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Bitpainter75/FerrumNix/internal/audiotag"
 	"github.com/Bitpainter75/FerrumNix/internal/eurooffice"
-	"github.com/dhowden/tag"
 	"golang.org/x/image/tiff"
 )
 
@@ -276,7 +276,7 @@ func tiffThumb(f *os.File, size int64, edge int) ([]byte, error) {
 
 // audioThumb nimmt das eingebettete Cover einer Musikdatei (ID3, MP4, FLAC, Ogg).
 func audioThumb(f io.ReadSeeker, edge int) ([]byte, error) {
-	md, err := tag.ReadFrom(f)
+	md, err := audiotag.Read(f)
 	if err != nil {
 		return nil, errNoThumb
 	}

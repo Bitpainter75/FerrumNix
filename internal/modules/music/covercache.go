@@ -12,8 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dhowden/tag"
-
+	"github.com/Bitpainter75/FerrumNix/internal/audiotag"
 	"github.com/Bitpainter75/FerrumNix/internal/modules/files"
 )
 
@@ -38,12 +37,12 @@ const warmBudget = 2 * time.Minute
 // spätestens dann wieder).
 const warmRecheck = 24 * time.Hour
 
-// nativeCover liest das eingebettete Bild mit dhowden/tag (ohne ffmpeg).
+// nativeCover liest das eingebettete Bild über audiotag (ohne ffmpeg).
 func nativeCover(f *os.File) ([]byte, string, error) {
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return nil, "", err
 	}
-	md, err := tag.ReadFrom(f)
+	md, err := audiotag.Read(f)
 	if err != nil {
 		return nil, "", err
 	}

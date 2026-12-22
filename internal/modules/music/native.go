@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Bitpainter75/FerrumNix/internal/audiotag"
 	"github.com/dhowden/tag"
 )
 
@@ -100,12 +101,18 @@ func skipID3v2(f *os.File) (int64, error) {
 // --- Tags ---
 
 // readTags liest die Tags mit dhowden/tag und legt sie wie bei ffprobe (Schlüssel klein) ab.
-// Eine Datei ganz ohne Tags ist kein Fehler.
-func readTags(f *os.File, r *probeResult) error {
+// Eine Datei ganz ohne Tags ist kein Fehler. Die Bibliothek gerät bei verdrehten Angaben (etwa einem
+// Titel als Zahl) erst beim Abfragen in Panik; solche Dateien liest ffprobe.
+func readTags(f *os.File, r *probeResult) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = errNotNative
+		}
+	}()
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	md, err := tag.ReadFrom(f)
+	md, err := audiotag.Read(f)
 	if errors.Is(err, tag.ErrNoTagsFound) {
 		applyTags(r, map[string]string{})
 		return nil
