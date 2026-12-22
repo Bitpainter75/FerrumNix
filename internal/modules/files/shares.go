@@ -498,6 +498,8 @@ func (m *Module) tryUnlock(w http.ResponseWriter, r *http.Request, l lock, limit
 		return errInvalidPassword
 	}
 	m.shareLimiter.Reset(key)
+	// Nur den eigenen Versuch: Fehlversuche anderer Absender zählen für das Ziel weiter.
+	m.shareTokenLimiter.Release(auth.LimitKey{Key: limitKey})
 	exp := m.now().Add(shareUnlockTTL).Unix()
 	value, err := m.unlockValue(r.Context(), l, exp)
 	if err != nil {
