@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"os"
 	"strings"
-	"sync"
 
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
 )
@@ -141,13 +140,7 @@ func (m *Module) CreateMedia(ctx context.Context, u auth.User, areaID int64, dir
 		root.Remove(tmp)
 		return "", err
 	}
-	// Freien Namen suchen und umbenennen unter einer Sperre: zwei gleichzeitige Umwandlungen
-	// mit demselben Namen überschreiben sich sonst gegenseitig.
-	createMu.Lock()
-	fileName = uniqueName(fileName, func(n string) bool { return exists(root, join(targetDir, n)) })
-	target := join(targetDir, fileName)
-	err = root.Rename(tmp, target)
-	createMu.Unlock()
+	target, err := placeFree(root, tmp, targetDir, fileName)
 	if err != nil {
 		root.Remove(tmp)
 		return "", err
@@ -257,9 +250,6 @@ func (m *Module) MediaExists(ctx context.Context, u auth.User, areaID int64, p s
 
 // IsExists sagt, ob ein Fehler einen belegten Namen meint.
 func IsExists(err error) bool { return errors.Is(err, errExists) || errors.Is(err, fs.ErrExist) }
-
-// createMu schützt Namenssuche und Umbenennen in CreateMedia.
-var createMu sync.Mutex
 
 // openTmp legt eine leere Zwischendatei im internen Ordner des Bereichs an.
 func openTmp(root *os.Root) (string, *os.File, error) {

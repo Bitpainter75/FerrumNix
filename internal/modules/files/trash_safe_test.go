@@ -2,10 +2,13 @@ package files
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -297,4 +300,59 @@ func TestPurgeIsAtomic(t *testing.T) {
 	if n := e.count(t, "SELECT (SELECT COUNT(*) FROM trash) + (SELECT COUNT(*) FROM photo_marks)"); n != 0 {
 		t.Fatalf("rows left: %d", n)
 	}
+}
+
+// Suchen zwei gleichzeitig einen freien Namen, bekommt jeder seinen eigenen; früher überschrieb der
+// zweite die Datei des ersten.
+func TestSameNameAtOnce(t *testing.T) {
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	const pairs, writers = 60, 4
+	for i := range pairs {
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for w := range writers {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				if _, err := writeUpload(root, fmt.Sprint("d", i), "scan.pdf", strings.NewReader(fmt.Sprint(w)), false); err != nil {
+					t.Error(err)
+				}
+			}()
+		}
+		close(start)
+		wg.Wait()
+		seen := map[string]bool{}
+		files, _ := os.ReadDir(filepath.Join(dir, fmt.Sprint("d", i)))
+		for _, f := range files {
+			b, _ := os.ReadFile(filepath.Join(dir, fmt.Sprint("d", i), f.Name()))
+			seen[string(b)] = true
+		}
+		if len(seen) != writers {
+			t.Fatalf("round %d: %d of %d files left", i, len(seen), writers)
+		}
+	}
+}
+
+// Umbenennen und Verschieben ersetzen nichts, was nach der Prüfung des Namens dort entstand.
+func TestRenameKeepsNewcomer(t *testing.T) {
+	e := newEnv(t)
+	a := e.personal(e.anna)
+	e.upload(e.anna, a.ID, "", "alt.txt", "alt")
+	e.upload(e.anna, a.ID, "", "neu.txt", "neu")
+	root, err := e.m.areas.Open(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := e.m.renameRecorded(context.Background(), root, a, "alt.txt", "neu.txt"); !errors.Is(err, fs.ErrExist) {
+		t.Fatalf("rename onto a taken name: %v", err)
+	}
+	wantFile(t, filepath.Join(e.m.areas.AbsRoot(a), "alt.txt"), "alt")
+	wantFile(t, filepath.Join(e.m.areas.AbsRoot(a), "neu.txt"), "neu")
 }

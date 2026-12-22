@@ -492,14 +492,13 @@ func (m *Module) handleArchiveExtract(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, err)
 		return
 	}
-	finalName := uniqueName(name, func(n string) bool { return exists(root, join(dst.path, n)) })
-	target := join(dst.path, finalName)
-	if err := checkNoSymlink(root, target); err != nil {
+	if err := checkNoSymlink(root, dst.path); err != nil {
 		root.RemoveAll(stage)
 		m.fail(w, err)
 		return
 	}
-	if err := root.Rename(stage, target); err != nil {
+	target, err := placeFree(root, stage, dst.path, name)
+	if err != nil {
 		root.RemoveAll(stage)
 		m.fail(w, err)
 		return
@@ -714,9 +713,8 @@ func (m *Module) handleArchiveCreate(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, err)
 		return
 	}
-	finalName := uniqueName(name, func(n string) bool { return exists(root, join(dst.path, n)) })
-	target := join(dst.path, finalName)
-	if err := root.Rename(tmp, target); err != nil {
+	target, err := placeFree(root, tmp, dst.path, name)
+	if err != nil {
 		root.Remove(tmp)
 		m.fail(w, err)
 		return

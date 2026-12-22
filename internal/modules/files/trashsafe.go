@@ -79,6 +79,36 @@ func putBack(root *os.Root, from, to string) error {
 	return nil
 }
 
+// placeFree benennt from in den Ordner dir um, unter name oder dem nächsten freien Namen ("Name (2)"),
+// und liefert den Pfad. Belegt jemand den Namen zwischen Suche und Umbenennen, geht es mit dem
+// nächsten weiter; überschrieben wird nie.
+func placeFree(root *os.Root, from, dir, name string) (string, error) {
+	for range 100 {
+		target := join(dir, uniqueName(name, func(n string) bool { return exists(root, join(dir, n)) }))
+		err := putBack(root, from, target)
+		if err == nil {
+			return target, nil
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			return "", err
+		}
+	}
+	return "", errExists
+}
+
+// renameNew benennt um wie putBack, also nur auf einen freien Namen. Ausnahme ist derselbe Eintrag in
+// anderer Schreibweise auf Dateisystemen, die Groß- und Kleinschreibung nicht unterscheiden.
+func renameNew(root *os.Root, from, to string) error {
+	if strings.EqualFold(from, to) {
+		a, aerr := root.Lstat(from)
+		b, berr := root.Lstat(to)
+		if aerr == nil && berr == nil && os.SameFile(a, b) {
+			return root.Rename(from, to)
+		}
+	}
+	return putBack(root, from, to)
+}
+
 // recordTrash trägt einen Papierkorbeintrag ein, alles in einer Transaktion. Mit records gehen
 // Versionen, Dokumente, Rechte, Freigaben usw. am alten Pfad mit; ohne bleiben sie, weil dort
 // etwas anderes liegt.

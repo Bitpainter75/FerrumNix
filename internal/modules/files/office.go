@@ -418,7 +418,7 @@ func (m *Module) writeOfficeNote(ctx context.Context, a Area, p string, data []b
 			return officeSaveResult{}, err
 		}
 	}
-	if err := writeAtomic(root, p, data); err != nil {
+	if err := writeAtomic(root, p, data, false); err != nil {
 		return officeSaveResult{}, err
 	}
 	st, err := root.Lstat(p)

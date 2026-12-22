@@ -79,8 +79,9 @@ func readText(root *os.Root, p string) (data []byte, info os.FileInfo, ok bool, 
 }
 
 // writeAtomic schreibt über eine Zwischendatei im internen Ordner und benennt dann um; Leser
-// sehen nie einen halben Stand.
-func writeAtomic(root *os.Root, p string, data []byte) error {
+// sehen nie einen halben Stand. fresh: die Datei ist neu; liegt dort inzwischen doch eine, bleibt sie
+// (fs.ErrExist).
+func writeAtomic(root *os.Root, p string, data []byte, fresh bool) error {
 	tmpDir := internalDir + "/tmp"
 	if err := root.MkdirAll(tmpDir, 0o750); err != nil {
 		return err
@@ -90,7 +91,11 @@ func writeAtomic(root *os.Root, p string, data []byte) error {
 		root.Remove(tmp)
 		return err
 	}
-	if err := root.Rename(tmp, p); err != nil {
+	rename := root.Rename
+	if fresh {
+		rename = func(from, to string) error { return putBack(root, from, to) }
+	}
+	if err := rename(tmp, p); err != nil {
 		root.Remove(tmp)
 		return err
 	}
@@ -190,7 +195,7 @@ func (m *Module) writeText(ctx context.Context, a Area, p string, content []byte
 			return textResult{}, err
 		}
 	}
-	if err := writeAtomic(root, p, content); err != nil {
+	if err := writeAtomic(root, p, content, !exists); err != nil {
 		return textResult{}, err
 	}
 	if err := setLinks(ctx, m.db, a.ID, p, string(content)); err != nil {

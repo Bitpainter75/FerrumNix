@@ -96,7 +96,7 @@ func (m *Module) relinkFile(ctx context.Context, root *os.Root, a Area, p, oldDi
 		m.log.Warn("relink version", "error", err)
 		return
 	}
-	if err := writeAtomic(root, p, []byte(updated)); err != nil {
+	if err := writeAtomic(root, p, []byte(updated), false); err != nil {
 		m.log.Warn("relink write", "error", err)
 		return
 	}
