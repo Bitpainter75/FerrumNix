@@ -1937,4 +1937,11 @@ ALTER TABLE photo_marks ADD COLUMN rotation INTEGER NOT NULL DEFAULT 0 CHECK (ro
 	`
 ALTER TABLE mail_seen ADD COLUMN hash TEXT NOT NULL DEFAULT '';
 `,
+
+	// 61: Geburtstage und Jahrestage ohne Jahr, die Apple mit dem Ersatzjahr 1604 schreibt, ohne Jahr
+	// führen (abgeleitete Spalten; die vCard bleibt).
+	`
+UPDATE contacts SET birthday = '--' || substr(birthday, 6) WHERE birthday LIKE '1604-%' AND vcard LIKE '%X-APPLE-OMIT-YEAR=1604%';
+UPDATE contacts SET anniversary = '--' || substr(anniversary, 6) WHERE anniversary LIKE '1604-%' AND vcard LIKE '%X-APPLE-OMIT-YEAR=1604%';
+`,
 }

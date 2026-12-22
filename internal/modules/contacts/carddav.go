@@ -170,7 +170,7 @@ func (b *CardDAV) object(username string, c Contact) (carddav.AddressObject, err
 		ModTime:       c.UpdatedAt,
 		ContentLength: int64(len(c.VCard)),
 		ETag:          c.ETag,
-		Card:          card,
+		Card:          quoteParams(card),
 	}, nil
 }
 
