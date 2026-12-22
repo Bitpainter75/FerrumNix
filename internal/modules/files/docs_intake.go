@@ -929,10 +929,6 @@ func nullID(id int64) sql.NullInt64 {
 // inboxFiles sammelt die Dateien, die Dokumente werden können, und die .eml-Dateien im Ordner
 // dir und seinen Unterordnern. Ordner mit Punkt am Anfang und verschachtelte Eingänge (skip) bleiben außen
 // vor, Symlinks und Systemordner ohnehin (listDir).
-// maxEMLPerRun begrenzt die .eml je Eingangslauf: ihre Umwandlung dauert, und die übrigen
-// Dokumente sollen nicht dahinter warten (der nächste Lauf nimmt die nächsten).
-const maxEMLPerRun = 20
-
 func inboxFiles(root *os.Root, dir string, skip map[string]bool) ([]string, []string, error) {
 	const maxDepth, maxFiles = 32, 50_000
 	var out, emls []string
@@ -955,7 +951,7 @@ func inboxFiles(root *os.Root, dir string, skip map[string]bool) ([]string, []st
 			if isDocCandidate(e.Name) && len(out) < maxFiles {
 				out = append(out, p)
 			}
-			if isEML(e.Name) && len(emls) < maxEMLPerRun {
+			if isEML(e.Name) && len(emls) < maxFiles {
 				emls = append(emls, p)
 			}
 		}

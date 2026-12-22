@@ -22,6 +22,11 @@ import (
 
 const maxEMLSize = 50 << 20
 
+// maxEMLPerRun begrenzt die .eml je Eingangslauf: ihre Umwandlung dauert, und die übrigen
+// Dokumente sollen nicht dahinter warten (der nächste Lauf nimmt die nächsten). Schon gescheiterte
+// zählen nicht, sonst hielten sie alle übrigen auf.
+const maxEMLPerRun = 20
+
 func isEML(name string) bool {
 	return strings.EqualFold(pathExt(name), ".eml")
 }
@@ -39,9 +44,9 @@ func pathExt(name string) string {
 // gescheiterte .eml erneut bis zur Frist von mail2pdf (3 Minuten) und hielt so lange den
 // Eingangslauf auf.
 func (m *Module) convertInboxEMLs(ctx context.Context, root *os.Root, a Area, in Inbox, emls []string) int {
-	done := 0
+	done, tried := 0, 0
 	for _, p := range emls {
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || tried >= maxEMLPerRun {
 			return done
 		}
 		st, err := root.Lstat(p)
@@ -92,6 +97,7 @@ func (m *Module) convertInboxEMLs(ctx context.Context, root *os.Root, a Area, in
 				owner = o
 			}
 		}
+		tried++
 		written, err := m.storeMailIn(ctx, raw, false, owner, a, parentOf(p), emlSender(raw), date)
 		if errors.Is(err, errNoMail2PDF) {
 			// Ohne Umwandlung bleibt jede .eml liegen; nichts weiter zu versuchen.

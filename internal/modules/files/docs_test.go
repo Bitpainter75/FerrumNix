@@ -1113,3 +1113,32 @@ func TestDropMissingDocs(t *testing.T) {
 		t.Fatalf("removed while area was empty")
 	}
 }
+
+// Gescheiterte .eml zählen nicht zur Grenze je Lauf: eine gute dahinter kommt an die Reihe.
+func TestInboxEMLBrokenDoNotBlock(t *testing.T) {
+	e, _ := docsEnv(t)
+	a := e.personal(e.anna)
+	e.inboxes(e.anna)
+	calls := 0
+	e.m.mailConvert = func(_ context.Context, raw []byte, outDir string, _ bool) (mailOutput, error) {
+		calls++
+		if strings.Contains(string(raw), "kaputt") {
+			return mailOutput{}, errors.New("broken")
+		}
+		os.WriteFile(filepath.Join(outDir, "Gut.pdf"), []byte("%PDF-1.4 Mail"), 0o644)
+		return mailOutput{Files: []string{"Gut.pdf"}}, nil
+	}
+	dir := filepath.Join(e.m.areas.AbsRoot(a), personalInboxName)
+	for i := range 25 {
+		os.WriteFile(filepath.Join(dir, fmt.Sprintf("a%02d.eml", i)), []byte("From: a@b.de\r\n\r\nkaputt"), 0o644)
+	}
+	os.WriteFile(filepath.Join(dir, "z.eml"), []byte("From: a@b.de\r\n\r\ngut"), 0o644)
+	e.intake()
+	if calls != 20 {
+		t.Fatalf("first run converted %d, want the limit of 20", calls)
+	}
+	e.intake()
+	if _, d := e.doc(e.anna, a.ID, personalInboxName+"/Gut.pdf"); d.Status != "inbox" {
+		t.Fatalf("good mail blocked by broken ones: %+v", d)
+	}
+}
