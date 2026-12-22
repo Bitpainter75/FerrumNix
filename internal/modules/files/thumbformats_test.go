@@ -488,3 +488,63 @@ func TestHEIFThumbnail(t *testing.T) {
 		t.Fatalf("heic preview: %d", r.code)
 	}
 }
+
+// FLAC mit Resten im Kommentarblock lehnt audiotag ab; das Cover kommt dann über ffmpeg.
+func TestFLACCoverWithLeftoverBytes(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil || !toolsSupported() {
+		t.Skip("ffmpeg not installed")
+	}
+	out := filepath.Join(t.TempDir(), "ton.flac")
+	cmd := exec.Command(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "sine=duration=1", out)
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Skipf("ffmpeg cannot encode: %v %s", err, b)
+	}
+	raw, _ := os.ReadFile(out)
+	// Aufbau: STREAMINFO, Kommentare mit vier Bytes zu viel, Bild, Ton.
+	pos, last := 4, false
+	info := raw[4 : 4+4+34]
+	for !last {
+		last = raw[pos]&0x80 != 0
+		pos += 4 + int(raw[pos+1])<<16 + int(raw[pos+2])<<8 + int(raw[pos+3])
+	}
+	block := func(kind byte, body []byte) []byte {
+		return append([]byte{kind, byte(len(body) >> 16), byte(len(body) >> 8), byte(len(body))}, body...)
+	}
+	cover := plainJPEG(t, 300, 300)
+	var pic bytes.Buffer
+	be := func(v int) { binary.Write(&pic, binary.BigEndian, uint32(v)) }
+	be(3)
+	be(len("image/jpeg"))
+	pic.WriteString("image/jpeg")
+	for _, v := range []int{0, 300, 300, 24, 0, len(cover)} {
+		be(v)
+	}
+	pic.Write(cover)
+	build := func(rest int) string {
+		data := append([]byte("fLaC"), info...)
+		data[4] &= 0x7f
+		data = append(data, block(4, make([]byte, 8+rest))...)
+		data = append(data, block(6|0x80, pic.Bytes())...)
+		return string(append(data, raw[pos:]...))
+	}
+	e := newEnv(t)
+	a := e.personal(e.anna)
+	for _, c := range []struct {
+		name string
+		rest int
+	}{{"sauber.flac", 0}, {"reste.flac", 4}} {
+		e.upload(e.anna, a.ID, "", c.name, build(c.rest))
+		rec := e.thumb(e.anna, a.ID, c.name, "128", nil)
+		if rec.Code != 200 {
+			t.Fatalf("%s: %d %s", c.name, rec.Code, rec.Body)
+		}
+		if w, h := decodeSize(t, rec.Body.Bytes()); w != 128 || h != 128 {
+			t.Fatalf("%s: %dx%d", c.name, w, h)
+		}
+	}
+	e.upload(e.anna, a.ID, "", "kaputt.flac", "fLaC\x84\x00\x00\x02xx")
+	if rec := e.thumb(e.anna, a.ID, "kaputt.flac", "128", nil); rec.Code != http.StatusUnsupportedMediaType {
+		t.Fatalf("broken file: %d", rec.Code)
+	}
+}

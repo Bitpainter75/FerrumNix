@@ -25,8 +25,9 @@ DRAWIO_URL="https://github.com/jgraph/drawio/releases/download/v32.8.8/draw.war"
 DRAWIO_SHA='cc6328e611ed6c5ccb9d8573ddbe07c5c3f0b4f6a37dde02eb01ff81e121ef98'
 DRAWIO_VERSION='32.8.8'
 # Übersetzungen (resources/dia_<code>.txt) passend zu den Sprachen der Oberfläche; Englisch
-# (dia.txt) ist immer dabei. draw.io nennt Portugiesisch für Brasilien pt-br.
-DRAWIO_LANGS='de nl fr es it pt pt-br pl da sv'
+# (dia.txt) ist immer dabei. draw.io nennt Portugiesisch für Brasilien pt-br und
+# Norwegisch no (Zuordnung in web/src/office/drawio/drawio.js).
+DRAWIO_LANGS='de nl fr es it pt pt-br pl da sv cs fi no tr id ru'
 # ---------------------------------------------------------------- Ende PIN
 
 CACHE=${1:?Zwischenspeicher fehlt}

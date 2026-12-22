@@ -817,7 +817,12 @@ func (m *Module) handleObjectUpdate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	saved, err := m.saveObject(r.Context(), c.ID, o.ID, o.Name, cal, o.ETag)
+	var saved, added objectRow
+	if extra != nil {
+		saved, added, err = m.saveSplit(r.Context(), o, cal, extra.cal)
+	} else {
+		saved, err = m.saveObject(r.Context(), c.ID, o.ID, o.Name, cal, o.ETag)
+	}
 	if err != nil {
 		m.fail(w, err)
 		return
@@ -827,12 +832,7 @@ func (m *Module) handleObjectUpdate(w http.ResponseWriter, r *http.Request) {
 		resp["warning"] = shareWarn
 	}
 	if extra != nil {
-		n, err := m.saveObject(r.Context(), c.ID, 0, "", extra.cal, "")
-		if err != nil {
-			m.fail(w, err)
-			return
-		}
-		resp["newId"] = n.ID
+		resp["newId"] = added.ID
 	}
 	if warn := m.sendInvites(r.Context(), u, account, before, cal); warn != "" {
 		resp["warning"] = warn
@@ -884,7 +884,8 @@ func (m *Module) handleObjectDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	if etag := q.Get("etag"); etag != "" && etag != o.ETag {
+	etag := q.Get("etag")
+	if etag != "" && etag != o.ETag {
 		m.fail(w, errConflict)
 		return
 	}
@@ -894,7 +895,7 @@ func (m *Module) handleObjectDelete(w http.ResponseWriter, r *http.Request) {
 	// Eigene Einladungen: ein gelöschter Termin schickt den Teilnehmern eine Absage.
 	account := ownInviteAccount(cal)
 	deleteAll := func() {
-		if err := m.deleteObject(r.Context(), c.ID, o.ID, ""); err != nil {
+		if err := m.deleteObject(r.Context(), c.ID, o.ID, etag); err != nil {
 			m.fail(w, err)
 			return
 		}

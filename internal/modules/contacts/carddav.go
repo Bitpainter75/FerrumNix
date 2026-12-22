@@ -243,14 +243,11 @@ func (b *CardDAV) PutAddressObject(ctx context.Context, p string, card vcard.Car
 		if opts.IfNoneMatch.IsWildcard() {
 			mustNotExist = true
 		}
-		if opts.IfMatch.IsSet() && !opts.IfMatch.IsWildcard() {
+		if opts.IfMatch.IsWildcard() {
+			ifMatch = "*"
+		} else if opts.IfMatch.IsSet() {
 			if ifMatch, err = opts.IfMatch.ETag(); err != nil {
 				return nil, httpErr(http.StatusBadRequest, "invalid If-Match")
-			}
-		}
-		if opts.IfMatch.IsWildcard() {
-			if _, err := b.m.contactByHref(ctx, bk.ID, href); errors.Is(err, ErrNotFound) {
-				return nil, httpErr(http.StatusPreconditionFailed, "resource does not exist")
 			}
 		}
 	}

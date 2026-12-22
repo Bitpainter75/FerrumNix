@@ -4,6 +4,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"image/png"
@@ -205,7 +207,7 @@ func (m *Module) makeThumbFrom(ctx context.Context, root *os.Root, t target, src
 		}
 		return thumbJPEG(img, 1, edge)
 	case srcAudio:
-		return audioThumb(f, edge)
+		return m.musicThumb(ctx, root, t, f, edge)
 	case srcOffice:
 		return officeThumb(f, st.Size(), edge)
 	case srcLayered:
@@ -274,11 +276,52 @@ func tiffThumb(f *os.File, size int64, edge int) ([]byte, error) {
 	return jpegThumb(data, rawOrientation, edge)
 }
 
+// errTagsUnread: audiotag liest die Tags nicht, die Datei kann trotzdem ein Cover haben.
+var errTagsUnread = fmt.Errorf("%w: tags not readable", errNoThumb)
+
+// musicThumb zeichnet das Cover; Dateien, die audiotag ablehnt (etwa FLAC mit Resten im
+// Kommentarblock), liest wie bei der Musik ffmpeg.
+func (m *Module) musicThumb(ctx context.Context, root *os.Root, t target, f io.ReadSeeker, edge int) ([]byte, error) {
+	data, err := audioThumb(f, edge)
+	if !errors.Is(err, errTagsUnread) || m.ffmpeg == "" || !toolsSupported() {
+		return data, err
+	}
+	select {
+	case m.toolSem <- struct{}{}:
+		defer func() { <-m.toolSem }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	in, err := openForTool(root, t.path)
+	if err != nil {
+		return nil, errNoThumb
+	}
+	defer in.Close()
+	cctx, cancel := context.WithTimeout(ctx, videoThumbTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(cctx, m.ffmpeg, "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe",
+		"-i", toolInputPath, "-an", "-map", "0:v:0", "-c:v", "copy", "-frames:v", "1", "-f", "image2pipe", "pipe:1")
+	cmd.ExtraFiles = []*os.File{in}
+	out := cappedBuffer{limit: maxCoverBytes}
+	cmd.Stdout = &out
+	if cmd.Run() != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, errNoThumb
+	}
+	img, err := decodeLimited(out.Bytes())
+	if err != nil {
+		return nil, err
+	}
+	return thumbJPEG(img, 1, edge)
+}
+
 // audioThumb nimmt das eingebettete Cover einer Musikdatei (ID3, MP4, FLAC, Ogg).
 func audioThumb(f io.ReadSeeker, edge int) ([]byte, error) {
 	md, err := audiotag.Read(f)
 	if err != nil {
-		return nil, errNoThumb
+		return nil, errTagsUnread
 	}
 	p := md.Picture()
 	if p == nil || len(p.Data) == 0 || len(p.Data) > maxCoverBytes {

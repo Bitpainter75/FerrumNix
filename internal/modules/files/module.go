@@ -107,6 +107,8 @@ type Module struct {
 	placeMu sync.RWMutex
 	// orphanCheck: wann der Eingangslauf zuletzt Dokumente ohne Datei gesucht hat.
 	orphanCheck time.Time
+	// docsHeld: Bereiche, in denen gerade auffällig viele Dateien fehlen (missingHeld).
+	docsHeld map[int64]time.Time
 	// refileMu lässt nur ein Nachziehen im Hintergrund zur Zeit zu (docs_storage.go).
 	refileMu sync.Mutex
 	// refileWG zählt laufende Nachzieh-Läufe (Tests warten darauf).

@@ -68,6 +68,9 @@ func isTextDoc(name string) bool {
 	return docTextExtensions[strings.ToLower(path.Ext(name))]
 }
 
+// maxDocsPerRun: so viele wartende Dokumente bearbeitet ein Eingangslauf höchstens.
+const maxDocsPerRun = 100
+
 // ocrTimeout begrenzt die Texterkennung einer Datei.
 var ocrTimeout = 10 * time.Minute
 
@@ -153,7 +156,7 @@ func (m *Module) runIntake(ctx context.Context) (int, error) {
 
 	rows, err := m.db.QueryContext(ctx, "SELECT "+docColumns+` FROM documents d
 		WHERE d.trash_id IS NULL AND d.ocr_state IN ('pending', 'queued') AND (d.status = 'inbox' OR d.status = 'filed')
-		ORDER BY d.id LIMIT 100`)
+		ORDER BY d.id`)
 	if err != nil {
 		return 0, err
 	}
@@ -167,15 +170,20 @@ func (m *Module) runIntake(ctx context.Context) (int, error) {
 		pending = append(pending, d)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
 
 	perInbox := map[int64]int{}
-	done := 0
+	done, failed := 0, 0
 	for _, d := range pending {
-		if ctx.Err() != nil {
+		// Zurückgestellte (errDocLater) zählen nicht, sonst hielten hundert davon alle anderen auf.
+		if ctx.Err() != nil || done+failed >= maxDocsPerRun {
 			break
 		}
 		if err := m.processDoc(ctx, d); err != nil {
 			if !errors.Is(err, errDocLater) {
+				failed++
 				errs = append(errs, fmt.Errorf("document %d: %w", d.ID, err))
 			}
 			continue
@@ -333,9 +341,10 @@ func (m *Module) processDoc(ctx context.Context, d docRow) error {
 	// Eintrag weg wie bei dropOrphanInboxDocs, auch wenn sein Eingang nicht mehr besteht; ein
 	// abgelegtes Dokument bleibt (seine Angaben gehen nicht verloren) und wartet nicht mehr.
 	if _, err := root.Lstat(d.Path); errors.Is(err, fs.ErrNotExist) {
-		// Ist der Bereich leer, ist vielleicht nur eine Freigabe nicht eingehängt: dann nichts
-		// löschen und das Dokument für einen späteren Lauf lassen.
-		if !areaAvailable(root) {
+		// Fehlt vielleicht nur eine Freigabe: nichts löschen, das Dokument bleibt für später.
+		if held, err := m.missingHeld(ctx, root, a.ID); err != nil {
+			return err
+		} else if held {
 			return errDocLater
 		}
 		if inInbox {
@@ -920,10 +929,6 @@ func nullID(id int64) sql.NullInt64 {
 // inboxFiles sammelt die Dateien, die Dokumente werden können, und die .eml-Dateien im Ordner
 // dir und seinen Unterordnern. Ordner mit Punkt am Anfang und verschachtelte Eingänge (skip) bleiben außen
 // vor, Symlinks und Systemordner ohnehin (listDir).
-// maxEMLPerRun begrenzt die .eml je Eingangslauf: ihre Umwandlung dauert, und die übrigen
-// Dokumente sollen nicht dahinter warten (der nächste Lauf nimmt die nächsten).
-const maxEMLPerRun = 20
-
 func inboxFiles(root *os.Root, dir string, skip map[string]bool) ([]string, []string, error) {
 	const maxDepth, maxFiles = 32, 50_000
 	var out, emls []string
@@ -946,7 +951,7 @@ func inboxFiles(root *os.Root, dir string, skip map[string]bool) ([]string, []st
 			if isDocCandidate(e.Name) && len(out) < maxFiles {
 				out = append(out, p)
 			}
-			if isEML(e.Name) && len(emls) < maxEMLPerRun {
+			if isEML(e.Name) && len(emls) < maxFiles {
 				emls = append(emls, p)
 			}
 		}
@@ -1112,37 +1117,94 @@ func (m *Module) ensureCorrespondent(ctx context.Context, name string) (int64, e
 
 // dropOrphanInboxDocs entfernt Dokumente dieses Eingangs, deren Datei fehlt.
 func (m *Module) dropOrphanInboxDocs(ctx context.Context, root *os.Root, in Inbox) error {
-	if !areaAvailable(root) {
-		return nil
-	}
-	rows, err := m.db.QueryContext(ctx, `SELECT id, path FROM documents
-		WHERE trash_id IS NULL AND status = 'inbox' AND inbox_id = ? AND area_id = ?`, in.ID, in.AreaID)
-	if err != nil {
+	missing, _, err := m.docsWithoutFile(ctx, root, `area_id = ? AND status = 'inbox' AND inbox_id = ?`, in.AreaID, in.ID)
+	if err != nil || len(missing) == 0 {
 		return err
 	}
-	type item struct {
-		id int64
-		p  string
+	if held, err := m.missingHeld(ctx, root, in.AreaID); err != nil || held {
+		return err
 	}
-	var all []item
-	for rows.Next() {
-		var it item
-		if err := rows.Scan(&it.id, &it.p); err != nil {
-			rows.Close()
-			return err
-		}
-		all = append(all, it)
-	}
-	rows.Close()
-	for _, it := range all {
-		if _, err := root.Lstat(it.p); !errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if _, err := m.dropDocWithoutFile(ctx, root, it.id, in.AreaID, it.p); err != nil {
+	for _, it := range missing {
+		if _, err := m.dropDocWithoutFile(ctx, root, it.id, in.AreaID, it.path); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+type docPlace struct {
+	id   int64
+	path string
+}
+
+// docsWithoutFile liefert die Dokumente eines Bereichs, deren Datei sicher fehlt, und wie viele
+// geprüft wurden. where nennt den Bereich.
+func (m *Module) docsWithoutFile(ctx context.Context, root *os.Root, where string, args ...any) (missing []docPlace, total int, err error) {
+	rows, err := m.db.QueryContext(ctx, "SELECT id, path FROM documents WHERE trash_id IS NULL AND "+where, args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	var all []docPlace
+	for rows.Next() {
+		var it docPlace
+		if err := rows.Scan(&it.id, &it.path); err != nil {
+			return nil, 0, err
+		}
+		all = append(all, it)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	rows.Close()
+	for _, it := range all {
+		if err := ctx.Err(); err != nil {
+			return nil, 0, err
+		}
+		if _, err := root.Lstat(it.path); errors.Is(err, fs.ErrNotExist) {
+			missing = append(missing, it)
+		}
+	}
+	return missing, len(all), nil
+}
+
+// Ab diesen Zahlen gelten fehlende Dateien nicht mehr als gelöscht, sondern als gerade nicht
+// erreichbar. Gesucht wird alle 15 Minuten: dass in dieser Zeit die Hälfte der Dokumente eines
+// Bereichs verschwindet, ist eher eine nicht eingehängte Freigabe als Aufräumen. Unter fünf wäre das
+// auch bei kleinen Ablagen alltäglich und der Verlust klein; hundert auf einmal sind auch in einem
+// großen Bereich auffällig (etwa ein Unterordner, der selbst eine Freigabe ist).
+const (
+	holdMissingFrom  = 5
+	holdMissingAlone = 100
+)
+
+func tooManyMissing(missing, total int) bool {
+	return missing >= holdMissingFrom && (missing*2 >= total || missing >= holdMissingAlone)
+}
+
+// missingHeld sagt, ob Einträge ohne Datei in diesem Bereich stehenbleiben: er ist nicht erreichbar,
+// oder es fehlen auffällig viele auf einmal. Ein Ja gilt eine Minute, damit ein Lauf mit vielen
+// wartenden Dokumenten nicht für jedes neu zählt. Nur unter docsMu.
+func (m *Module) missingHeld(ctx context.Context, root *os.Root, areaID int64) (bool, error) {
+	if !areaAvailable(root) {
+		return true, nil
+	}
+	if at, ok := m.docsHeld[areaID]; ok && m.now().Sub(at) < time.Minute {
+		return true, nil
+	}
+	missing, total, err := m.docsWithoutFile(ctx, root, "area_id = ?", areaID)
+	if err != nil {
+		return false, err
+	}
+	if !tooManyMissing(len(missing), total) {
+		delete(m.docsHeld, areaID)
+		return false, nil
+	}
+	if m.docsHeld == nil {
+		m.docsHeld = map[int64]time.Time{}
+	}
+	m.docsHeld[areaID] = m.now()
+	return true, nil
 }
 
 // dropDocWithoutFile entfernt ein Dokument, dessen Datei fehlt. Geprüft wird noch einmal unter
@@ -1268,81 +1330,103 @@ func (m *Module) ocrKeep(ctx context.Context, root *os.Root, a Area, d docRow, s
 	return nil
 }
 
-// areaAvailable sagt, ob ein Bereich wirklich da ist: seine Wurzel hat mindestens einen Eintrag.
-// Eine nicht eingehängte Freigabe zeigt nur einen leeren Einhängepunkt; dann gilt keine Datei
-// darin als gelöscht.
+// areaAvailable sagt, ob ein Bereich wirklich da ist: seine Wurzel hat mindestens einen Eintrag,
+// der nicht FerrumNix selbst oder dem NAS gehört. Eine nicht eingehängte Freigabe zeigt nur einen
+// leeren Einhängepunkt, in dem FerrumNix trotzdem seinen internen Ordner anlegt; dann gilt keine
+// Datei darin als gelöscht.
 func areaAvailable(root *os.Root) bool {
 	f, err := root.Open(".")
 	if err != nil {
 		return false
 	}
 	defer f.Close()
-	names, _ := f.Readdirnames(1)
-	return len(names) > 0
+	for {
+		names, err := f.Readdirnames(100)
+		for _, n := range names {
+			if !isInternalName(n) && !isNASSystemName(n) {
+				return true
+			}
+		}
+		if err != nil || len(names) == 0 {
+			return false
+		}
+	}
 }
 
 // dropMissingDocs entfernt Dokumente (im Eingang und abgelegt), deren Datei nicht mehr existiert
 // (Patrick, 2026-12-10: Reste nach Löschen auf dem NAS erschienen als "Ohne Text" und ließen sich
-// nicht öffnen). Nur in erreichbaren Bereichen und nur, wenn die Platte sicher sagt, dass es die
-// Datei nicht gibt.
+// nicht öffnen). Nur in erreichbaren Bereichen, nur, wenn die Platte sicher sagt, dass es die
+// Datei nicht gibt, und nicht, wenn auffällig viele fehlen (tooManyMissing).
 func (m *Module) dropMissingDocs(ctx context.Context) error {
-	rows, err := m.db.QueryContext(ctx, "SELECT id, area_id, path FROM documents WHERE trash_id IS NULL ORDER BY area_id")
+	areas, err := m.docAreas(ctx)
 	if err != nil {
 		return err
 	}
-	type item struct {
-		id, area int64
-		p        string
-	}
-	var all []item
-	for rows.Next() {
-		var it item
-		if err := rows.Scan(&it.id, &it.area, &it.p); err != nil {
-			rows.Close()
-			return err
-		}
-		all = append(all, it)
-	}
-	rows.Close()
-	missing := 0
-	var root *os.Root
-	cur, ok := int64(-1), false
-	for _, it := range all {
+	removed := 0
+	for _, id := range areas {
 		if ctx.Err() != nil {
 			break
 		}
-		if it.area != cur {
-			if root != nil {
-				root.Close()
-				root = nil
-			}
-			cur, ok = it.area, false
-			if a, err := m.areas.Get(ctx, it.area); err == nil {
-				if r, err := m.areas.Open(a); err == nil {
-					root = r
-					ok = areaAvailable(r)
-				}
-			}
-		}
-		if !ok {
-			continue
-		}
-		if _, err := root.Lstat(it.p); errors.Is(err, fs.ErrNotExist) {
-			gone, err := m.dropDocWithoutFile(ctx, root, it.id, it.area, it.p)
-			if err != nil {
-				root.Close()
-				return err
-			}
-			if gone {
-				missing++
-			}
+		n, err := m.dropMissingIn(ctx, id)
+		removed += n
+		if err != nil {
+			return err
 		}
 	}
-	if root != nil {
-		root.Close()
-	}
-	if missing > 0 {
-		m.log.Info("documents without file removed", "count", missing)
+	if removed > 0 {
+		m.log.Info("documents without file removed", "count", removed)
 	}
 	return nil
+}
+
+// docAreas nennt die Bereiche, in denen Dokumente liegen.
+func (m *Module) docAreas(ctx context.Context) ([]int64, error) {
+	rows, err := m.db.QueryContext(ctx, "SELECT DISTINCT area_id FROM documents WHERE trash_id IS NULL")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+func (m *Module) dropMissingIn(ctx context.Context, areaID int64) (int, error) {
+	a, err := m.areas.Get(ctx, areaID)
+	if err != nil {
+		return 0, nil
+	}
+	root, err := m.areas.Open(a)
+	if err != nil {
+		return 0, nil
+	}
+	defer root.Close()
+	if !areaAvailable(root) {
+		return 0, nil
+	}
+	missing, total, err := m.docsWithoutFile(ctx, root, "area_id = ?", areaID)
+	if err != nil {
+		return 0, err
+	}
+	if tooManyMissing(len(missing), total) {
+		m.log.Warn("many documents without file, nothing removed", "area", areaID, "missing", len(missing), "documents", total)
+		return 0, nil
+	}
+	removed := 0
+	for _, it := range missing {
+		gone, err := m.dropDocWithoutFile(ctx, root, it.id, areaID, it.path)
+		if err != nil {
+			return removed, err
+		}
+		if gone {
+			removed++
+		}
+	}
+	return removed, nil
 }

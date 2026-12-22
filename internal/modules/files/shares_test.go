@@ -382,3 +382,24 @@ func TestShareZipLimit(t *testing.T) {
 		t.Fatalf("left over: %v", c.running)
 	}
 }
+
+// Richtige Kennwörter zählen nicht gegen den Link: nach 50 Besuchern in 15 Minuten kam sonst
+// niemand mehr herein. Fehlversuche anderer Absender zählen weiter.
+func TestShareRightPasswordsDoNotLock(t *testing.T) {
+	e := newEnv(t)
+	a := e.personal(e.anna)
+	e.upload(e.anna, a.ID, "", "brief.txt", "x")
+	s := e.createShare(t, shareCreateReq{Area: a.ID, Path: "brief.txt", Password: "richtig-1"})
+	for range 48 {
+		e.m.shareTokenLimiter.Attempt(s.Token)
+	}
+	for i := range 4 {
+		c := &pubClient{e: e, ip: fmt.Sprintf("10.0.0.%d", i)}
+		if r := c.do("POST", "/s/"+s.Token+"/unlock", map[string]string{"password": "richtig-1"}); r.code != 200 {
+			t.Fatalf("visitor %d: %d %s", i, r.code, r.body)
+		}
+	}
+	if !e.m.shareTokenLimiter.Attempt(s.Token) || !e.m.shareTokenLimiter.Attempt(s.Token) || e.m.shareTokenLimiter.Attempt(s.Token) {
+		t.Fatal("failed attempts of others are forgotten")
+	}
+}

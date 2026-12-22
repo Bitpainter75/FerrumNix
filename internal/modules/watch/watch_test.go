@@ -95,6 +95,7 @@ type fakeRelease struct {
 	draft      bool
 	assets     map[string]string // Name und Inhalt
 	sizes      map[string]int64  // abweichende Größe laut API
+	uploading  map[string]bool   // noch nicht fertig hochgeladen
 }
 
 type remote struct {
@@ -140,7 +141,11 @@ func newRemote(t *testing.T) *remote {
 				if s, ok := rel.sizes[name]; ok {
 					size = s
 				}
-				assets = append(assets, map[string]any{"name": name, "size": size,
+				state := "uploaded"
+				if rel.uploading[name] {
+					state = "starter"
+				}
+				assets = append(assets, map[string]any{"name": name, "size": size, "state": state,
 					"browser_download_url": r.URL + "/dl/" + rel.tag + "/" + name})
 			}
 			list = append(list, map[string]any{"tag_name": rel.tag, "name": "Release " + rel.tag,

@@ -279,3 +279,42 @@ func TestAdminVaultReset(t *testing.T) {
 	// Neu einrichten geht danach wie gewohnt.
 	anna.setup()
 }
+
+// Bricht die Liste der bekannten Anhänge mittendrin ab, wird nichts gelöscht: sonst gälten alle
+// übrigen als verwaist.
+func TestAttachmentCleanupIncompleteList(t *testing.T) {
+	for name, damage := range map[string]string{
+		"rows": `CREATE VIEW vault_attachments AS SELECT id, owner_id FROM att_real WHERE id = '` + aid(1) + `'
+			UNION ALL SELECT abs(-9223372036854775807 - 1), owner_id FROM att_real`,
+		"scan": `CREATE VIEW vault_attachments AS SELECT NULL AS id, owner_id FROM att_real`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, dir := attEnv(t, 0)
+			anna := e.newUser("anna")
+			anna.setup()
+			anna.addItem(id(1), "")
+			anna.upload(id(1), aid(1), make([]byte, 64))
+			anna.upload(id(1), aid(2), make([]byte, 64))
+			old := time.Now().Add(-2 * time.Hour)
+			udir := filepath.Join(dir, "vault", strconv.FormatInt(anna.user.ID, 10))
+			for _, a := range []string{aid(1), aid(2)} {
+				os.Chtimes(filepath.Join(udir, a), old, old)
+			}
+			for _, q := range []string{"ALTER TABLE vault_attachments RENAME TO att_real", damage} {
+				if _, err := e.db.Exec(q); err != nil {
+					t.Fatal(err)
+				}
+			}
+			e.m.now = time.Now
+			_, err := e.m.CleanupAttachments(context.Background())
+			for _, a := range []string{aid(1), aid(2)} {
+				if _, serr := os.Stat(filepath.Join(udir, a)); serr != nil {
+					t.Fatalf("attachment removed: %v", serr)
+				}
+			}
+			if err == nil {
+				t.Fatal("error not reported")
+			}
+		})
+	}
+}

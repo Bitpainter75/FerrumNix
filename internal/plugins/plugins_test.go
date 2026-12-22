@@ -696,6 +696,14 @@ func TestBusy(t *testing.T) {
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"reason":"backup"`) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
+	// Über einen Reverse Proxy von außen: auch eine leere erste Zeile öffnet den Rückkanal nicht.
+	req.Header["X-Forwarded-For"] = []string{"", "203.0.113.9"}
+	req.Header.Set("Authorization", "FerrumNix "+f.pluginToken())
+	rec = httptest.NewRecorder()
+	e.m.PluginAPIHandler().ServeHTTP(rec, req)
+	if rec.Code != 404 {
+		t.Fatalf("forwarded request: %d %s", rec.Code, rec.Body)
+	}
 }
 
 func TestActionLog(t *testing.T) {

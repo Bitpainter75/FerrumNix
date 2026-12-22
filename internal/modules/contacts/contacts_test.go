@@ -431,6 +431,16 @@ func TestCardDAVClient(t *testing.T) {
 	if len(list.Items) != 1 {
 		t.Fatalf("api sees dav contact: %+v", list)
 	}
+	// If-Match * ersetzt nur, was es gibt.
+	if _, err := client.PutAddressObject(ctx, books[0].Path+"dav-1.vcf", card, &carddav.PutAddressObjectOptions{IfMatch: "*"}); err != nil {
+		t.Fatalf("If-Match *: %v", err)
+	}
+	if _, err := client.PutAddressObject(ctx, books[0].Path+"fehlt.vcf", card, &carddav.PutAddressObjectOptions{IfMatch: "*"}); err == nil {
+		t.Fatal("If-Match * created a contact")
+	}
+	if got, err = client.GetAddressObject(ctx, books[0].Path+"dav-1.vcf"); err != nil {
+		t.Fatal(err)
+	}
 	// If-Match mit altem ETag scheitert.
 	card.SetValue(vcard.FieldFormattedName, "Dora Neu")
 	if _, err := client.PutAddressObject(ctx, books[0].Path+"dav-1.vcf", card, &carddav.PutAddressObjectOptions{IfMatch: webdav.ConditionalMatch(`"alt"`)}); err == nil {

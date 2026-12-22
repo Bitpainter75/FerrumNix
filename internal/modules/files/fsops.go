@@ -122,8 +122,14 @@ func writeUpload(root *os.Root, dir, name string, r io.Reader, overwrite bool) (
 	}
 
 	if !overwrite {
-		fileName = uniqueName(fileName, func(n string) bool { return exists(root, join(targetDir, n)) })
-	} else if st, err := root.Lstat(join(targetDir, fileName)); err == nil && st.IsDir() {
+		target, err := placeFree(root, tmp, targetDir, fileName)
+		if err != nil {
+			root.Remove(tmp)
+			return "", err
+		}
+		return target, nil
+	}
+	if st, err := root.Lstat(join(targetDir, fileName)); err == nil && st.IsDir() {
 		root.Remove(tmp)
 		return "", errExists
 	}

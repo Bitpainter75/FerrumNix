@@ -299,7 +299,7 @@ func (m *Module) uploadWithConflict(ctx context.Context, v *Viewer, root *os.Roo
 			if err := m.moveToTrash(ctx, root, a, target, v.User.ID); err != nil {
 				return written, nil // die neue Datei bleibt unter freiem Namen
 			}
-			if err := root.Rename(written, target); err != nil {
+			if err := putBack(root, written, target); err != nil {
 				return written, nil
 			}
 			m.reindex(a, written) // alter Pfad fällt aus dem Index

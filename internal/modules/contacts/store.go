@@ -299,7 +299,7 @@ func derive(c *Contact, card vcard.Card) {
 }
 
 // putCard speichert eine vCard unter href im Adressbuch (neu oder ersetzt). ifMatch leer heißt
-// ohne Prüfung; sonst muss das ETag stimmen. Die UID ist je Adressbuch eindeutig.
+// ohne Prüfung, "*" nur Ersetzen; sonst muss das ETag stimmen. Die UID ist je Adressbuch eindeutig.
 func (m *Module) putCard(ctx context.Context, bookID int64, href string, card vcard.Card, ifMatch string, mustNotExist bool) (Contact, bool, error) {
 	uid := strings.TrimSpace(card.Value(vcard.FieldUID))
 	if uid == "" {
@@ -330,7 +330,7 @@ func (m *Module) putCard(ctx context.Context, bookID int64, href string, card vc
 	if !created && mustNotExist {
 		return Contact{}, false, ErrConflict
 	}
-	if ifMatch != "" && (created || existingETag != ifMatch) {
+	if ifMatch != "" && (created || (ifMatch != "*" && existingETag != ifMatch)) {
 		return Contact{}, false, ErrConflict
 	}
 	var other int64

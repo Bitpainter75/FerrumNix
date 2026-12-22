@@ -219,7 +219,9 @@ func (m *Module) cleanupUploads(ctx context.Context) (string, error) {
 			entries, _ := fsReadDir(root)
 			for _, e := range entries {
 				var n int
-				m.db.QueryRowContext(ctx, "SELECT count(*) FROM mail_uploads WHERE id = ?", e.Name()).Scan(&n)
+				if m.db.QueryRowContext(ctx, "SELECT count(*) FROM mail_uploads WHERE id = ?", e.Name()).Scan(&n) != nil {
+					continue // nicht lesbar heißt nicht verwaist
+				}
 				info, err := e.Info()
 				if n == 0 && err == nil && info.ModTime().Unix() < cutoff {
 					root.Remove(e.Name())

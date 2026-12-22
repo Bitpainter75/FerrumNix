@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"os"
 	"path"
@@ -453,7 +454,8 @@ func (m *Module) processMail(ctx context.Context, client *mailClient, mb Mailbox
 	if len(written) == 0 {
 		return false, errors.New("conversion produced no files")
 	}
-	if err := m.rememberMail(ctx, mb.ID, validity, uid, messageID, hash); err != nil {
+	// Auch beim Beenden: abgelegt ist abgelegt, sonst käme die Mail noch einmal.
+	if err := m.rememberMail(context.WithoutCancel(ctx), mb.ID, validity, uid, messageID, hash); err != nil {
 		return true, err
 	}
 	return true, m.afterMail(client, mb, set)
@@ -581,8 +583,6 @@ func (m *Module) rememberMail(ctx context.Context, mailboxID int64, validity uin
 	return err
 }
 
-// storeMail wandelt die Mail um und legt PDF und Anhänge in den Ordner des Eingangs. Belegte
-// Namen bekommen einen freien Namen. Rückgabe sind die Pfade im Bereich.
 // storeMail wandelt eine Mail um und schreibt alle Dateien in den Eingang. sender ist die
 // Absenderadresse; sie wird je Datei in doc_origins gemerkt, damit der Eingangslauf sie dem
 // Dokument mitgibt (Regelbedingung "Absender ist").
@@ -592,7 +592,8 @@ func (m *Module) storeMail(ctx context.Context, raw []byte, mb Mailbox, inbox In
 
 // storeMailIn wandelt eine Mail um und schreibt PDF und Anhänge in den Ordner dir des Bereichs
 // (auch für .eml-Dateien im Eingang, docs_eml.go). ownerID wird Besitzer der Dokumente, fileDate
-// (Tag der Mail) ihr Datum, wenn sich im Dokument keins findet.
+// (Tag der Mail) ihr Datum, wenn sich im Dokument keins findet. Belegte Namen bekommen einen freien
+// Namen. Rückgabe sind die Pfade im Bereich.
 func (m *Module) storeMailIn(ctx context.Context, raw []byte, loadRemote bool, ownerID int64, area Area, dir, sender, fileDate string) ([]string, error) {
 	tmp, err := os.MkdirTemp(m.mailTempDir(), "mail-")
 	if err != nil {
@@ -611,25 +612,46 @@ func (m *Module) storeMailIn(ctx context.Context, raw []byte, loadRemote bool, o
 	if err := checkNoSymlink(root, dir); err != nil {
 		return nil, err
 	}
+	// Ganz oder gar nicht: scheitert es mittendrin, kommt die Mail beim nächsten Lauf wieder, und schon
+	// geschriebene Dateien lägen dann doppelt da.
 	var written []string
+	var infos []fs.FileInfo
+	complete := false
+	defer func() {
+		if complete {
+			return
+		}
+		for i, p := range written {
+			if infos[i] == nil || !unchanged(root, p, infos[i]) {
+				continue // inzwischen hat jemand etwas damit gemacht
+			}
+			if err := root.Remove(p); err != nil {
+				m.log.Warn("mail: undo partial filing", "area", area.ID, "error", fsErrDetail(err))
+				continue
+			}
+			_, _ = m.db.ExecContext(context.WithoutCancel(ctx), "DELETE FROM doc_origins WHERE area_id = ? AND path = ?", area.ID, p)
+		}
+	}()
 	for _, name := range out.Files {
 		clean := mailFileName(name)
 		f, err := os.Open(filepath.Join(tmp, filepath.Base(name)))
 		if err != nil {
-			return written, err
+			return nil, err
 		}
 		p, err := writeUpload(root, dir, clean, f, false)
 		f.Close()
 		if err != nil {
-			return written, err
+			return nil, err
 		}
-		written = append(written, p)
+		info, _ := root.Lstat(p)
+		written, infos = append(written, p), append(infos, info)
 		// Absender für die Regel "Absender ist", Besitzer des Postfachs als Besitzer des Dokuments.
 		if _, err := m.db.ExecContext(ctx, `INSERT OR REPLACE INTO doc_origins(area_id, path, sender, created_at, owner_id, file_date)
 			VALUES(?, ?, ?, ?, ?, ?)`, area.ID, p, sender, m.now().Unix(), nullID(ownerID), fileDate); err != nil {
-			return written, err
+			return nil, err
 		}
 	}
+	complete = true
 	return written, nil
 }
 

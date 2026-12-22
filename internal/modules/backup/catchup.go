@@ -2,6 +2,7 @@ package backup
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"strconv"
@@ -86,6 +87,9 @@ func (m *Module) runCatchUp(ctx context.Context) int {
 	started := 0
 	for _, id := range ids {
 		p, err := m.getPlan(ctx, id)
+		if err != nil && !errors.Is(err, errNotFound) {
+			continue // nicht lesbar heißt nicht weg
+		}
 		if err != nil || !p.Enabled || !p.Schedule.CatchUp {
 			// Plan weg, abgeschaltet oder ohne Nachholen: Vormerkung vergessen.
 			m.db.ExecContext(ctx, "DELETE FROM settings WHERE key = ?", catchUpPrefix+strconv.FormatInt(id, 10))

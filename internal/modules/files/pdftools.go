@@ -495,9 +495,8 @@ func placeTmp(root *os.Root, dir, name, tmp string) (string, error) {
 		root.Remove(tmp)
 		return "", err
 	}
-	name = uniqueName(name, func(n string) bool { return exists(root, join(dir, n)) })
-	dst := join(dir, name)
-	if err := root.Rename(tmp, dst); err != nil {
+	dst, err := placeFree(root, tmp, dir, name)
+	if err != nil {
 		root.Remove(tmp)
 		return "", err
 	}

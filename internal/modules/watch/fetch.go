@@ -10,6 +10,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -289,6 +290,8 @@ type ghAsset struct {
 	Name string `json:"name"`
 	Size int64  `json:"size"`
 	URL  string `json:"browser_download_url"`
+	// State ist "uploaded", sobald die Datei ganz da ist.
+	State string `json:"state"`
 }
 
 type ghRelease struct {
@@ -342,6 +345,10 @@ func (m *Module) fetchReleases(ctx context.Context, repo, etag string) ([]ghRele
 	var list []ghRelease
 	if err := decodeJSON(io.LimitReader(resp.Body, maxAPIBytes), &list); err != nil {
 		return nil, "", err
+	}
+	for i := range list {
+		// Was noch hochgeladen wird, gibt es noch nicht.
+		list[i].Assets = slices.DeleteFunc(list[i].Assets, func(a ghAsset) bool { return a.State != "" && a.State != "uploaded" })
 	}
 	return list, resp.Header.Get("ETag"), nil
 }

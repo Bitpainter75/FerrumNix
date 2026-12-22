@@ -715,14 +715,14 @@ func (m *Module) relocate(ctx context.Context, v *Viewer, srcRoot *os.Root, src 
 func (m *Module) renameRecorded(ctx context.Context, root *os.Root, a Area, from, to string) error {
 	m.placeMu.RLock()
 	defer m.placeMu.RUnlock()
-	if err := root.Rename(from, to); err != nil {
+	if err := renameNew(root, from, to); err != nil {
 		return err
 	}
 	// Auch wenn die Anfrage abbricht: Platte und Datenbank müssen zusammenpassen.
 	if err := m.moveRecords(context.WithoutCancel(ctx), a.ID, from, a.ID, to); err != nil {
 		// Datenbank und Platte dürfen nicht auseinanderlaufen: sonst zeigten Rechte und
 		// Freigaben weiter auf den alten Namen, und ein später dort angelegter Eintrag erbte sie.
-		if back := root.Rename(to, from); back != nil {
+		if back := renameNew(root, to, from); back != nil {
 			m.log.Error("move back after database error", "error", back)
 		}
 		return err
@@ -1189,9 +1189,8 @@ func (m *Module) handleTrashRestore(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, err)
 		return
 	}
-	name := uniqueName(lastSegment(it.OrigPath), func(n string) bool { return exists(root, join(parent, n)) })
-	dst := join(parent, name)
-	if err := root.Rename(trashDir+"/"+it.trashName, dst); err != nil {
+	dst, err := placeFree(root, trashDir+"/"+it.trashName, parent, lastSegment(it.OrigPath))
+	if err != nil {
 		m.fail(w, err)
 		return
 	}

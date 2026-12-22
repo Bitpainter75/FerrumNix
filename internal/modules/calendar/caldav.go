@@ -378,37 +378,20 @@ func (b *CalDAV) PutCalendarObject(ctx context.Context, p string, cal *ical.Cale
 	if !kindAllowed(v.Kind, dv.kind) {
 		return nil, caldav.NewPreconditionError(caldav.PreconditionSupportedCalendarComponent)
 	}
-	existing, err := b.m.objectByName(ctx, d.calID, d.name)
-	exists := err == nil
-	if opts != nil {
-		if opts.IfNoneMatch.IsWildcard() && exists {
-			return nil, davErr(http.StatusPreconditionFailed, "exists")
-		}
-		if opts.IfMatch.IsSet() {
-			if !exists {
-				return nil, davErr(http.StatusPreconditionFailed, "missing")
-			}
-			if ok, _ := opts.IfMatch.MatchETag(existing.ETag); !ok {
-				return nil, davErr(http.StatusPreconditionFailed, "etag")
-			}
-		}
-	}
-	// Angaben, die nur FerrumNix setzt, kommen nie vom Programm; beim Ändern bleibt der
-	// gespeicherte Wert.
-	var prev *ical.Calendar
-	if exists {
-		prev, _ = parseCalendar([]byte(existing.Data))
-	}
-	stripServerProps(cal, prev)
+	// Die Bedingungen des Programms (If-Match, If-None-Match) gelten für den gelesenen Stand; hat
+	// jemand ihn bis zum Speichern geändert, weist saveObject ab, und alles wird neu geprüft.
 	var saved objectRow
-	if exists {
-		saved, err = b.m.saveObject(ctx, d.calID, existing.ID, existing.Name, cal, "")
-	} else {
-		saved, err = b.m.saveObject(ctx, d.calID, 0, d.name, cal, "")
+	for range 5 {
+		saved, err = b.putOnce(ctx, d, cal, opts)
+		if !errors.Is(err, errConflict) {
+			break
+		}
 	}
 	if err != nil {
 		var ae apiError
 		switch {
+		case errors.Is(err, errConflict):
+			return nil, davErr(http.StatusPreconditionFailed, "etag")
 		case errors.As(err, &ae) && ae.code == "uid_exists":
 			return nil, caldav.NewPreconditionError(caldav.PreconditionNoUIDConflict)
 		case errors.Is(err, errUIDMismatch), errors.Is(err, errBadICal):
@@ -421,6 +404,50 @@ func (b *CalDAV) PutCalendarObject(ctx context.Context, p string, cal *ical.Cale
 		return nil, err
 	}
 	return &co, nil
+}
+
+// putOnce prüft die Bedingungen und speichert genau auf dem geprüften Stand. errConflict: der Stand hat
+// sich zwischen Prüfen und Speichern geändert.
+func (b *CalDAV) putOnce(ctx context.Context, d davPath, cal *ical.Calendar, opts *caldav.PutCalendarObjectOptions) (objectRow, error) {
+	existing, err := b.m.objectByName(ctx, d.calID, d.name)
+	exists := err == nil
+	if err != nil && !errors.Is(err, errNotFound) {
+		return objectRow{}, err
+	}
+	if opts != nil {
+		if opts.IfNoneMatch.IsWildcard() && exists {
+			return objectRow{}, davErr(http.StatusPreconditionFailed, "exists")
+		}
+		if opts.IfMatch.IsSet() {
+			if !exists {
+				return objectRow{}, davErr(http.StatusPreconditionFailed, "missing")
+			}
+			if ok, _ := opts.IfMatch.MatchETag(existing.ETag); !ok {
+				return objectRow{}, davErr(http.StatusPreconditionFailed, "etag")
+			}
+		}
+	}
+	// Angaben, die nur FerrumNix setzt, kommen nie vom Programm; beim Ändern bleibt der
+	// gespeicherte Wert.
+	var prev *ical.Calendar
+	if exists {
+		prev, _ = parseCalendar([]byte(existing.Data))
+	}
+	stripServerProps(cal, prev)
+	if exists {
+		saved, err := b.m.saveObject(ctx, d.calID, existing.ID, existing.Name, cal, existing.ETag)
+		if errors.Is(err, errNotFound) {
+			err = errConflict // inzwischen gelöscht
+		}
+		return saved, err
+	}
+	saved, err := b.m.saveObject(ctx, d.calID, 0, d.name, cal, "")
+	if err != nil {
+		if _, nerr := b.m.objectByName(ctx, d.calID, d.name); nerr == nil {
+			err = errConflict // inzwischen angelegt
+		}
+	}
+	return saved, err
 }
 
 func (b *CalDAV) DeleteCalendarObject(ctx context.Context, p string) error {
