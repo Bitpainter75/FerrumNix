@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { languages } from '../../lib/i18n.js'
 import { checkDrawioMessage, drawioLang, drawioUrl, dataUrlBytes, loadMessage, exportFormats, fileFromExport, SANDBOX } from './drawio.js'
 import { officeKindOf, officeExtOf, copyName, officeSaveAs, opensInOffice, isDiagramKind, officeExt } from '../../lib/office.js'
 
@@ -25,6 +27,13 @@ describe('drawio', () => {
     expect(new URL(drawioUrl('/b/', {}), 'http://x').searchParams.get('chrome')).toBe(null)
     expect(drawioLang('de-AT')).toBe('de')
     expect(drawioLang('')).toBe('en')
+    expect(drawioLang('nb')).toBe('no')
+  })
+
+  it('ships the texts of every language of the app', () => {
+    const script = readFileSync(new URL('../../../../docker/drawio/prepare.sh', import.meta.url), 'utf8')
+    const shipped = script.match(/^DRAWIO_LANGS='([^']*)'/m)[1].split(' ')
+    for (const { code } of languages) if (code !== 'en') expect(shipped).toContain(drawioLang(code))
   })
 
   it('accepts only known messages from its own frame', () => {

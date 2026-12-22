@@ -27,10 +27,11 @@ export function drawioBase() {
   return basePromise
 }
 
-// drawioLang: Sprache der Oberfläche für draw.io. Portugiesisch ist in FerrumNix brasilianisch.
+// drawioLang: Sprache der Oberfläche für draw.io. Portugiesisch ist in FerrumNix brasilianisch,
+// Norwegisch (nb) heißt dort no.
 export function drawioLang(lang) {
   const l = (lang || 'en').toLowerCase().split('-')[0]
-  return l === 'pt' ? 'pt-br' : l
+  return { pt: 'pt-br', nb: 'no' }[l] ?? l
 }
 
 // drawioUrl baut die Adresse der Editor-Seite: eingebettet, ohne eigene Knöpfe zum Speichern und
