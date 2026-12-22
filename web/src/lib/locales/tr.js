@@ -157,6 +157,7 @@ export default {
   'error.internal': "Sunucuda bir şeyler ters gitti.",
   'error.fs_denied': "FerrumNix sunucudaki bu klasörü değiştiremez. Sunucudaki dosya izinlerini (sahip, PUID ve PGID) kontrol edin.",
   'error.disk_full': "Sunucu diski dolu.",
+  'error.move_incomplete': "Her şey taşınmadı: bu sırada değişenler veya eklenenler ile sembolik bağlantılar eski yerinde kaldı.",
   'files.myFiles': "Dosyalarım",
   'files.sharedBy': "Paylaşan: {name}",
   'files.search': "Her yerde ara",

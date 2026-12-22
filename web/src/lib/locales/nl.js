@@ -157,6 +157,7 @@ export default {
   'error.internal': "Er is iets misgegaan op de server.",
   'error.fs_denied': "FerrumNix mag deze map op de server niet wijzigen. Controleer de bestandsrechten op de server (eigenaar, PUID en PGID).",
   'error.disk_full': "De schijf van de server is vol.",
+  'error.move_incomplete': "Niet alles is verplaatst: wat intussen is gewijzigd of toegevoegd en symbolische koppelingen zijn op de oude plek gebleven.",
   'files.myFiles': "Mijn bestanden",
   'files.sharedBy': "Gedeeld door {name}",
   'files.search': "Overal zoeken",

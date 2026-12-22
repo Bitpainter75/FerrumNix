@@ -512,6 +512,11 @@ func (m *Module) placeDoc(ctx context.Context, v *Viewer, d docRow, src Area, ds
 		}
 	}
 	if err := m.relocate(ctx, v, srcRoot, src, d.Path, dstRoot, dst, final); err != nil {
+		// Blieb es doch an der Quelle, stammt sein Ort weiter aus der Vorlage.
+		if d.PathManaged {
+			m.db.ExecContext(context.WithoutCancel(ctx), "UPDATE documents SET path_managed = 1 WHERE id = ? AND area_id = ? AND path = ?",
+				d.ID, src.ID, d.Path)
+		}
 		return "", err
 	}
 	// relocate zählt als Verschieben und nimmt path_managed weg (movePaths); hier stammt der Ort

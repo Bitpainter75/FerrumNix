@@ -157,6 +157,7 @@ export default {
   'error.internal': "Palvelimella meni jokin vikaan.",
   'error.fs_denied': "FerrumNix ei saa muuttaa tätä kansiota palvelimella. Tarkista tiedosto-oikeudet palvelimella (omistaja, PUID ja PGID).",
   'error.disk_full': "Palvelimen levy on täynnä.",
+  'error.move_incomplete': "Kaikkea ei siirretty: sillä välin muuttuneet tai lisätyt tiedostot ja symboliset linkit jäivät vanhaan paikkaan.",
   'files.myFiles': "Omat tiedostot",
   'files.sharedBy': "Jakanut {name}",
   'files.search': "Hae kaikkialta",

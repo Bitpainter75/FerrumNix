@@ -157,6 +157,7 @@ export default {
   'error.internal': "Terjadi kesalahan di server.",
   'error.fs_denied': "FerrumNix tidak boleh mengubah folder ini di server. Periksa izin berkas di server (pemilik, PUID, dan PGID).",
   'error.disk_full': "Disk server penuh.",
+  'error.move_incomplete': "Tidak semuanya dipindahkan: yang berubah atau ditambahkan sementara itu dan tautan simbolis tetap di tempat lama.",
   'files.myFiles': "Berkas saya",
   'files.sharedBy': "Dibagikan oleh {name}",
   'files.search': "Cari di mana saja",

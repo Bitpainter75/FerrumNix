@@ -157,6 +157,7 @@ export default {
   'error.internal': 'Auf dem Server ist etwas schiefgegangen.',
   'error.fs_denied': 'FerrumNix darf diesen Ordner auf dem Server nicht ändern. Die Dateirechte auf dem Server (Besitzer, PUID und PGID) prüfen.',
   'error.disk_full': 'Auf dem Datenträger des Servers ist kein Platz mehr.',
+  'error.move_incomplete': 'Nicht alles wurde verschoben: Was sich währenddessen geändert hat oder dazukam, und Verknüpfungen sind am alten Ort geblieben.',
   'files.myFiles': 'Meine Dateien',
   'files.sharedBy': 'Geteilt von {name}',
   'files.search': 'Überall suchen',

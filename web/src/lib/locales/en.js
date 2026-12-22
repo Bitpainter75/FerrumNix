@@ -158,6 +158,7 @@ export default {
   'error.internal': 'Something went wrong on the server.',
   'error.fs_denied': 'FerrumNix may not change this folder on the server. Check the file permissions on the server (owner, PUID and PGID).',
   'error.disk_full': 'The server disk is full.',
+  'error.move_incomplete': 'Not everything was moved: whatever changed or was added in the meantime, and symbolic links, stayed in the old place.',
   'files.myFiles': 'My files',
   'files.sharedBy': 'Shared by {name}',
   'files.search': 'Search everywhere',

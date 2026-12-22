@@ -157,6 +157,7 @@ export default {
   'error.internal': "Une erreur s'est produite sur le serveur.",
   'error.fs_denied': "FerrumNix n'est pas autorisé à modifier ce dossier sur le serveur. Vérifiez les droits des fichiers sur le serveur (propriétaire, PUID et PGID).",
   'error.disk_full': "Le disque du serveur est plein.",
+  'error.move_incomplete': "Tout n’a pas été déplacé : ce qui a été modifié ou ajouté entre-temps, ainsi que les liens symboliques, est resté à l’ancien emplacement.",
   'files.myFiles': "Mes fichiers",
   'files.sharedBy': "Partagé par {name}",
   'files.search': "Rechercher partout",

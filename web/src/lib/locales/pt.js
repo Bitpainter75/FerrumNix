@@ -157,6 +157,7 @@ export default {
   'error.internal': "Algo deu errado no servidor.",
   'error.fs_denied': "O FerrumNix não pode alterar esta pasta no servidor. Verifique as permissões de arquivo no servidor (dono, PUID e PGID).",
   'error.disk_full': "O disco do servidor está cheio.",
+  'error.move_incomplete': "Nem tudo foi movido: o que mudou ou foi adicionado nesse meio tempo e os links simbólicos permaneceram no local antigo.",
   'files.myFiles': "Meus arquivos",
   'files.sharedBy': "Compartilhado por {name}",
   'files.search': "Buscar em tudo",

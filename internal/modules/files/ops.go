@@ -173,10 +173,10 @@ func (p *opReader) Read(b []byte) (int, error) {
 	return n, err
 }
 
-// countTree zählt Dateien und Bytes so, wie copyTree sie kopiert (Symlinks nicht).
+// countTree zählt Dateien und Bytes so, wie copyTree sie kopiert (nur gewöhnliche Dateien).
 func countTree(ctx context.Context, root *os.Root, p string) (files, bytes int64) {
 	st, err := root.Lstat(p)
-	if err != nil || st.Mode()&fs.ModeSymlink != 0 {
+	if err != nil || !st.IsDir() && !st.Mode().IsRegular() {
 		return 0, 0
 	}
 	if !st.IsDir() {
@@ -186,7 +186,7 @@ func countTree(ctx context.Context, root *os.Root, p string) (files, bytes int64
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if err != nil || d.IsDir() || d.Type()&fs.ModeSymlink != 0 {
+		if err != nil || !d.Type().IsRegular() {
 			return nil
 		}
 		if info, err := d.Info(); err == nil {

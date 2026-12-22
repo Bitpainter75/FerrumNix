@@ -1,7 +1,6 @@
 package files
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -10,7 +9,6 @@ import (
 	"os"
 	"sort"
 	"strings"
-	"time"
 )
 
 var (
@@ -135,86 +133,6 @@ func writeUpload(root *os.Root, dir, name string, r io.Reader, overwrite bool) (
 		return "", err
 	}
 	return target, nil
-}
-
-// copyTree kopiert eine Datei oder einen Ordner samt Inhalt von einem Bereich in einen
-// anderen (oder denselben). Änderungszeiten bleiben erhalten.
-func copyTree(ctx context.Context, src *os.Root, srcPath string, dst *os.Root, dstPath string) error {
-	st, err := src.Lstat(srcPath)
-	if err != nil {
-		return err
-	}
-	if st.Mode()&fs.ModeSymlink != 0 {
-		return nil
-	}
-	if !st.IsDir() {
-		return copyFile(ctx, src, srcPath, dst, dstPath, st)
-	}
-	if err := dst.Mkdir(dstPath, 0o750); err != nil {
-		return err
-	}
-	return fs.WalkDir(src.FS(), srcPath, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if p == srcPath || d.Type()&fs.ModeSymlink != 0 {
-			return nil
-		}
-		target := rebase(p, srcPath, dstPath)
-		if d.IsDir() {
-			return dst.Mkdir(target, 0o750)
-		}
-		info, err := d.Info()
-		if err != nil {
-			return err
-		}
-		return copyFile(ctx, src, p, dst, target, info)
-	})
-}
-
-// copyFile kopiert eine Datei. Läuft eine Aktion im Hintergrund (ops.go), zählt es Bytes und
-// Dateien und bricht beim Abbrechen auch mitten in der Datei ab; die halbe Datei wird entfernt.
-func copyFile(ctx context.Context, src *os.Root, srcPath string, dst *os.Root, dstPath string, info fs.FileInfo) error {
-	op := opFrom(ctx)
-	op.setCurrent(srcPath)
-	in, err := src.Open(srcPath)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	out, err := dst.OpenFile(dstPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(out, &opReader{ctx: ctx, r: in, op: op})
-	if cerr := out.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		dst.Remove(dstPath)
-		return err
-	}
-	if err := dst.Chtimes(dstPath, time.Now(), info.ModTime()); err != nil {
-		return err
-	}
-	op.fileDone()
-	return nil
-}
-
-// moveTree verschiebt innerhalb eines Bereichs per Umbenennen, zwischen Bereichen per Kopieren
-// und Löschen (eingebundene Ordner liegen oft auf anderen Dateisystemen).
-func moveTree(ctx context.Context, src *os.Root, srcPath string, dst *os.Root, dstPath string, sameArea bool) error {
-	if sameArea {
-		return src.Rename(srcPath, dstPath)
-	}
-	if err := copyTree(ctx, src, srcPath, dst, dstPath); err != nil {
-		dst.RemoveAll(dstPath)
-		return err
-	}
-	return src.RemoveAll(srcPath)
 }
 
 // treeSize zählt die Bytes einer Datei oder eines Ordners, für die Anzeige im Papierkorb.

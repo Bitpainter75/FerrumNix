@@ -686,17 +686,22 @@ func (m *Module) handleRename(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"path": dst})
 }
 
-// relocate verschiebt auf der Platte und zieht Rechte und Index in derselben Transaktion nach.
+// relocate verschiebt auf der Platte und zieht Rechte und Index in derselben Transaktion nach. Zwischen
+// Bereichen kann es errMoveIncomplete melden (movetree.go), bei jedem anderen Fehler ist nichts passiert.
 func (m *Module) relocate(ctx context.Context, v *Viewer, srcRoot *os.Root, src Area, srcPath string, dstRoot *os.Root, dst Area, dstPath string) error {
-	// Wer hineinverlinkt, steht nur vor dem Verschieben im Linkgraph.
-	var linkers []string
-	if src.ID == dst.ID {
-		var err error
-		if linkers, err = m.linkersOf(ctx, src.ID, srcPath); err != nil {
-			m.log.Warn("linkers", "error", err)
+	if src.ID != dst.ID {
+		err := m.moveAcross(ctx, srcRoot, src, srcPath, dstRoot, dst, dstPath)
+		if err == nil || err == errMoveIncomplete {
+			m.reindex(dst, dstPath)
 		}
+		return err
 	}
-	if err := moveTree(ctx, srcRoot, srcPath, dstRoot, dstPath, src.ID == dst.ID); err != nil {
+	// Wer hineinverlinkt, steht nur vor dem Verschieben im Linkgraph.
+	linkers, err := m.linkersOf(ctx, src.ID, srcPath)
+	if err != nil {
+		m.log.Warn("linkers", "error", err)
+	}
+	if err := srcRoot.Rename(srcPath, dstPath); err != nil {
 		return err
 	}
 	// Ab hier läuft alles zu Ende, auch wenn die Aktion abgebrochen wird (ops.go): Platte und
@@ -705,14 +710,12 @@ func (m *Module) relocate(ctx context.Context, v *Viewer, srcRoot *os.Root, src 
 	if err := m.moveRecords(ctx, src.ID, srcPath, dst.ID, dstPath); err != nil {
 		// Datenbank und Platte dürfen nicht auseinanderlaufen: sonst zeigten Rechte und
 		// Freigaben weiter auf den alten Namen, und ein später dort angelegter Eintrag erbte sie.
-		if back := moveTree(ctx, dstRoot, dstPath, srcRoot, srcPath, src.ID == dst.ID); back != nil {
+		if back := srcRoot.Rename(dstPath, srcPath); back != nil {
 			m.log.Error("move back after database error", "error", back)
 		}
 		return err
 	}
-	if src.ID == dst.ID {
-		m.relinkAfterMove(ctx, v, dstRoot, dst, srcPath, dstPath, linkers)
-	}
+	m.relinkAfterMove(ctx, v, dstRoot, dst, srcPath, dstPath, linkers)
 	m.reindex(dst, dstPath)
 	return nil
 }
@@ -842,6 +845,7 @@ func (m *Module) moveItems(ctx context.Context, v *Viewer, req moveReq, srcArea 
 	dbCtx := context.WithoutCancel(ctx)
 	// Beim Umbenennen zählt der Fortschritt Einträge, sonst zählt copyFile die Dateien.
 	countItems := o != nil && o.snapshot().Unit == opUnitItems
+	arrived := false
 	for _, p := range req.Paths {
 		if ctx.Err() != nil {
 			break
@@ -890,8 +894,7 @@ func (m *Module) moveItems(ctx context.Context, v *Viewer, req moveReq, srcArea 
 				}
 			}
 			if req.Copy {
-				if err := copyTree(ctx, srcRoot, clean, dstRoot, target); err != nil {
-					dstRoot.RemoveAll(target)
+				if _, err := copyTree(ctx, srcRoot, clean, dstRoot, target); err != nil {
 					return err
 				}
 				m.reindex(dst.area, target)
@@ -909,8 +912,10 @@ func (m *Module) moveItems(ctx context.Context, v *Viewer, req moveReq, srcArea 
 				m.log.Error("move", "error", err)
 			}
 			res.addError(p, err)
+			arrived = arrived || err == errMoveIncomplete
 		default:
 			res.Done++
+			arrived = true
 		}
 		if ctx.Err() != nil && err != nil && cancelledBy(ctx, err) {
 			break
@@ -919,7 +924,7 @@ func (m *Module) moveItems(ctx context.Context, v *Viewer, req moveReq, srcArea 
 			o.itemDone()
 		}
 	}
-	if res.Done > 0 {
+	if arrived {
 		m.kickIfInbox(dbCtx, dst.area.ID, dst.path)
 	}
 	return res

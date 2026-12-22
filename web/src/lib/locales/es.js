@@ -157,6 +157,7 @@ export default {
   'error.internal': "Algo ha salido mal en el servidor.",
   'error.fs_denied': "FerrumNix no puede modificar esta carpeta en el servidor. Revisa los permisos de archivo en el servidor (propietario, PUID y PGID).",
   'error.disk_full': "El disco del servidor está lleno.",
+  'error.move_incomplete': "No se ha movido todo: lo que cambió o se añadió mientras tanto y los enlaces simbólicos siguen en el lugar anterior.",
   'files.myFiles': "Mis archivos",
   'files.sharedBy': "Compartido por {name}",
   'files.search': "Buscar en todo",

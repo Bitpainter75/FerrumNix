@@ -157,6 +157,7 @@ export default {
   'error.internal': "Na serveru se něco pokazilo.",
   'error.fs_denied': "FerrumNix nesmí tuto složku na serveru měnit. Zkontrolujte oprávnění souborů na serveru (vlastník, PUID a PGID).",
   'error.disk_full': "Disk serveru je plný.",
+  'error.move_incomplete': "Nepřesunulo se všechno: co se mezitím změnilo nebo přibylo, a symbolické odkazy zůstaly na původním místě.",
   'files.myFiles': "Moje soubory",
   'files.sharedBy': "Sdílí {name}",
   'files.search': "Hledat všude",

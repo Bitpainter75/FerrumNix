@@ -157,6 +157,7 @@ export default {
   'error.internal': "Noe gikk galt på serveren.",
   'error.fs_denied': "FerrumNix har ikke lov til å endre denne mappen på serveren. Kontroller filtillatelsene på serveren (eier, PUID og PGID).",
   'error.disk_full': "Disken på serveren er full.",
+  'error.move_incomplete': "Ikke alt ble flyttet: Det som ble endret eller lagt til i mellomtiden, og symbolske lenker er fortsatt på det gamle stedet.",
   'files.myFiles': "Mine filer",
   'files.sharedBy': "Delt av {name}",
   'files.search': "Søk overalt",

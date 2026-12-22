@@ -157,6 +157,7 @@ export default {
   'error.internal': "Qualcosa è andato storto sul server.",
   'error.fs_denied': "FerrumNix non può modificare questa cartella sul server. Controlla i permessi dei file sul server (proprietario, PUID e PGID).",
   'error.disk_full': "Il disco del server è pieno.",
+  'error.move_incomplete': "Non tutto è stato spostato: ciò che nel frattempo è stato modificato o aggiunto e i collegamenti simbolici sono rimasti nella vecchia posizione.",
   'files.myFiles': "I miei file",
   'files.sharedBy': "Condiviso da {name}",
   'files.search': "Cerca ovunque",
