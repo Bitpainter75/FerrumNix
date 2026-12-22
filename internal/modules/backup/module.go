@@ -70,6 +70,7 @@ type Module struct {
 	ctx       context.Context
 	wg        sync.WaitGroup
 	slots     chan struct{}
+	selfLock  chan struct{} // Schnappschuss der eigenen Datenbank (self.go), höchstens ein Lauf
 	repoLocks map[string]chan struct{}
 	active    map[int64]*liveRun // laufende Läufe nach ID
 	planRuns  map[int64]int64    // Plan auf laufenden Lauf
@@ -122,6 +123,7 @@ func New(db *sql.DB, dataDir string, log *slog.Logger) *Module {
 		retryDelay: time.Minute,
 		killDelay:  30 * time.Second,
 		slots:      make(chan struct{}, maxParallelRuns),
+		selfLock:   make(chan struct{}, 1),
 		repoLocks:  map[string]chan struct{}{},
 		active:     map[int64]*liveRun{},
 		planRuns:   map[int64]int64{},

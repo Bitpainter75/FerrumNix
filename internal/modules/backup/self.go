@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 // FerrumNix selbst sichern: das Datenverzeichnis mit Ablage, secret.key und einem frischen
@@ -59,9 +60,27 @@ func (m *Module) hasSelf(paths []string) bool {
 	return false
 }
 
+// lockSelf hält den Schnappschuss für einen Lauf fest, vom Schreiben bis zum Ende von borg create:
+// ein zweiter Plan mit "FerrumNix selbst" ersetzte ihn sonst, während Borg ihn noch liest. Wer die
+// Sperre hält, hat Platz und Repository schon und wartet auf nichts weiter; ein Kreis kann also
+// nicht entstehen. Die Rückgabe darf mehrfach aufgerufen werden.
+func (m *Module) lockSelf(ctx context.Context, lr *liveRun) (func(), error) {
+	select {
+	case m.selfLock <- struct{}{}:
+	default:
+		m.logLine(lr, "info", "waiting for another backup of FerrumNix to finish reading")
+		select {
+		case m.selfLock <- struct{}{}:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return sync.OnceFunc(func() { <-m.selfLock }), nil
+}
+
 // snapshotSelf schreibt einen frischen Schnappschuss der Datenbank nach
 // <data>/backup/self/ferrumnix.db: erst unter einem Zwischennamen, dann umbenannt, damit nie ein
-// halber Schnappschuss in eine Sicherung gerät.
+// halber Schnappschuss in eine Sicherung gerät. Nur mit gehaltener Sperre (lockSelf) aufrufen.
 func (m *Module) snapshotSelf(ctx context.Context) (string, error) {
 	dst := filepath.Join(m.dataDir(), selfSnapshotName)
 	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {

@@ -352,7 +352,7 @@ func TestRunSequence(t *testing.T) {
 	}
 	prune := strings.Join(calls[3].Args, " ")
 	if !strings.Contains(prune, "--keep-daily=7") || !strings.Contains(prune, "--keep-weekly=4") ||
-		strings.Contains(prune, "monthly") || !strings.Contains(prune, "--glob-archives docs-*") {
+		strings.Contains(prune, "monthly") || !strings.Contains(prune, "--glob-archives docs-"+nowGlob+" ") {
 		t.Fatalf("prune args: %v", calls[3].Args)
 	}
 	ev := create.Env

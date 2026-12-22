@@ -520,7 +520,12 @@ func (m *Module) runTarget(ctx context.Context, lr *liveRun, p Plan, t target) (
 	lr.set(func(r *Run) { r.Step = stepCreate })
 	m.saveProgress(lr, true)
 	self := m.hasSelf(t.paths)
+	releaseSelf := func() {}
 	if self {
+		if releaseSelf, err = m.lockSelf(ctx, lr); err != nil {
+			return statusFailed, errText(err)
+		}
+		defer releaseSelf()
 		if err := m.prepareSelf(ctx, lr); err != nil {
 			return statusFailed, errText(err)
 		}
@@ -563,6 +568,7 @@ func (m *Module) runTarget(ctx context.Context, lr *liveRun, p Plan, t target) (
 			m.breakLock(ctx, lr, acc)
 		}
 	}
+	releaseSelf()
 	if create.rc >= 2 {
 		return statusFailed, "create: " + create.message()
 	}

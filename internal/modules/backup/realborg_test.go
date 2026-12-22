@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -95,6 +96,30 @@ func TestRealBorg(t *testing.T) {
 	e.mustDo("GET", "/repositories/"+itoa(int(repo.ID))+"/archives", nil, 200).field(t, "archives", &archives)
 	if len(archives) != 1 || archives[0].Name == name {
 		t.Fatalf("after delete %+v", archives)
+	}
+	// Ein Archiv eines anderen Plans mit gleichem Anfang übersteht das Ausdünnen, ein eigenes vom
+	// selben Tag nicht.
+	early := time.Now().UTC().Add(-time.Second).Format(nowFormat)
+	for _, n := range []string{"echt-NAS-" + early, "echt-" + early[:11] + "00:00:00Z"} {
+		c := exec.Command(borg, "create", "--timestamp", early[:19], repoURL+"::"+n, filepath.Join(src, "docs"))
+		c.Env = append(os.Environ(), "BORG_PASSPHRASE=echte-passphrase", "BORG_BASE_DIR="+t.TempDir(),
+			"BORG_RELOCATED_REPO_ACCESS_IS_OK=yes", "BORG_UNKNOWN_UNENCRYPTED_REPO_ACCESS_IS_OK=yes")
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("borg create: %v %s", err, out)
+		}
+	}
+	if r := e.waitRun(e.startRun(plan.ID)); r.Status != statusOK {
+		t.Fatalf("run %+v\nlog %+v", r.Run, r.Log)
+	}
+	e.mustDo("GET", "/repositories/"+itoa(int(repo.ID))+"/archives?fresh=1", nil, 200).field(t, "archives", &archives)
+	var names []string
+	for _, a := range archives {
+		names = append(names, a.Name)
+	}
+	// Übrig: das fremde, das neueste eigene und das älteste eigene, das Borg behält, solange die
+	// verlangte Zahl an Tagen nicht erreicht ist.
+	if !slices.Contains(names, "echt-NAS-"+early) || len(names) != 3 {
+		t.Fatalf("after prune %v", names)
 	}
 	key := e.mustDo("GET", "/repositories/"+itoa(int(repo.ID))+"/keyexport", nil, 200)
 	if !strings.Contains(string(key.body), "BORG_KEY") {

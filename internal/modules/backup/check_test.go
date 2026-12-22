@@ -253,7 +253,7 @@ func TestTestRestore(t *testing.T) {
 		t.Fatalf("test restore: %+v %v", r.Run, r.Log)
 	}
 	list := e.callsOf("list")
-	if !strings.Contains(strings.Join(list[0].Args, " "), "--glob-archives docs-* --last 1") {
+	if !strings.Contains(strings.Join(list[0].Args, " "), "--glob-archives docs-"+nowGlob+" --last 1") {
 		t.Fatalf("list args: %v", list[0].Args)
 	}
 	ext := e.callsOf("extract")
@@ -312,5 +312,53 @@ func TestSelfBackupKeepsVault(t *testing.T) {
 	}
 	if !hit {
 		t.Fatal("Zwischendateien des Tresors werden mitgesichert")
+	}
+}
+
+// Zwei Pläne, die FerrumNix selbst sichern, laufen gleichzeitig in verschiedene Repositorys:
+// borg create des einen darf nicht lesen, während der andere den Schnappschuss ersetzt. Der
+// Wartende lässt sich abbrechen.
+func TestSelfBackupsNeverOverlap(t *testing.T) {
+	e := newEnv(t)
+	var ids []int64
+	for _, name := range []string{"one", "two"} {
+		repo := e.localRepo(name, "/srv/borg/"+name, "pw")
+		var p Plan
+		e.mustDo("POST", "/plans", map[string]any{
+			"name": name, "enabled": true, "mode": "single", "repositoryId": repo.ID,
+			"selection": map[string]any{"mode": "list", "ferrumnix": true},
+			"schedule":  map[string]any{"kind": "manual"}, "prune": map[string]any{"daily": 7},
+		}, 201).json(t, &p)
+		ids = append(ids, p.ID)
+	}
+	e.fake.setRules(fakeRule{Cmd: "create", SleepMS: 500, Stdout: fakeCreate})
+	e.fake.reset()
+	a, b := e.startRun(ids[0]), e.startRun(ids[1])
+	for _, id := range []int64{a, b} {
+		if r := e.waitRun(id); r.Status == statusFailed {
+			t.Fatalf("run: %+v %v", r.Run, r.Log)
+		}
+	}
+	c := e.callsOf("create")
+	if len(c) != 2 || (c[0].Start < c[1].End && c[1].Start < c[0].End) {
+		t.Fatalf("creates overlap: %+v", c)
+	}
+
+	e.fake.setRules(fakeRule{Cmd: "create", SleepMS: 30000})
+	e.fake.reset()
+	a, b = e.startRun(ids[0]), e.startRun(ids[1])
+	step := func(id int64) string {
+		var r Run
+		e.mustDo("GET", "/runs/"+itoa(int(id)), nil, 200).json(t, &r)
+		return r.Step
+	}
+	waitFor(t, func() bool { return step(a) == stepCreate && step(b) == stepCreate })
+	time.Sleep(200 * time.Millisecond)
+	// Beide abbrechen: einer steckt in borg create, der andere wartet.
+	for _, id := range []int64{b, a} {
+		e.mustDo("POST", "/runs/"+itoa(int(id))+"/cancel", nil, 200)
+		if r := e.waitRun(id); r.Status != statusFailed || r.Message != "cancelled" {
+			t.Fatalf("after cancel: %+v", r.Run)
+		}
 	}
 }
