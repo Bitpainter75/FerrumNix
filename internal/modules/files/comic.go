@@ -18,8 +18,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/bodgit/sevenzip"
 	"github.com/nwaples/rardecode/v2"
+
+	"github.com/Bitpainter75/FerrumNix/internal/sevenguard"
 )
 
 // Comics als CBR (RAR) und CB7 (7z), in reinem Go gelesen. Der Leser im Browser (foliate-js) kennt nur
@@ -31,7 +32,8 @@ const (
 	maxComicEntries = 20000
 	maxComicImage   = 100 << 20 // ein Bild
 	maxComicSum     = 4 << 30   // alle Bilder zusammen, samt allem, was dafür mit entpackt werden muss
-	maxComicDict    = 512 << 20 // Wörterbuch (liegt beim Entpacken im Speicher), für 7z siehe comic7z.go
+	maxComicDict    = 512 << 20 // Wörterbücher (liegen beim Entpacken im Speicher), bei 7z alle zusammen
+	maxComicHeader  = 16 << 20  // Kopf eines 7z
 	// So viel darf vor einem einzelnen Eintrag (Cover, ComicInfo.xml) entpackt werden: in einem
 	// durchgehend gepackten ("solid") Archiv kommt man nur über alles davor an ihn heran.
 	maxComicSkip = 256 << 20
@@ -121,6 +123,22 @@ func rarOptions(r io.ReaderAt, size int64) []rardecode.Option {
 	return []rardecode.Option{rardecode.FileSystem(comicFS{r, size}), rardecode.MaxDictionarySize(maxComicDict)}
 }
 
+// open7z öffnet ein 7z erst, nachdem sein Kopf geprüft ist (siehe sevenguard).
+func open7z(r io.ReaderAt, size int64) (*sevenguard.Reader, error) {
+	zr, err := sevenguard.NewReader(r, size, "", sevenguard.Limits{Header: maxComicHeader, Entries: maxComicEntries, Memory: maxComicDict})
+	return zr, comic7zError(err)
+}
+
+func comic7zError(err error) error {
+	switch {
+	case errors.Is(err, sevenguard.ErrLimit):
+		return errComicLimit
+	case errors.Is(err, sevenguard.ErrFormat), errors.Is(err, sevenguard.ErrPassword):
+		return fmt.Errorf("%w: %v", errNotBook, err)
+	}
+	return err
+}
+
 // unpackedSize ist die im Archiv angegebene Größe, gedeckelt, damit Summen nicht überlaufen. Unbekannt
 // oder unsinnig zählt als zu groß.
 func unpackedSize(n int64, unknown bool) int64 {
@@ -183,15 +201,12 @@ func listComic(r io.ReaderAt, size int64) ([]comicEntry, error) {
 			}})
 		}
 	case "7z":
-		zr, err := sevenzip.NewReader(r, size)
+		zr, err := open7z(r, size)
 		if err != nil {
-			return nil, errNotBook
-		}
-		if len(zr.File) > maxComicEntries {
-			return nil, errComicLimit
+			return nil, err
 		}
 		before := map[int]int64{} // je Strom, was vor dem Eintrag liegt
-		for _, f := range zr.File {
+		for i, f := range zr.Files {
 			skip := before[f.Stream]
 			before[f.Stream] += unpackedSize(int64(f.UncompressedSize), false)
 			if !f.Mode().IsRegular() {
@@ -201,9 +216,9 @@ func listComic(r io.ReaderAt, size int64) ([]comicEntry, error) {
 				if skip > maxComicSkip {
 					return nil, errComicLimit
 				}
-				rc, err := f.Open()
+				rc, err := zr.Open(i)
 				if err != nil {
-					return nil, err
+					return nil, comic7zError(err)
 				}
 				defer rc.Close()
 				return readLimited(rc, limit)
@@ -378,15 +393,12 @@ func repackComic(ctx context.Context, r io.ReaderAt, size int64, w io.Writer) (e
 			}
 		}
 	case "7z":
-		zr, err := sevenzip.NewReader(r, size)
+		zr, err := open7z(r, size)
 		if err != nil {
 			return err
 		}
-		if len(zr.File) > maxComicEntries {
-			return errComicLimit
-		}
 		skipped := map[int]int64{} // je Strom, was seit der letzten Seite darin übergangen wurde
-		for _, f := range zr.File {
+		for i, f := range zr.Files {
 			// Leere Seiten zeigt kein Leser; am Ende eines Stroms müsste er für jede noch einmal ganz
 			// entpackt werden.
 			if !f.Mode().IsRegular() || f.UncompressedSize == 0 || !wanted(f.Name) {
@@ -397,9 +409,9 @@ func repackComic(ctx context.Context, r io.ReaderAt, size int64, w io.Writer) (e
 				return err
 			}
 			skipped[f.Stream] = 0
-			rc, err := f.Open()
+			rc, err := zr.Open(i)
 			if err != nil {
-				return err
+				return comic7zError(err)
 			}
 			err = add(f.Name, rc)
 			rc.Close()

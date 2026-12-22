@@ -109,6 +109,7 @@ func TestComicRoute(t *testing.T) {
 	for name, data := range map[string][]byte{
 		"a.cbr": comicSample(t, "plain.cbr"), "b.cb7": comicSample(t, "plain.cb7"), "zip.cbr": makeCBZ(t),
 		"geheim.cbr": comicSample(t, "encrypted.cbr"), "kaputt.cbr": []byte("kein Archiv"), "x.epub": []byte("x"),
+		"riesig.cb7": boom7z(),
 	} {
 		e.upload(e.anna, a.ID, "Comics", name, string(data))
 	}
@@ -117,8 +118,12 @@ func TestComicRoute(t *testing.T) {
 	for _, b := range e.books(t, "", false).Items {
 		covers[b.Name] = b.HasCover
 	}
-	if len(covers) != 6 || !covers["a.cbr"] || !covers["b.cb7"] || !covers["zip.cbr"] || covers["geheim.cbr"] || covers["kaputt.cbr"] {
+	if len(covers) != 7 || covers["riesig.cb7"] || !covers["a.cbr"] || !covers["b.cb7"] || !covers["zip.cbr"] || covers["geheim.cbr"] || covers["kaputt.cbr"] {
 		t.Fatalf("library: %v", covers)
+	}
+	// Auch das Ergebnis für abgewiesene Archive ist gemerkt: sie werden nicht jedes Mal neu gelesen.
+	if n := e.count(t, "SELECT COUNT(*) FROM book_meta WHERE path IN ('Comics/riesig.cb7', 'Comics/kaputt.cbr')"); n != 2 {
+		t.Fatalf("remembered: %d", n)
 	}
 	for _, n := range []string{"a.cbr", "b.cb7"} {
 		// Zweimal: erst umgepackt, dann aus dem Zwischenspeicher.
@@ -139,7 +144,7 @@ func TestComicRoute(t *testing.T) {
 	if r := e.do(e.anna, "GET", "/books/comic"+progressQ(a.ID, "Comics/zip.cbr"), nil); r.code != 200 || string(r.body) != string(makeCBZ(t)) {
 		t.Fatalf("zip.cbr: %d", r.code)
 	}
-	for p, code := range map[string]int{"geheim.cbr": 422, "kaputt.cbr": 422, "x.epub": 400, "fehlt.cbr": 404} {
+	for p, code := range map[string]int{"geheim.cbr": 422, "kaputt.cbr": 422, "riesig.cb7": 422, "x.epub": 400, "fehlt.cbr": 404} {
 		if r := e.do(e.anna, "GET", "/books/comic"+progressQ(a.ID, "Comics/"+p), nil); r.code != code {
 			t.Fatalf("%s: %d want %d", p, r.code, code)
 		}
