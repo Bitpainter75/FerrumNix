@@ -31,12 +31,41 @@
 - Offline: reading positions and highlights made offline survive an expired session, and an older position no longer overwrites a newer one from the same device.
 - Lyrion: mirroring favorites no longer moves files to the trash that were already in the folder.
 - Diagrams: draw.io 32.8.8. Office previews: Euro-Office 9.3.10. Other libraries of the server and the interface are up to date as well.
+- Passwords: when the vault locks, open entries, menus and questions close. What you were typing comes back after unlocking.
+- Passwords: an interrupted import continues without duplicates, attachments that could not be uploaded are reported, and changes from another device are no longer overwritten.
+- Passwords: the actions in the context menu of an entry work again.
+- Compare and versions: unsaved changes are no longer lost through a search, cancelling or deleting one side. Deletions that failed are shown, and a folder comparison refreshes when you return to it.
+- Files: text files keep their Windows line endings when saved.
+- Files: files with the same name arriving at the same time no longer replace each other.
+- Files: covers are shown for more FLAC files.
+- PDF editor: it stays open after exporting pictures, saving a selection or splitting.
+- Documents: bulk actions apply to the documents you were asked about, and tags added quickly one after another are all kept.
+- Documents: entries are kept when a network share is not mounted or many files are missing at once.
+- Documents: broken .eml files in an inbox no longer keep the others waiting.
+- Mail fetching: a mail is filed completely or not at all, so there are no more "(2)" copies after an error.
+- Calendar: document links in invitations work without a public address in the settings, and saving again after a warning no longer creates the event twice.
+- Calendar: changes from two devices at the same moment no longer overwrite each other, and changing "this and following" is saved completely or not at all.
+- Watching: files added to a GitHub release up to six hours after it was noticed are downloaded too.
+- Shared links and published pages: visitors with the right password no longer lock the link for others.
+- Music: a removed title no longer plays on, and choosing a Lyrion device no longer changes your saved position and volume.
+- Bookmarks: importing very large files takes seconds instead of minutes.
+- Photos, books, bookmarks and the sticky note: fixes for lost input and missing messages.
+- Diagrams: the editor now also speaks Czech, Finnish, Norwegian, Turkish, Indonesian and Russian.
+- Security: addresses behind several proxies are read correctly, and a forged header can no longer open the back channel of the plugins from outside.
+- Docker: the compose templates give FerrumNix 60 seconds to stop, so a running backup ends cleanly. Please add `stop_grace_period: 60s` to your own file.
 
 FerrumTix (the plugin for servers):
 
 - Automatic updates no longer start projects or containers that you stopped.
 - The automatic restart after updates waits while FerrumNix is running a backup, also on the Proxmox node below it. If that takes too long, the restart is skipped and you get a message.
 - Updated libraries.
+- Compose projects started with their own env file or project folder keep them when updated, started or restarted. If one is missing, nothing is started and the message names it.
+- Backups, clones and updates may take longer than two hours or lose their connection without being reported as failed.
+- Snapshots cannot be deleted while DSM does not say which ones replication still needs.
+- The containers of FerrumNix and FerrumTix can no longer be stopped or removed from the page.
+- A full disk no longer empties a compose file when saving.
+- The Docker page opens faster.
+- Leaving the page during a check no longer shows a server as offline.
 
 FerrumFix (the plugin for downloads):
 
@@ -44,6 +73,12 @@ FerrumFix (the plugin for downloads):
 - 7z archives are now checked while unpacking. A damaged archive or a wrong password no longer counts as success, so the archive is not deleted. If a package has several archives, they are deleted only after all of them have been unpacked.
 - "Pause all" no longer resumes links that you paused one by one.
 - A queue that could not be saved, for example on a full disk, is saved again later. Stopping the plugin no longer counts as a failed attempt.
+- Pausing or removing a package no longer starts its waiting links.
+- Downloads resume only if the file on the server is still the same; otherwise they start over.
+- A server that stops sending no longer blocks a slot forever.
+- Removing the last failed link lets the package finish and unpack.
+- Damaged RAR archives are reported as damaged, not as a missing password.
+- Missing write permission and disk errors get their own messages.
 
 ## 0.9.24
 
