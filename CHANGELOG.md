@@ -7,6 +7,12 @@
 - Files: on the phone two text files are shown one below the other with buttons to take over each difference, and the folder comparison is a list with the actions in a menu.
 - Files: the version history is now a page of its own, "Versions", opened from the clock icon in the editor, from the context menu, from the details panel (with the number of versions) and from the More menu of a wiki page. A version and the current state appear side by side in the same view as the file comparison, with arrows to jump between differences. An arrow takes a single section from the version over into the current state, which can also be edited with write access and is saved as usual (a new version, with the question if someone else saved in the meantime). "Restore" still brings back a whole version, and a version can be downloaded. Any two versions can be compared with each other, both read only. Office files are compared by their text, read only; other files such as diagram pictures show size, account, checksum and both pictures. On the phone both states are shown one below the other.
 - Security: updated libraries for unpacking CB7 comics; a prepared file could make FerrumNix use a lot of memory or stop.
+- Security: prepared CB7 comics and M4A files could stop the whole of FerrumNix, even if they only lay in a folder. Such files are now recognized and skipped.
+- Files: moving to another area no longer loses changes made in the meantime. Only what was copied and has not changed since is removed from the old place; whatever changed or was added stays there, and a message says so.
+- Mail: changing the sender while writing no longer touches the wrong mailbox. The old draft is removed from, and the answered mail is marked in, the mailbox it belongs to.
+- Mail: if a draft cannot be saved when closing, the compose window now stays open and says so instead of losing the text.
+- Passwords: entries saved on a device that did not yet know a renewed group key could become unreadable. The key is now refreshed automatically and the entry is saved correctly.
+- Office: Ctrl+S inside the editor, and the editor's own save button, now save the file, including text or a cell you are still typing in.
 - Diagrams: draw.io 32.8.8. Office previews: Euro-Office 9.3.10. Other libraries of the server and the interface are up to date as well.
 
 FerrumTix (the plugin for servers):
@@ -16,6 +22,7 @@ FerrumTix (the plugin for servers):
 FerrumFix (the plugin for downloads):
 
 - Security: updated libraries for unpacking 7z archives; a prepared archive could make the plugin use a lot of memory or stop.
+- 7z archives are now checked while unpacking. A damaged archive or a wrong password no longer counts as success, so the archive is not deleted. If a package has several archives, they are deleted only after all of them have been unpacked.
 
 ## 0.9.24
 
