@@ -9,6 +9,7 @@
   import { onDestroy } from 'svelte'
   import FolderTabs from '../files/FolderTabs.svelte'
   import { clearSearchField, globalSearch, setSearchText, focusSearch, takeSubmittedSearch } from '../../lib/searchstore.svelte.js'
+  import { hasUnsaved, mayLeave } from '../../lib/leaveguard.js'
   import { keepSection, openSection } from '../../lib/sectionmemory.svelte.js'
   import { slotOfRoute } from '../../lib/sectionmemory.js'
   import FilterBar from '../FilterBar.svelte'
@@ -181,10 +182,26 @@
     seenInput = n
     untrack(() => {
       takeSubmittedSearch()
-      query = globalSearch.query
-      onSearchInput()
+      takeSearchInput()
     })
   })
+  // Die Treffer treten an die Stelle der offenen Seite: hat sie ungespeicherte Eingaben (Vergleich,
+  // Versionen), erst fragen. Wer bleibt, bekommt das Feld wieder leer.
+  let askingSearch = false
+  async function takeSearchInput() {
+    if (askingSearch) return
+    if (hits === null && globalSearch.query.trim() && hasUnsaved()) {
+      askingSearch = true
+      const ok = await mayLeave()
+      askingSearch = false
+      if (!ok) {
+        setSearchText('')
+        return
+      }
+    }
+    query = globalSearch.query
+    onSearchInput()
+  }
 
   // Suche und Art wie beim letzten Verlassen (lib/sectionmemory.js), getrennt für Dateien, Dokumente
   // und Eingang. Der zuletzt offene Ordner gehört nicht dazu.

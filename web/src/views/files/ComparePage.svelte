@@ -22,6 +22,8 @@
 
   let info = $state(null)
   let error = $state('')
+  // Gescheitertes Löschen steht über dem Vergleich: dessen offene Änderungen bleiben stehen.
+  let failure = $state('')
   let deleted = $state(null)
   let childTools = $state(null)
   let textRef = $state()
@@ -43,6 +45,7 @@
     const r = right
     info = null
     error = ''
+    failure = ''
     deleted = null
     const q = (x) => `/m/files/info?${new URLSearchParams({ area: String(x.area), path: x.path })}`
     Promise.all([get(q(l)), get(q(r))])
@@ -50,7 +53,9 @@
         if (l !== left || r !== right) return
         info = { left: side(l, a), right: side(r, b) }
       })
-      .catch((err) => (error = errorText(err)))
+      .catch((err) => {
+        if (l === left && r === right) error = errorText(err)
+      })
   })
 
   let mode = $derived.by(() => {
@@ -75,12 +80,14 @@
   // Eine Seite des Dateivergleichs in den Papierkorb (die Komponente hat schon nachgefragt).
   async function removeSide(which) {
     const d = info[which]
+    failure = ''
     try {
-      await post('/m/files/delete', { area: d.area, paths: [d.path] })
+      const res = await post('/m/files/delete', { area: d.area, paths: [d.path] })
+      if (res?.errors?.length) throw { code: res.errors[0].error || 'internal' }
       deleted = which
       onchanged?.()
     } catch (err) {
-      error = errorText(err)
+      failure = errorText(err)
     }
   }
 
@@ -103,6 +110,7 @@
 <PageBar icon="diff" {title} onback={back} backLabel={t('compare.back')} info={barInfo} tools={childTools && !deleted ? bar : null} />
 
 <div class="cpage" class:fill={mode === 'text' || mode === 'dirs'}>
+  {#if failure}<p class="error">{failure}</p>{/if}
   {#if error}
     <p class="error">{error}</p>
   {:else if !info}

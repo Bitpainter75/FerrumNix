@@ -6,6 +6,7 @@ import {
   dualComparePair,
   isTextCompare,
   visibleRows,
+  visibleSelection,
   summarize,
   subFor,
   commonSub,
@@ -43,6 +44,16 @@ describe('route', () => {
     expect(parseCompareQuery('la=0&ra=2')).toBeNull()
     expect(parseCompareQuery('la=x&ra=2')).toBeNull()
     expect(parseCompareQuery('')).toBeNull()
+  })
+})
+
+describe('visibleSelection', () => {
+  it('leaves out what the filter or a closed folder hides', () => {
+    const selected = new Set(['a.txt', 'docs/x.md', 'r.txt'])
+    const paths = (filter, open) => visibleSelection(visibleRows(sample(), filter, open), selected).map((e) => e.path)
+    expect(paths('all', new Set(['docs']))).toEqual(['a.txt', 'docs/x.md', 'r.txt'])
+    expect(paths('all', new Set())).toEqual(['a.txt', 'r.txt'])
+    expect(paths('right')).toEqual(['r.txt'])
   })
 })
 

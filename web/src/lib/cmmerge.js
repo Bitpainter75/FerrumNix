@@ -9,7 +9,7 @@ import { minimalSetup } from 'codemirror'
 import { markdown } from '@codemirror/lang-markdown'
 import { syntaxHighlighting } from '@codemirror/language'
 import { indentWithTab } from '@codemirror/commands'
-import { MergeView, unifiedMergeView, goToNextChunk, goToPreviousChunk, getOriginalDoc, getChunks, originalDocChangeEffect } from '@codemirror/merge'
+import { MergeView, unifiedMergeView, goToNextChunk, goToPreviousChunk, getOriginalDoc, getChunks, originalDocChangeEffect, updateOriginalDoc } from '@codemirror/merge'
 import { theme, highlight } from './cm.js'
 import { chunkEdit, chunkSides } from './compare.js'
 
@@ -72,15 +72,21 @@ export function createSideBySide(parent, o) {
     extensions(
       o[side].name,
       o[side].editable,
-      () => o.onChange(),
-      () => o.onSave(focused),
+      // Auch eine Änderung ohne Klick in den Editor (Block übernommen) macht die Seite zu der, die
+      // Strg+S speichert.
       () => {
-        focused = side
-        o.onFocus?.(side)
+        activate(side)
+        o.onChange()
       },
+      () => o.onSave(focused),
+      () => activate(side),
       o.labels.unchanged,
     )
   let focused = 'left'
+  function activate(side) {
+    focused = side
+    o.onFocus?.(side)
+  }
 
   // Je Block zwei Knöpfe: nach links und nach rechts übernehmen. Die Knöpfe hängen in der Spalte
   // zwischen den Editoren; ihr eigener mousedown kommt der eingebauten Richtung zuvor.
@@ -175,13 +181,17 @@ export function createUnified(parent, o) {
         ...extensions(
           o.right.name,
           false,
-          () => o.onChange(),
+          () => {
+            o.onFocus?.('right')
+            o.onChange()
+          },
           () => {},
           () => {},
           o.labels.unchanged,
         ),
         unifiedMergeView({ original: o.left.text, mergeControls: controls, highlightChanges: true, gutter: true, collapseUnchanged: { margin: 3, minSize: 8 } }),
         EditorView.updateListener.of((u) => {
+          if (u.transactions.some((tr) => tr.effects.some((e) => e.is(updateOriginalDoc)))) o.onFocus?.('left')
           if (u.transactions.some((tr) => tr.effects.length)) o.onChange()
         }),
       ],

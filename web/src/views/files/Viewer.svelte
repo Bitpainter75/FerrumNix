@@ -114,7 +114,9 @@
       .then((body) => {
         if (current === path) text = body.length > 2_000_000 ? body.slice(0, 2_000_000) : body
       })
-      .catch(() => (textError = true))
+      .catch(() => {
+        if (current === path) textError = true
+      })
   })
 
   // Relative Bilder und Links in Markdown zeigen auf Dateien neben dem Dokument.
