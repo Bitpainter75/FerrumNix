@@ -495,28 +495,22 @@ func (m *Module) handleSend(w http.ResponseWriter, r *http.Request) {
 		} else {
 			out["sentFolder"] = folder
 		}
-		if req.Ref != nil && req.Ref.UID > 0 && validFolderPath(req.Ref.Folder) {
-			flag := imap.FlagAnswered
-			if req.Ref.Kind == "forward" {
-				flag = imap.Flag("$Forwarded")
-			}
-			if _, err := selectFolder(pc, req.Ref.Folder, false); err == nil {
-				if pc.client.Store(imap.UIDSetNum(imap.UID(req.Ref.UID)), &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true,
-					Flags: []imap.Flag{flag}}, nil).Close() == nil && flag == imap.FlagAnswered {
-					m.updateCachedFlags(r.Context(), key.account, req.Ref.Folder, []imap.UID{imap.UID(req.Ref.UID)}, "answered", true)
-				}
-			}
-		}
-		if req.Draft != nil && req.Draft.UID > 0 && validFolderPath(req.Draft.Folder) {
-			if err := expungeUID(pc, req.Draft.Folder, imap.UID(req.Draft.UID)); err == nil {
-				m.dropCached(r.Context(), key.account, req.Draft.Folder, []imap.UID{imap.UID(req.Draft.UID)})
-			}
-		}
 		return nil
 	})
 	m.forgetSync(key.account) // Liste neu abgleichen (sync.go)
 	if err != nil {
 		warnings = append(warnings, "sent_copy_failed")
+	}
+	// Beides im Postfach, in dem die Mail liegt, auch wenn der Absender gewechselt wurde.
+	if req.Ref != nil {
+		if err := m.markReferenced(r.Context(), key, req.Ref); err != nil {
+			m.log.Debug("mail mark answered", "kind", errorKind(err))
+		}
+	}
+	if req.Draft != nil {
+		if err := m.removeDraft(r.Context(), key, req.Draft); err != nil {
+			m.log.Debug("mail remove draft", "kind", errorKind(err))
+		}
 	}
 	if len(warnings) > 0 {
 		out["warnings"] = warnings
@@ -573,12 +567,10 @@ func (m *Module) handleDraft(w http.ResponseWriter, r *http.Request) {
 		if uid == 0 {
 			uid = findByMessageID(pc, folder, o.MessageID)
 		}
-		ref = messageRef{Folder: folder, UID: uint32(uid)}
-		if req.Draft != nil && req.Draft.UID > 0 && validFolderPath(req.Draft.Folder) &&
-			!(req.Draft.Folder == folder && req.Draft.UID == uint32(uid)) {
-			if err := expungeUID(pc, req.Draft.Folder, imap.UID(req.Draft.UID)); err == nil {
-				m.dropCached(r.Context(), key.account, req.Draft.Folder, []imap.UID{imap.UID(req.Draft.UID)})
-			}
+		// Gespeichert ist der Entwurf jetzt; nennt der Server ihn nicht, gilt die eigene Message-ID.
+		ref, err = newRef(pc, key.account, folder, uid)
+		if err != nil {
+			ref.MessageID = o.MessageID
 		}
 		return nil
 	})
@@ -587,10 +579,17 @@ func (m *Module) handleDraft(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, r, err)
 		return
 	}
+	// Der neue Stand ist sicher: den früheren in seinem eigenen Postfach entfernen.
+	if req.Draft != nil && !req.Draft.samePlace(ref) {
+		if err := m.removeDraft(r.Context(), key, req.Draft); err != nil {
+			m.log.Debug("mail remove draft", "kind", errorKind(err))
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"draft": ref})
 }
 
-// handleDraftDelete verwirft einen Entwurf (endgültig, er liegt ja im Entwürfe-Ordner).
+// handleDraftDelete verwirft einen Entwurf (endgültig, er liegt ja im Entwürfe-Ordner). uidValidity
+// und messageId aus dem Verweis belegen, dass es noch derselbe ist.
 func (m *Module) handleDraftDelete(w http.ResponseWriter, r *http.Request) {
 	key, _, err := m.account(r)
 	if err != nil {
@@ -607,15 +606,18 @@ func (m *Module) handleDraftDelete(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, r, err)
 		return
 	}
-	err = m.withConn(r.Context(), key, func(pc *pconn) error {
-		return expungeUID(pc, folder, uid)
-	})
-	m.forgetSync(key.account) // Liste neu abgleichen (sync.go)
-	if err != nil {
+	q := r.URL.Query()
+	validity, _ := strconv.ParseUint(q.Get("uidValidity"), 10, 32)
+	ref := messageRef{Account: key.account, Folder: folder, UID: uint32(uid), UIDValidity: uint32(validity), MessageID: q.Get("messageId")}
+	if !ref.located() {
+		// Ältere Oberfläche: sie nennt nur die UID, womöglich mit dem falschen Postfach.
+		m.fail(w, r, badRequest("invalid_reference"))
+		return
+	}
+	if err := m.removeDraft(r.Context(), key, &ref); err != nil {
 		m.fail(w, r, err)
 		return
 	}
-	m.dropCached(r.Context(), key.account, folder, []imap.UID{uid})
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -646,8 +648,12 @@ func (m *Module) handleCompose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var raw []byte
+	var self messageRef
 	err = m.withReadConn(r.Context(), key, func(pc *pconn) (err error) {
-		raw, _, err = fetchRaw(pc, folder, uid, maxMessageSize)
+		if raw, _, err = fetchRaw(pc, folder, uid, maxMessageSize); err != nil {
+			return err
+		}
+		self, err = newRef(pc, key.account, folder, uid)
 		return err
 	})
 	if err != nil {
@@ -675,7 +681,7 @@ func (m *Module) handleCompose(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d.Attachments = append(d.Attachments, info)
-		d.Ref = &messageRef{Folder: folder, UID: uint32(uid), Kind: "forward"}
+		d.Ref = self.as("forward")
 		writeJSON(w, http.StatusOK, d)
 		return
 	}
@@ -687,14 +693,14 @@ func (m *Module) handleCompose(w http.ResponseWriter, r *http.Request) {
 	switch mode {
 	case "reply", "replyAll":
 		d = prefillReply(p, referencesOf(raw), mode == "replyAll", own, lang)
-		d.Ref = &messageRef{Folder: folder, UID: uint32(uid), Kind: "reply"}
+		d.Ref = self.as("reply")
 	case "forward":
 		d = prefillForward(p, lang)
-		d.Ref = &messageRef{Folder: folder, UID: uint32(uid), Kind: "forward"}
+		d.Ref = self.as("forward")
 	case "draft":
-		bcc, inReplyTo, refs, ref := draftHeaders(raw)
+		bcc, inReplyTo, refs, ref := draftHeaders(raw, key.account)
 		d = composeDraft{To: p.To, Cc: p.Cc, Bcc: bcc, Subject: p.Subject, Text: p.Text, Attachments: []uploadInfo{},
-			InReplyTo: inReplyTo, References: refs, Ref: ref, Draft: &messageRef{Folder: folder, UID: uint32(uid)}}
+			InReplyTo: inReplyTo, References: refs, Ref: ref, Draft: self.as("")}
 		if p.HTML != "" {
 			d.HTML = originalHTML(p)
 		}

@@ -332,7 +332,7 @@ func TestDraftSaveReplaceOpenDiscard(t *testing.T) {
 	_, att := e.upload(1, "notiz.txt", "text/plain", []byte("notiz"))
 	body := map[string]any{"to": []Address{{Addr: "ben@example.org"}}, "bcc": []Address{{Addr: "still@example.org"}},
 		"subject": "Entwurf", "html": "<p>erster Stand</p>", "attachments": []string{att.ID},
-		"ref": map[string]any{"folder": "INBOX", "uid": 7, "kind": "reply"}}
+		"ref": map[string]any{"account": 10, "folder": "INBOX", "uid": 7, "uidValidity": 3, "kind": "reply"}}
 	var out struct{ Draft messageRef }
 	r := e.do(1, "POST", "/accounts/10/drafts", body)
 	if r.code != 200 {
@@ -374,7 +374,7 @@ func TestDraftSaveReplaceOpenDiscard(t *testing.T) {
 	}
 	// Verwerfen.
 	e.do(1, "POST", "/accounts/10/drafts", map[string]any{"subject": "weg"}).decode(t, &out)
-	if r := e.do(1, "DELETE", fmt.Sprintf("/accounts/10/drafts?folder=Drafts&uid=%d", out.Draft.UID), nil); r.code != 200 {
+	if r := e.do(1, "DELETE", discardPath(out.Draft), nil); r.code != 200 {
 		t.Fatalf("discard %d", r.code)
 	}
 	if len(e.folderMails("Drafts")) != 0 {

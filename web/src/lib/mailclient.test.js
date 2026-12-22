@@ -210,3 +210,24 @@ describe('previewName', () => {
     expect(previewName({ name: 'seite.html' })).toBe('seite.html')
   })
 })
+
+describe('discardDraft', () => {
+  it('deletes the draft in its own mailbox with proof', async () => {
+    const orig = globalThis.fetch
+    const calls = []
+    globalThis.fetch = async (url, init) => {
+      calls.push([init.method, url])
+      return new Response('{"ok":true}', { status: 200 })
+    }
+    try {
+      await M.discardDraft({ account: 7, folder: 'Entwürfe', uid: 4, uidValidity: 9, messageId: 'a+b@x' })
+    } finally {
+      globalThis.fetch = orig
+    }
+    const [method, url] = calls[0]
+    const u = new URL(url, 'http://h')
+    expect(method).toBe('DELETE')
+    expect(u.pathname).toBe('/api/m/mail/accounts/7/drafts')
+    expect(Object.fromEntries(u.searchParams)).toEqual({ folder: 'Entwürfe', uid: '4', uidValidity: '9', messageId: 'a+b@x' })
+  })
+})

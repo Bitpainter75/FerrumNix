@@ -38,9 +38,11 @@ func (nopLogger) Printf(string, ...interface{}) {}
 // fakeAccounts ersetzt die Postfächer der Ablage: Konto 1 besitzt Postfach 10 auf dem
 // Testserver, Konto 2 besitzt nichts.
 type fakeAccounts struct {
-	addr  string
-	dials int
-	mu    sync.Mutex
+	addr string
+	// second: Server eines zweiten Postfachs (20) von Konto 1, leer heißt: gibt es nicht.
+	second string
+	dials  int
+	mu     sync.Mutex
 	// Versand: was gesendet wurde; sendErr lässt das Senden scheitern.
 	sent    []sentMail
 	sendErr error
@@ -59,7 +61,7 @@ type sentMail struct {
 }
 
 func (f *fakeAccounts) SendMail(ctx context.Context, userID, id int64, admin bool, from string, rcpts []string, msg []byte) error {
-	if userID != 1 || id != 10 {
+	if userID != 1 || (id != 10 && (id != 20 || f.second == "")) {
 		return errNotFound
 	}
 	f.mu.Lock()
@@ -87,6 +89,9 @@ func (f *fakeAccounts) MailAccounts(ctx context.Context, userID int64) ([]files.
 }
 
 func (f *fakeAccounts) MailAccount(ctx context.Context, userID, id int64) (files.MailAccount, error) {
+	if userID == 1 && id == 20 && f.second != "" {
+		return files.MailAccount{ID: 20, OwnerID: 1, Name: "Arbeit", Address: "anna@work.example", Username: "anna@example.org", CanSend: true}, nil
+	}
 	if userID != 1 || id != 10 {
 		return files.MailAccount{}, errNotFound
 	}
@@ -95,6 +100,13 @@ func (f *fakeAccounts) MailAccount(ctx context.Context, userID, id int64) (files
 }
 
 func (f *fakeAccounts) DialMailAccount(ctx context.Context, userID, id int64, admin bool) (*imapclient.Client, error) {
+	if userID == 1 && id == 20 && f.second != "" {
+		c, err := imapclient.DialInsecure(f.second, nil)
+		if err != nil {
+			return nil, err
+		}
+		return c, c.Login("anna@example.org", "geheim").Wait()
+	}
 	if userID != 1 || id != 10 {
 		return nil, errNotFound
 	}
@@ -130,6 +142,13 @@ func newEnv(t *testing.T) *env {
 // Anbieter).
 func newEnvCaps(t *testing.T, caps imap.CapSet) *env {
 	t.Helper()
+	addr := newIMAP(t, caps)
+	return newEnvAt(t, addr)
+}
+
+// newIMAP startet einen Testserver im Speicher und liefert seine Adresse.
+func newIMAP(t *testing.T, caps imap.CapSet) string {
+	t.Helper()
 	mem := imapmemserver.New()
 	mem.AddUser(imapmemserver.NewUser("anna@example.org", "geheim"))
 	srv := imapserver.New(&imapserver.Options{
@@ -146,6 +165,11 @@ func newEnvCaps(t *testing.T, caps imap.CapSet) *env {
 	}
 	go srv.Serve(ln)
 	t.Cleanup(func() { srv.Close() })
+	return ln.Addr().String()
+}
+
+func newEnvAt(t *testing.T, addr string) *env {
+	t.Helper()
 	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -160,7 +184,7 @@ func newEnvCaps(t *testing.T, caps imap.CapSet) *env {
 			t.Fatal(err)
 		}
 	}
-	acc := &fakeAccounts{addr: ln.Addr().String()}
+	acc := &fakeAccounts{addr: addr}
 	m := New(db, nil)
 	m.SetAccounts(acc)
 	m.SetUploadDir(filepath.Join(t.TempDir(), "uploads"))
@@ -170,7 +194,7 @@ func newEnvCaps(t *testing.T, caps imap.CapSet) *env {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(func() { cancel(); m.Wait() })
 	m.Start(ctx)
-	return &env{t: t, m: m, h: m.Routes(), addr: ln.Addr().String(), acc: acc, db: db}
+	return &env{t: t, m: m, h: m.Routes(), addr: addr, acc: acc, db: db}
 }
 
 func (e *env) client() *imapclient.Client {

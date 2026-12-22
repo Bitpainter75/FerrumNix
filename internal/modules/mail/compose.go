@@ -12,6 +12,7 @@ import (
 	"mime"
 	netmail "net/mail"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -611,34 +612,73 @@ type composeDraft struct {
 }
 
 // messageRef zeigt auf eine Mail: worauf geantwortet wurde (Kind reply) bzw. was weitergeleitet
-// wird (forward), oder auf einen Entwurf.
+// wird (forward), oder auf einen Entwurf. Account ist das Postfach, in dem sie liegt; UIDValidity und
+// MessageID belegen, dass die UID noch dieselbe Mail meint (mailref.go).
 type messageRef struct {
-	Folder string `json:"folder"`
-	UID    uint32 `json:"uid"`
-	Kind   string `json:"kind,omitempty"`
+	Account     int64  `json:"account,omitempty"`
+	Folder      string `json:"folder"`
+	UID         uint32 `json:"uid"`
+	UIDValidity uint32 `json:"uidValidity,omitempty"`
+	MessageID   string `json:"messageId,omitempty"`
+	Kind        string `json:"kind,omitempty"`
 }
 
+// as liefert eine Kopie mit dieser Art.
+func (r messageRef) as(kind string) *messageRef {
+	r.Kind = kind
+	return &r
+}
+
+// header ist der Verweis im Entwurf (X-FerrumNix-Ref): Art, UID, Ordner, Postfach, UIDVALIDITY.
+// Ohne Postfach (ältere Oberfläche) nur die ersten drei.
 func (r *messageRef) header() string {
 	if r == nil || r.Folder == "" || r.UID == 0 {
 		return ""
 	}
-	return fmt.Sprintf("%s;%d;%s", r.Kind, r.UID, base64.RawURLEncoding.EncodeToString([]byte(r.Folder)))
+	s := fmt.Sprintf("%s;%d;%s", r.Kind, r.UID, base64.RawURLEncoding.EncodeToString([]byte(r.Folder)))
+	if r.Account > 0 && r.UIDValidity != 0 {
+		s += fmt.Sprintf(";%d;%d", r.Account, r.UIDValidity)
+	}
+	return s
 }
 
-func parseRefHeader(s string) *messageRef {
-	parts := strings.SplitN(strings.TrimSpace(s), ";", 3)
-	if len(parts) != 3 || (parts[0] != "reply" && parts[0] != "forward") {
+// parseRefHeader liest den Verweis eines Entwurfs aus dem Postfach account. Entwürfe früherer
+// Fassungen nennen kein Postfach: dann gilt das des Entwurfs, aber nur für Antworten, bei denen
+// In-Reply-To (inReplyTo) die Mail belegt; sonst wäre nicht zu erkennen, ob der Absender
+// zwischendurch gewechselt wurde.
+func parseRefHeader(s string, account int64, inReplyTo string) *messageRef {
+	parts := strings.Split(strings.TrimSpace(s), ";")
+	if (len(parts) != 3 && len(parts) != 5) || (parts[0] != "reply" && parts[0] != "forward") {
 		return nil
 	}
-	var uid uint32
-	if _, err := fmt.Sscanf(parts[1], "%d", &uid); err != nil || uid == 0 {
+	uid, err := strconv.ParseUint(parts[1], 10, 32)
+	if err != nil || uid == 0 {
 		return nil
 	}
 	folder, err := base64.RawURLEncoding.DecodeString(parts[2])
 	if err != nil || !validFolderPath(string(folder)) {
 		return nil
 	}
-	return &messageRef{Folder: string(folder), UID: uid, Kind: parts[0]}
+	ref := &messageRef{Folder: string(folder), UID: uint32(uid), Kind: parts[0]}
+	if len(parts) == 3 {
+		if parts[0] != "reply" || inReplyTo == "" {
+			return nil
+		}
+		ref.Account, ref.MessageID = account, inReplyTo
+		return ref
+	}
+	validity, err := strconv.ParseUint(parts[4], 10, 32)
+	if err != nil || validity == 0 {
+		return nil
+	}
+	ref.UIDValidity = uint32(validity)
+	if ref.Account, err = strconv.ParseInt(parts[3], 10, 64); err != nil || ref.Account <= 0 {
+		return nil
+	}
+	if parts[0] == "reply" {
+		ref.MessageID = inReplyTo
+	}
+	return ref
 }
 
 // without entfernt die eigene Adresse (und doppelte) aus einer Liste.
@@ -741,7 +781,7 @@ func referencesOf(raw []byte) []string {
 
 // draftHeaders liest aus einem Entwurf, was parseMail nicht liefert: Bcc, In-Reply-To,
 // References und den Verweis auf die beantwortete Mail.
-func draftHeaders(raw []byte) (bcc []Address, inReplyTo string, refs []string, ref *messageRef) {
+func draftHeaders(raw []byte, account int64) (bcc []Address, inReplyTo string, refs []string, ref *messageRef) {
 	r, err := mail.CreateReader(bytes.NewReader(raw))
 	if r == nil || (err != nil && !message.IsUnknownCharset(err) && !message.IsUnknownEncoding(err)) {
 		return []Address{}, "", nil, nil
@@ -751,7 +791,7 @@ func draftHeaders(raw []byte) (bcc []Address, inReplyTo string, refs []string, r
 		inReplyTo = ids[0]
 	}
 	refs, _ = r.Header.MsgIDList("References")
-	ref = parseRefHeader(r.Header.Get("X-FerrumNix-Ref"))
+	ref = parseRefHeader(r.Header.Get("X-FerrumNix-Ref"), account, inReplyTo)
 	return bcc, inReplyTo, refs, ref
 }
 

@@ -53,6 +53,8 @@
   let html = $state('')
   let text = $state('')
   let attachments = $state([]) // { id, name, size, type } oder während des Hochladens { key, name, progress }
+  // ref: beantwortete bzw. weitergeleitete Mail, draft: gespeicherter Entwurf. Beide nennen ihr
+  // eigenes Postfach (account) und gehen unverändert an den Server, auch nach Wechsel von "Von".
   let ref = $state(null)
   let draft = $state(null)
   let inReplyTo = $state('')
@@ -244,7 +246,7 @@
     while (saving) await saving
     busy = true
     try {
-      if (draft) await discardDraft(acc, draft.folder, draft.uid)
+      if (draft?.account) await discardDraft(draft)
       for (const a of attachments) if (a.id) deleteUpload(a.id).catch(() => {})
     } catch {
       // Ein Rest im Entwürfe-Ordner ist kein Grund, das Fenster offen zu lassen.

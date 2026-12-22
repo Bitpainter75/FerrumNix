@@ -330,7 +330,13 @@ export function composeFrom(id, mode, folder, uid, lang = '') {
 }
 export const sendMail = (id, body) => api('POST', `${base}/accounts/${id}/send`, body)
 export const saveDraft = (id, body) => api('POST', `${base}/accounts/${id}/drafts`, body)
-export const discardDraft = (id, folder, uid) => api('DELETE', `${base}/accounts/${id}/drafts?${new URLSearchParams({ folder, uid: String(uid) })}`)
+// discardDraft löscht einen gespeicherten Entwurf in dem Postfach, in dem er liegt (draft.account,
+// nicht das gewählte "Von"); uidValidity und messageId belegen dem Server, dass es noch derselbe ist.
+export const discardDraft = (draft) =>
+  api(
+    'DELETE',
+    `${base}/accounts/${draft.account}/drafts?${new URLSearchParams({ folder: draft.folder, uid: String(draft.uid), uidValidity: String(draft.uidValidity || 0), messageId: draft.messageId || '' })}`,
+  )
 export const suggestRecipients = (q) => get(`${base}/recipients?${new URLSearchParams({ q })}`)
 export const attachFromFiles = (area, path) => api('POST', `${base}/uploads/files`, { area, path })
 // attachFromDoc hängt die Datei eines Dokuments der Sicht Dokumente an (Recht Lesen am Dokument).
