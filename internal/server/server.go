@@ -365,11 +365,12 @@ func requireAdmin(next http.Handler) http.Handler {
 
 // clientIP ist die Adresse, nach der Fehlversuche gezählt werden. Hinter einem Reverse Proxy
 // zählt der letzte Eintrag in X-Forwarded-For: den hat der eigene Proxy angehängt, alle davor
-// kann der Aufrufer frei erfinden.
+// kann der Aufrufer frei erfinden. Manche Proxys (etwa HAProxy) hängen eine eigene Zeile an, statt
+// die vorhandene zu ergänzen; mehrere Zeilen gelten zusammen als eine Liste.
 func (s *Server) clientIP(r *http.Request) string {
 	if s.o.TrustProxy {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			parts := strings.Split(xff, ",")
+		if lines := r.Header.Values("X-Forwarded-For"); len(lines) > 0 {
+			parts := strings.Split(lines[len(lines)-1], ",")
 			if ip := strings.TrimSpace(parts[len(parts)-1]); ip != "" {
 				return ip
 			}

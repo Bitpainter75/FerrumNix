@@ -541,6 +541,11 @@ func TestClientIP(t *testing.T) {
 	if ip := s.clientIP(r); ip != "5.6.7.8" {
 		t.Fatalf("with proxy trust: %s", ip)
 	}
+	// Ein Proxy, der eine eigene Zeile anhängt: die erste stammt vom Aufrufer.
+	r.Header["X-Forwarded-For"] = []string{"192.168.1.5", "5.6.7.8"}
+	if ip := s.clientIP(r); ip != "5.6.7.8" {
+		t.Fatalf("two header lines: %s", ip)
+	}
 }
 
 func TestPublicRoutesWithoutLogin(t *testing.T) {

@@ -386,7 +386,8 @@ func (m *Manager) uiModule(ctx context.Context, p plugin) ([]byte, error) {
 // fromInside sagt, ob eine Anfrage an den Rückkanal direkt aus dem internen Netz kommt und nicht
 // über einen Reverse Proxy von außen.
 func fromInside(r *http.Request) bool {
-	if r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("Forwarded") != "" {
+	// Get sähe nur die erste Zeile, und die kann ein Aufrufer von außen leer schicken.
+	if len(r.Header.Values("X-Forwarded-For")) > 0 || len(r.Header.Values("Forwarded")) > 0 {
 		return false
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
