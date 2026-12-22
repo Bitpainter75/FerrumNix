@@ -4001,6 +4001,7 @@ export default {
   'office.newDiagramName': "Diyagram.drawio",
   'office.viewDoc': "Belge düzenleyicisinde görüntüle",
   'error.doc_export_failed': "Düzenleyici bu dosyayı kaydedemiyor. İndirebilirsiniz.",
+  'error.office_input_open': "Hücredeki giriş tamamlanmadı. Düzeltin veya iptal edin ve yeniden kaydedin.",
   'error.doc_load_failed': "Düzenleyici dosyayı açamadı.",
   'about.purpose.eo-cryptpad': "Euro-Office düzenleyicilerinin Document Server olmadan kullanım için derlemesi",
   'about.purpose.eo-x2t': "Tarayıcıda ofis dosyaları ile düzenleyici biçimi arasında dönüştürme",

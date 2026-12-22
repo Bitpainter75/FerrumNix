@@ -77,7 +77,7 @@ d8b3ac8668c6ddbcecd299567e2130e2b933ad8b6c98b5b8ac6ff2bee9c0848a:fonts/ttf/Oswal
 eb7d46f856dd57f18a8c03d033c57802692bf127f01dbd95ba8984338e6b5135:fonts/ttf/Oswald-Bold.ttf
 0fd731a904b729a4e02eaf5e8ebd06783edd9abe400e8882760160230675b652:OFL.txt'
 # Fassung in den Adressen (/office/eo/<Fassung>/).
-EO_VERSION='9.3.2-3.2'
+EO_VERSION='9.3.2-3.3'
 # Wörterbücher für die Rechtschreibprüfung (Ordnernamen im Build); weitere Sprachen hier ergänzen.
 EO_DICTS='de_DE de_AT de_CH en_US en_GB'
 # Schriften aus Paketen des Systems (Muster unter /usr/share/fonts, Paket für die Lizenz).

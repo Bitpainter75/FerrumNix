@@ -4034,6 +4034,7 @@ export default {
   "office.newDiagramName": "Diagram.drawio",
   "office.viewDoc": "View in document editor",
   "error.doc_export_failed": "The editor cannot save this file. You can download it.",
+  'error.office_input_open': "The input in the cell is not complete. Correct or cancel it and save again.",
   "error.doc_load_failed": "The editor could not open the file.",
   "about.purpose.eo-cryptpad": "Build of the Euro-Office editors for use without a Document Server",
   "about.purpose.eo-x2t": "Conversion between office files and the editor format in the browser",

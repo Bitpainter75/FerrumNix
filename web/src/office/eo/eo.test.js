@@ -8,6 +8,7 @@ describe('checkHostMessage', () => {
   it('accepts known messages from the own frame', () => {
     expect(checkHostMessage(ev({ fnx: 'eo', type: 'hello' }), frame)).toEqual({ type: 'hello' })
     expect(checkHostMessage(ev({ fnx: 'eo', type: 'dirty', extra: 1 }), frame)).toEqual({ type: 'dirty' })
+    expect(checkHostMessage(ev({ fnx: 'eo', type: 'save', id: 1 }), frame)).toEqual({ type: 'save' })
     const b = new ArrayBuffer(4)
     expect(checkHostMessage(ev({ fnx: 'eo', type: 'file', id: 3, bytes: b }), frame)).toEqual({ type: 'file', id: 3, bytes: b })
     expect(checkHostMessage(ev({ fnx: 'eo', type: 'ready', timing: { docReady: 12.4, x: 'y' } }), frame).timing).toEqual({ converted: null, appReady: null, docReady: 12 })
@@ -17,6 +18,8 @@ describe('checkHostMessage', () => {
     expect(checkHostMessage(ev({ fnx: 'eo', type: 'hello' }, {}), frame)).toBeNull()
     expect(checkHostMessage(ev({ fnx: 'eo', type: 'hello' }, null), frame)).toBeNull()
     expect(checkHostMessage(ev({ fnx: 'eo', type: 'hello' }), null)).toBeNull()
+    expect(checkHostMessage(ev({ fnx: 'eo', type: 'save' }, {}), frame)).toBeNull()
+    expect(checkHostMessage(ev({ fnx: 'eoframe', type: 'save' }), frame)).toBeNull()
   })
 
   it('rejects unknown or malformed messages', () => {

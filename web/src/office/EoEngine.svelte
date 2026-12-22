@@ -3,7 +3,7 @@
   // ODF, ganz im Browser, abgeschottet in einem Rahmen mit opaker Herkunft (eo/eo.js). Die Seite
   // lädt die Datei über die API und reicht nur die Bytes hinein. Schnittstelle zum Rahmen
   // (OfficeApp.svelte) wie die übrigen:
-  //   Props: info, editable, lang, user, onready({etag}), onerror(err), ondirty()
+  //   Props: info, editable, lang, user, onready({etag}), onerror(err), ondirty(), onsave()
   //   Methoden: content() liefert {body, format} zum Speichern, setEditable(v)
   // Auf dem Handy (schmal oder grober Zeiger) nur ansehen in der schlanken Ansicht des Editors.
   import { onMount, onDestroy } from 'svelte'
@@ -11,7 +11,7 @@
   import { loadOfficeFile } from '../lib/office.js'
   import { eoBase, mountEoFrame } from './eo/eo.js'
 
-  let { info, editable = false, lang = 'en', user = null, onready, onerror, ondirty, phone = false } = $props()
+  let { info, editable = false, lang = 'en', user = null, onready, onerror, ondirty, onsave, phone = false } = $props()
 
   let host = $state()
   let doc = null
@@ -40,6 +40,7 @@
         dark,
         user: { id: String(user?.id ?? ''), name: user?.username || '' },
         ondirty: () => ondirty?.(),
+        onsave: () => onsave?.(),
         onready: (timing) => {
           window.__eoTiming = { ...timing, start: 0, total: performance.now() - start }
           onready?.({ etag })
@@ -67,6 +68,7 @@
     try {
       return { body: await doc.exportFile(format), format: 'raw' }
     } catch (err) {
+      if (err.message === 'eo_input_open') throw new ApiError(422, 'office_input_open')
       console.error('eo export', err)
       throw new ApiError(422, 'doc_export_failed')
     }

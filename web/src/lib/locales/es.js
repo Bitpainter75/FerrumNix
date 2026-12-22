@@ -4002,6 +4002,7 @@ export default {
   'office.newDiagramName': "Diagrama.drawio",
   'office.viewDoc': "Ver en el editor de documentos de texto",
   'error.doc_export_failed': "El editor no puede guardar este archivo. Puedes descargarlo.",
+  'error.office_input_open': "La entrada de la celda no está completa. Corrígela o cancélala y guarda de nuevo.",
   'error.doc_load_failed': "El editor no pudo abrir el archivo.",
   'about.purpose.eo-cryptpad': "Compilación de los editores de Euro-Office para usarlos sin Document Server",
   'about.purpose.eo-x2t': "Conversión entre archivos de ofimática y el formato de los editores en el navegador",

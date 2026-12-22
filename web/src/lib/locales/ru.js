@@ -4001,6 +4001,7 @@ export default {
   'office.newDiagramName': "Диаграмма.drawio",
   'office.viewDoc': "Просмотр в редакторе документов",
   'error.doc_export_failed': "Редактор не может сохранить этот файл. Вы можете его скачать.",
+  'error.office_input_open': "Ввод в ячейке не завершён. Исправьте или отмените его и сохраните снова.",
   'error.doc_load_failed': "Редактору не удалось открыть файл.",
   'about.purpose.eo-cryptpad': "Сборка редакторов Euro-Office для работы без Document Server",
   'about.purpose.eo-x2t': "Преобразование между офисными файлами и форматом редактора в браузере",

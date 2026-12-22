@@ -4002,6 +4002,7 @@ export default {
   'office.newDiagramName': "Diagram.drawio",
   'office.viewDoc': "Wyświetl w edytorze dokumentów",
   'error.doc_export_failed': "Edytor nie może zapisać tego pliku. Możesz go pobrać.",
+  'error.office_input_open': "Wpis w komórce nie jest zakończony. Popraw go lub anuluj i zapisz ponownie.",
   'error.doc_load_failed': "Edytor nie mógł otworzyć pliku.",
   'about.purpose.eo-cryptpad': "Kompilacja edytorów Euro-Office do pracy bez Document Server",
   'about.purpose.eo-x2t': "Konwersja między plikami biurowymi a formatem edytorów w przeglądarce",

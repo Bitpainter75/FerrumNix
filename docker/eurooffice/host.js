@@ -569,6 +569,8 @@
       toFrame({ type: 'media', media, defaultLang: doc.setLang ? (doc.opts.lang === 'de' ? 1031 : 1033) : 0 }, transfer)
     } else if (m.type === 'langSet') {
       doc.quiet = false
+    } else if (m.type === 'save') {
+      post({ type: 'save' })
     } else if (m.type === 'bin' && Number.isInteger(m.id)) {
       const w = exporting.get(m.id)
       exporting.delete(m.id)
@@ -620,7 +622,7 @@
         create(m.editable === true)
       }
     } catch (e) {
-      post({ type: 'error', id: Number.isInteger(m.id) ? m.id : undefined, code: m.type === 'export' ? 'doc_export_failed' : 'doc_load_failed', detail: String(e?.message || e).slice(0, 200) })
+      post({ type: 'error', id: Number.isInteger(m.id) ? m.id : undefined, code: m.type !== 'export' ? 'doc_load_failed' : e?.message === 'eo_input_open' ? 'eo_input_open' : 'doc_export_failed', detail: String(e?.message || e).slice(0, 200) })
     }
   })
 

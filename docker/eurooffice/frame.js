@@ -8,7 +8,9 @@
 //    Elternrahmen (host.html, für die Nachrichten von api.js) und APP, das hier im Rahmen selbst
 //    umgesetzt ist: Bilder des Dokuments (Bytes kommen von host.html), eingefügte Bilder,
 //    Drucken (host.html macht mit x2t das PDF);
-//  - liefert host.html auf Anfrage das Dokument im internen Format samt Bildern zum Speichern.
+//  - liefert host.html auf Anfrage das Dokument im internen Format samt Bildern zum Speichern;
+//  - meldet STRG+S (Cmd+S) als Wunsch zu speichern: gespeichert wird allein über die Leiste der
+//    Office-Seite, das eigene Speichern des Editors ginge nur an den nachgebauten Server.
 // Nachrichten nur vom echten Elternrahmen, festes Format, unbekannte verworfen.
 (function () {
   'use strict'
@@ -217,6 +219,68 @@
     document.head.appendChild(st)
   })
 
+  // STRG+S: dieses Skript läuft als erstes, sein Empfänger am Fenster kommt also vor denen des
+  // Editors. Bei nichtlateinischer Tastatur zählt die Taste (keyCode 83) wie im Editor selbst.
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+      const k = String(e.key || '').toLowerCase()
+      if (k !== 's' && !(e.keyCode === 83 && !/^[a-z]$/.test(k))) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      if (!e.repeat) post({ type: 'save' })
+    },
+    true,
+  )
+
+  // Der Editor meldet nach jeder Übergabe an den nachgebauten Server "Alle Änderungen gespeichert",
+  // obwohl die Datei noch nicht gespeichert ist. Ohne Text zeigt seine Statusleiste nichts. Sein
+  // eigenes Speichern (Knopf, Menü Datei; das automatische ruft asc_Save(true)) geht ebenfalls über
+  // die Leiste der Office-Seite.
+  let handOver = null
+  function routeSaving() {
+    const s = sdk()
+    const save = s.asc_Save
+    if (typeof save === 'function') {
+      handOver = () => save.call(s, true)
+      s.asc_Save = function (auto) {
+        if (!auto) post({ type: 'save' })
+        return save.apply(this, arguments)
+      }
+    }
+    for (const n of ['DE', 'SSE', 'PE']) {
+      try {
+        const c = window[n]?.getController?.('Main')
+        if (c) c.textChangesSaved = c.saveTextText = ''
+      } catch {
+        // schlanke Ansicht ohne diese Leiste
+      }
+    }
+  }
+
+  // finishInput übernimmt eine offene Eingabe (Tabellenzelle) ins Dokument, sonst fehlte sie in der
+  // Datei. Bleibt die Zelle offen (etwa eine fehlerhafte Formel, der Editor zeigt den Grund), wird
+  // nicht gespeichert.
+  async function finishInput() {
+    const s = sdk()
+    if (!s?.asc_closeCellEditor || !s.asc_getCellEditMode?.()) return
+    s.asc_closeCellEditor()
+    for (let i = 0; i < 30 && s.asc_getCellEditMode(); i++) await new Promise((r) => setTimeout(r, 50))
+    if (s.asc_getCellEditMode()) throw new Error('eo_input_open')
+  }
+
+  // flushChanges übergibt offene Änderungen gleich an den nachgebauten Server. Sonst täte es der
+  // Editor von selbst erst nach dem Speichern, und die Office-Seite zeigte wieder "Ungespeichert".
+  async function flushChanges() {
+    const s = sdk()
+    // Tabellen nennen es asc_isDocumentModified, Texte und Präsentationen isDocumentModified.
+    const modified = () => !!(s.asc_isDocumentModified || s.isDocumentModified)?.call(s)
+    if (!handOver || !modified()) return
+    handOver()
+    for (let i = 0; i < 20 && modified(); i++) await new Promise((r) => setTimeout(r, 50))
+  }
+
   window.addEventListener('message', async (ev) => {
     if (ev.source !== real) return
     const m = ev.data
@@ -228,6 +292,8 @@
         mediaUrls['media/' + n] = URL.createObjectURL(new Blob([buf], { type: mimeOf[extOf(n)] || 'application/octet-stream' }))
       }
       mediaReady = true
+      const quiet = () => (sdk()?.isDocumentLoadComplete ? routeSaving() : setTimeout(quiet, 100))
+      quiet()
       // Grundsprache für neuen Text und die Rechtschreibprüfung (nur ohne eigene im Dokument).
       if (Number.isInteger(m.defaultLang) && m.defaultLang > 0) {
         const setLang = () => {
@@ -254,6 +320,8 @@
       waitingImages.splice(0).forEach((f) => f())
     } else if (m.type === 'export' && Number.isInteger(m.id)) {
       try {
+        await finishInput()
+        await flushChanges()
         post({ type: 'bin', id: m.id, bin: sdk().asc_nativeGetFile(), media: await currentMedia() })
       } catch (e) {
         post({ type: 'bin', id: m.id, error: String(e?.message || e).slice(0, 200) })

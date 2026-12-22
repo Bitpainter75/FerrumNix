@@ -4002,6 +4002,7 @@ export default {
   'office.newDiagramName': "Diagram.drawio",
   'office.viewDoc': "Bekijken in documenteditor",
   'error.doc_export_failed': "De editor kan dit bestand niet opslaan. Je kunt het downloaden.",
+  'error.office_input_open': "De invoer in de cel is niet voltooid. Corrigeer of annuleer die en sla opnieuw op.",
   'error.doc_load_failed': "De editor kon het bestand niet openen.",
   'about.purpose.eo-cryptpad': "Build van de Euro-Office-editors voor gebruik zonder Document Server",
   'about.purpose.eo-x2t': "Conversie tussen officebestanden en het editorformaat in de browser",

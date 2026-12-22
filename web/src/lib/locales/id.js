@@ -4001,6 +4001,7 @@ export default {
   'office.newDiagramName': "Diagram.drawio",
   'office.viewDoc': "Lihat di penyunting dokumen",
   'error.doc_export_failed': "Penyunting tidak dapat menyimpan berkas ini. Anda dapat mengunduhnya.",
+  'error.office_input_open': "Masukan di sel belum selesai. Perbaiki atau batalkan, lalu simpan lagi.",
   'error.doc_load_failed': "Penyunting tidak dapat membuka berkas.",
   'about.purpose.eo-cryptpad': "Build penyunting Euro-Office untuk digunakan tanpa Document Server",
   'about.purpose.eo-x2t': "Konversi antara berkas office dan format penyunting di peramban",

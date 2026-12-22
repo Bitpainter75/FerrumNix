@@ -4001,6 +4001,7 @@ export default {
   'office.newDiagramName': "Diagram.drawio",
   'office.viewDoc': "Zobrazit v editoru dokumentů",
   'error.doc_export_failed': "Editor tento soubor nemůže uložit. Můžete jej stáhnout.",
+  'error.office_input_open': "Zadání v buňce není dokončené. Opravte je nebo zrušte a uložte znovu.",
   'error.doc_load_failed': "Editor soubor nemohl otevřít.",
   'about.purpose.eo-cryptpad': "Sestavení editorů Euro-Office pro použití bez Document Serveru",
   'about.purpose.eo-x2t': "Převod mezi kancelářskými soubory a formátem editoru v prohlížeči",

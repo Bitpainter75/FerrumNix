@@ -4033,6 +4033,7 @@ export default {
   "office.newDiagramName": "Diagramm.drawio",
   "office.viewDoc": "Im Editor für Textdokumente ansehen",
   "error.doc_export_failed": "Der Editor kann diese Datei nicht speichern. Sie lässt sich herunterladen.",
+  'error.office_input_open': "Die Eingabe in der Zelle ist nicht abgeschlossen. Korrigiere sie oder brich sie ab und speichere erneut.",
   "error.doc_load_failed": "Der Editor konnte die Datei nicht öffnen.",
   "about.purpose.eo-cryptpad": "Build der Euro-Office-Editoren für den Betrieb ohne Document Server",
   "about.purpose.eo-x2t": "Umwandlung zwischen Office-Dateien und dem Format der Editoren im Browser",

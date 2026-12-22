@@ -4002,6 +4002,7 @@ export default {
   'office.newDiagramName': "Diagram.drawio",
   'office.viewDoc': "Vis i dokumenteditoren",
   'error.doc_export_failed': "Editoren kan ikke gemme denne fil. Du kan hente den.",
+  'error.office_input_open': "Indtastningen i cellen er ikke afsluttet. Ret eller annuller den, og gem igen.",
   'error.doc_load_failed': "Editoren kunne ikke åbne filen.",
   'about.purpose.eo-cryptpad': "Build af Euro-Office-editorerne til brug uden en Document Server",
   'about.purpose.eo-x2t': "Konvertering mellem office-filer og editorformatet i browseren",

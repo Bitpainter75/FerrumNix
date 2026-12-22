@@ -4001,6 +4001,7 @@ export default {
   'office.newDiagramName': "Kaavio.drawio",
   'office.viewDoc': "Näytä asiakirjaeditorissa",
   'error.doc_export_failed': "Editori ei voi tallentaa tätä tiedostoa. Voit ladata sen.",
+  'error.office_input_open': "Solun syöttö on kesken. Korjaa tai peruuta se ja tallenna uudelleen.",
   'error.doc_load_failed': "Editori ei voinut avata tiedostoa.",
   'about.purpose.eo-cryptpad': "Euro-Office-editorien koontiversio käyttöön ilman Document Serveriä",
   'about.purpose.eo-x2t': "Muunnos toimistotiedostojen ja editorin muodon välillä selaimessa",

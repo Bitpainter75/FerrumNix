@@ -28,7 +28,7 @@ export function eoBase() {
   return basePromise
 }
 
-const types = new Set(['hello', 'ready', 'dirty', 'error', 'file', 'pdf'])
+const types = new Set(['hello', 'ready', 'dirty', 'error', 'file', 'pdf', 'save'])
 
 // checkHostMessage prüft eine Nachricht aus dem Rahmen: nur vom eigenen Rahmen (source), festes
 // Format mit Typfeld, Bytes als ArrayBuffer bis MAX_BYTES, kurze Texte. Liefert die Nachricht
@@ -59,7 +59,7 @@ export function checkHostMessage(ev, frameWindow) {
 
 // EoFrame verbindet die Seite mit dem Rahmen.
 //   opts: base, name, kind, bytes (ArrayBuffer), editable, mobile, lang, dark, user {id, name},
-//         onready(timing), ondirty(), onerror(err), onpdf(bytes)
+//         onready(timing), ondirty(), onsave() (STRG+S im Editor), onerror(err), onpdf(bytes)
 export function mountEoFrame(container, opts) {
   const frame = document.createElement('iframe')
   frame.setAttribute('sandbox', SANDBOX)
@@ -88,6 +88,9 @@ export function mountEoFrame(container, opts) {
         break
       case 'dirty':
         opts.ondirty?.()
+        break
+      case 'save':
+        opts.onsave?.()
         break
       case 'pdf':
         opts.onpdf?.(m.bytes)
