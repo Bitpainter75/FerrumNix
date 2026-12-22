@@ -19,6 +19,7 @@
   import { fileUrl, joinPath, parentPath, baseName, fileKind, needsPreview } from '../../lib/files.js'
   import { getText, putText, backlinks, resolveRelative, relativeLink, parseFileUrl, isMarkdown, imagePlacement, imageAlt } from '../../lib/wiki.js'
   import { get, ApiError } from '../../lib/api.js'
+  import { toLF, eolOf, withEol } from '../../lib/eol.js'
   import { uploadFile } from '../../lib/upload.js'
 
   // inline: in eine Seite eingebettet (Wiki-Ansicht) statt über der ganzen Seite.
@@ -46,6 +47,7 @@
   let cm = null
   let content = $state('')
   let etag = $state('')
+  let eol = '\n' // Zeilenende der Datei; der Editor rechnet mit LF
   let dirty = $state(false)
   let saving = $state(false)
   let loaded = $state(false)
@@ -85,7 +87,8 @@
   onMount(async () => {
     try {
       const res = await getText(area, path)
-      content = res.content
+      content = toLF(res.content)
+      eol = eolOf(res.content)
       etag = res.etag
       html = renderMarkdown(content, resolve)
       loaded = true
@@ -134,7 +137,7 @@
     error = ''
     const text = content
     try {
-      const res = await putText(area, path, text, etag)
+      const res = await putText(area, path, withEol(text, eol), etag)
       etag = res.etag
       if (content === text) dirty = false
       onsaved?.()
@@ -154,12 +157,17 @@
 
   async function reload() {
     conflict = null
-    const res = await getText(area, path)
-    etag = res.etag
-    content = res.content
-    cm.setContent(view, res.content)
-    dirty = false
-    html = renderMarkdown(content, resolve)
+    try {
+      const res = await getText(area, path)
+      etag = res.etag
+      eol = eolOf(res.content)
+      content = toLF(res.content)
+      cm.setContent(view, content)
+      dirty = false
+      html = renderMarkdown(content, resolve)
+    } catch (err) {
+      error = errorText(err)
+    }
   }
 
   // Versionen: offene Änderungen erst speichern oder verwerfen, dann die Seite Versionen.

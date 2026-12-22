@@ -9,6 +9,7 @@
   import { onDestroy } from 'svelte'
   import FolderTabs from '../files/FolderTabs.svelte'
   import { clearSearchField, globalSearch, setSearchText, focusSearch, takeSubmittedSearch } from '../../lib/searchstore.svelte.js'
+  import { hasUnsaved, mayLeave } from '../../lib/leaveguard.js'
   import { keepSection, openSection } from '../../lib/sectionmemory.svelte.js'
   import { slotOfRoute } from '../../lib/sectionmemory.js'
   import FilterBar from '../FilterBar.svelte'
@@ -181,10 +182,26 @@
     seenInput = n
     untrack(() => {
       takeSubmittedSearch()
-      query = globalSearch.query
-      onSearchInput()
+      takeSearchInput()
     })
   })
+  // Die Treffer treten an die Stelle der offenen Seite: hat sie ungespeicherte Eingaben (Vergleich,
+  // Versionen), erst fragen. Wer bleibt, bekommt das Feld wieder leer.
+  let askingSearch = false
+  async function takeSearchInput() {
+    if (askingSearch) return
+    if (hits === null && globalSearch.query.trim() && hasUnsaved()) {
+      askingSearch = true
+      const ok = await mayLeave()
+      askingSearch = false
+      if (!ok) {
+        setSearchText('')
+        return
+      }
+    }
+    query = globalSearch.query
+    onSearchInput()
+  }
 
   // Suche und Art wie beim letzten Verlassen (lib/sectionmemory.js), getrennt für Dateien, Dokumente
   // und Eingang. Der zuletzt offene Ordner gehört nicht dazu.
@@ -871,9 +888,10 @@
   }
 
   // Nach Bearbeiten, Teilen oder Zusammenführen: Liste neu laden und die erste neue Datei wählen.
-  function pdfDone(paths) {
+  // keep: der Editor bleibt offen (Auswahl, Teile oder Bilder daneben gespeichert).
+  function pdfDone(paths, keep = false) {
     const wasDoc = !!dialog?.item?.docId
-    dialog = null
+    if (!keep) dialog = null
     if (wasDoc) window.dispatchEvent(new Event('fnx-docs-changed'))
     refresh()
     if (dualShown) refreshPanes()
@@ -2376,7 +2394,7 @@
 {:else if dialog?.kind === 'share'}
   <ShareDialog area={dialog.item.area} path={dialog.item.path} name={dialog.item.name} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === 'pdf'}
-  <PdfEditor area={dialog.item.area} path={dialog.item.path} name={dialog.item.name} mtime={dialog.item.mtime} doc={dialog.item.docId || 0} onclose={() => (dialog = null)} ondone={pdfDone} />
+  <PdfEditor area={dialog.item.area} path={dialog.item.path} name={dialog.item.name} mtime={dialog.item.mtime} doc={dialog.item.docId || 0} onclose={() => (dialog = null)} ondone={(paths) => pdfDone(paths)} onstored={(paths) => pdfDone(paths, true)} />
 {:else if dialog?.kind === 'image'}
   <ImageEditor area={dialog.item.area} path={dialog.item.path} name={dialog.item.name} mtime={dialog.item.mtime} doc={dialog.item.docId || 0} onclose={() => (dialog = null)} ondone={pdfDone} />
 {:else if dialog?.kind === 'pdfmerge'}

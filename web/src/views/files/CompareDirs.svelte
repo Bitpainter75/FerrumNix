@@ -1,6 +1,7 @@
 <script module>
   // Stand je Paar von Ordnern, damit "Zurück" aus dem Dateivergleich wieder genau hier landet
-  // (Ergebnis, Filter, aufgeklappte Ordner, Auswahl, Rollposition). Nur im Speicher dieses Fensters.
+  // (Ergebnis, Filter, aufgeklappte Ordner, Auswahl, Rollposition). Nur im Speicher dieses Fensters und
+  // nur für Zurück und Vorwärts; wer den Vergleich neu öffnet, bekommt einen frischen.
   const memo = new Map()
 </script>
 
@@ -19,9 +20,11 @@
   import { runFileOp } from '../../lib/progress.svelte.js'
   import { formatBytes, formatDateTime } from '../../lib/format.js'
   import { baseName, joinPath, Level } from '../../lib/files.js'
+  import { arrival } from '../../lib/router.svelte.js'
   import {
     compareFilters,
     visibleRows,
+    visibleSelection,
     summarize,
     subFor,
     commonSub,
@@ -46,7 +49,7 @@
     roots: { left: { area: left.area, path: left.path }, right: { area: right.area, path: right.path } },
   }))
   const { key, canWriteLeft, canWriteRight, roots } = fixed
-  const saved = memo.get(key)
+  const saved = untrack(() => arrival.current.kind) === 'pop' ? memo.get(key) : null
 
   let entries = $state(saved?.entries ?? null)
   let filter = $state(saved?.filter ?? 'all')
@@ -56,6 +59,9 @@
   let truncated = $state(saved?.truncated ?? false)
   let timedOut = $state(saved?.timedOut ?? false)
   let loading = $state(false)
+  // Der gemerkte Stand ist vom letzten Mal: bis der neue da ist, nur ansehen, nichts kopieren oder löschen.
+  let stale = $state(!!saved?.entries)
+  let renewing = $state(false)
   let busy = $state(false)
   let error = $state('')
   let notice = $state('')
@@ -68,7 +74,8 @@
 
   let rows = $derived(entries ? visibleRows(entries, filter, expanded) : [])
   let counts = $derived(entries ? summarize(entries) : null)
-  let selEntries = $derived(entries ? entries.filter((e) => selected.has(e.path)) : [])
+  let selEntries = $derived(visibleSelection(rows, selected))
+  let locked = $derived(busy || loading || stale)
 
   function remember() {
     memo.set(key, {
@@ -93,21 +100,30 @@
     return api('POST', '/m/files/compare/dirs', { left: roots.left, right: roots.right, content, sub }, fetchWithSignal)
   }
 
-  export async function load() {
-    loading = true
+  // quiet: im Hintergrund, die gemerkte Liste bleibt so lange stehen.
+  let run = 0
+  async function load(quiet = false) {
+    const mine = ++run
+    loading = !quiet
+    renewing = quiet
     error = ''
     notice = ''
     try {
       const res = await request('')
+      if (mine !== run) return
       entries = res.entries
+      stale = false
       truncated = res.truncated
       timedOut = res.timedOut
       selected = new Set([...selected].filter((p) => entries.some((e) => e.path === p)))
     } catch (err) {
-      if (err?.name !== 'AbortError') error = errorText(err)
+      if (mine === run && err?.name !== 'AbortError') error = errorText(err)
     } finally {
-      loading = false
-      remember()
+      if (mine === run) {
+        loading = false
+        renewing = false
+        remember()
+      }
     }
   }
 
@@ -131,15 +147,16 @@
   }
 
   onMount(() => {
-    if (!entries) load()
-    else
+    load(!!entries)
+    if (entries && saved?.scroll)
       requestAnimationFrame(() => {
-        if (listEl && saved?.scroll) listEl.scrollTop = saved.scroll
+        if (listEl) listEl.scrollTop = saved.scroll
       })
   })
 
   onDestroy(() => {
     remember()
+    run++ // der abgebrochene Lauf merkt sich nichts mehr (die Rollposition wäre weg)
     ctrl?.abort()
   })
 
@@ -189,8 +206,7 @@
 
   function menuFor(e) {
     if (!selected.has(e.path)) selected = new Set([e.path])
-    const list = selected.has(e.path) ? selEntries : [e]
-    return actionItems(list, e)
+    return actionItems(selEntries, e)
   }
 
   function actionItems(list, e = null) {
@@ -199,11 +215,11 @@
     if (e && e.isDir && e.reason !== 'type') items.push({ icon: 'folder', label: expanded.has(e.path) ? t('compare.collapse') : t('compare.expand'), action: () => toggle(e) })
     if (items.length) items.push({ divider: true })
     items.push(
-      { icon: 'to-right', label: t('compare.copyRight'), disabled: !canWriteRight || !list.some((x) => canCopy(x, true)), action: () => copySel(true, list) },
-      { icon: 'to-left', label: t('compare.copyLeft'), disabled: !canWriteLeft || !list.some((x) => canCopy(x, false)), action: () => copySel(false, list) },
+      { icon: 'to-right', label: t('compare.copyRight'), disabled: locked || !canWriteRight || !list.some((x) => canCopy(x, true)), action: () => copySel(true, list) },
+      { icon: 'to-left', label: t('compare.copyLeft'), disabled: locked || !canWriteLeft || !list.some((x) => canCopy(x, false)), action: () => copySel(false, list) },
       { divider: true },
-      { icon: 'trash', label: t('compare.deleteLeft'), danger: true, disabled: !canWriteLeft || !list.some((x) => canDeleteSide(x, true)), action: () => deleteSel(true, list) },
-      { icon: 'trash', label: t('compare.deleteRight'), danger: true, disabled: !canWriteRight || !list.some((x) => canDeleteSide(x, false)), action: () => deleteSel(false, list) },
+      { icon: 'trash', label: t('compare.deleteLeft'), danger: true, disabled: locked || !canWriteLeft || !list.some((x) => canDeleteSide(x, true)), action: () => deleteSel(true, list) },
+      { icon: 'trash', label: t('compare.deleteRight'), danger: true, disabled: locked || !canWriteRight || !list.some((x) => canDeleteSide(x, false)), action: () => deleteSel(false, list) },
     )
     return items
   }
@@ -320,7 +336,7 @@
   <button title={t('compare.content')} class:on={content} onclick={() => setContent(!content)}><Icon name="check-square" size={18} /><span class="lbl">{t('compare.content')}</span></button>
   <button title={t('compare.expandAll')} onclick={() => expandAll(true)} disabled={!entries}><Icon name="expand" size={18} /></button>
   <button title={t('compare.collapseAll')} onclick={() => expandAll(false)} disabled={!entries}><Icon name="collapse" size={18} /></button>
-  <button title={t('files.refresh')} onclick={load}><Icon name="refresh" size={18} /></button>
+  <button title={t('files.refresh')} onclick={() => load()}><Icon name="refresh" size={18} /></button>
 {/snippet}
 
 <div class="cdirs">
@@ -336,14 +352,15 @@
       {/each}
     </div>
     <div class="acts">
-      <button disabled={busy || !canWriteRight || !selEntries.some((x) => canCopy(x, true))} onclick={() => copySel(true)} title={t('compare.copyRight')}><Icon name="to-right" size={16} /><span class="lbl">{t('compare.copyRight')}</span></button>
-      <button disabled={busy || !canWriteLeft || !selEntries.some((x) => canCopy(x, false))} onclick={() => copySel(false)} title={t('compare.copyLeft')}><Icon name="to-left" size={16} /><span class="lbl">{t('compare.copyLeft')}</span></button>
-      <button class="danger" disabled={busy || !canWriteLeft || !selEntries.some((x) => canDeleteSide(x, true))} onclick={() => deleteSel(true)} title={t('compare.deleteLeft')}><Icon name="trash" size={16} /><span class="lbl">{t('compare.deleteLeft')}</span></button>
-      <button class="danger" disabled={busy || !canWriteRight || !selEntries.some((x) => canDeleteSide(x, false))} onclick={() => deleteSel(false)} title={t('compare.deleteRight')}><Icon name="trash" size={16} /><span class="lbl">{t('compare.deleteRight')}</span></button>
+      <button disabled={locked || !canWriteRight || !selEntries.some((x) => canCopy(x, true))} onclick={() => copySel(true)} title={t('compare.copyRight')}><Icon name="to-right" size={16} /><span class="lbl">{t('compare.copyRight')}</span></button>
+      <button disabled={locked || !canWriteLeft || !selEntries.some((x) => canCopy(x, false))} onclick={() => copySel(false)} title={t('compare.copyLeft')}><Icon name="to-left" size={16} /><span class="lbl">{t('compare.copyLeft')}</span></button>
+      <button class="danger" disabled={locked || !canWriteLeft || !selEntries.some((x) => canDeleteSide(x, true))} onclick={() => deleteSel(true)} title={t('compare.deleteLeft')}><Icon name="trash" size={16} /><span class="lbl">{t('compare.deleteLeft')}</span></button>
+      <button class="danger" disabled={locked || !canWriteRight || !selEntries.some((x) => canDeleteSide(x, false))} onclick={() => deleteSel(false)} title={t('compare.deleteRight')}><Icon name="trash" size={16} /><span class="lbl">{t('compare.deleteRight')}</span></button>
     </div>
   </div>
   {#if error}<p class="error">{error}</p>{/if}
   {#if notice && !error}<p class="notice">{notice}</p>{/if}
+  {#if renewing}<p class="notice"><span class="spin"></span> {t('compare.running')}</p>{/if}
   {#if truncated}<p class="warn"><Icon name="alert" size={16} /> {timedOut ? t('compare.timedOut') : t('compare.truncated')}</p>{/if}
 
   <div class="heads">

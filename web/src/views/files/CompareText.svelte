@@ -3,19 +3,21 @@
   // Schreibrecht bearbeitbar, je Änderungsblock Knöpfe zum Übernehmen nach links oder rechts; auf dem
   // Handy untereinander, nur lesen, Blöcke übernehmen geht. Speichern je Seite über /text mit etag
   // und Versionen wie im Editor; hat jemand anderes inzwischen gespeichert, fragt die Seite nach.
-  import { onMount, onDestroy } from 'svelte'
+  import { onMount, onDestroy, tick } from 'svelte'
   import Icon from '../Icon.svelte'
   import Dialog from './Dialog.svelte'
   import { t, errorText } from '../../lib/i18n.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
   import { getText, putText } from '../../lib/wiki.js'
   import { Level } from '../../lib/files.js'
-  import { createBackLayer, afterHistory } from '../../lib/backlayer.js'
+  import { afterHistory } from '../../lib/backlayer.js'
+  import { registerLeaveGuard, mayLeave } from '../../lib/leaveguard.js'
+  import { toLF, eolOf, withEol } from '../../lib/eol.js'
 
   // left, right: {area, path, name, place}; wahlweise title (Name in Meldungen statt name), load() (liefert {content, etag, level} statt
   // /text, etwa eine Version) und readOnly (nie bearbeiten, nie speichern). onbar(snippet) setzt
-  // Werkzeuge und Angaben der Leiste; ondelete(side) legt eine Seite in den Papierkorb (die Seite
-  // fragt selbst nach; ohne ondelete kein Löschen); onleave verlässt die Seite (Zurück); onsaved(side)
+  // Werkzeuge und Angaben der Leiste; ondelete(side) legt eine Seite in den Papierkorb (gefragt
+  // wird hier; ohne ondelete kein Löschen); onleave verlässt die Seite (Zurück); onsaved(side)
   // nach dem Speichern; head(side) setzt Weiteres in den Kopf einer Seite (Seite Versionen: Auswahl
   // und Knöpfe; ohne name entfällt dann Name und Ort, quietReadOnly lässt "Nur lesen" weg).
   let { left, right, ondelete, onleave, onbar, onsaved, head } = $props()
@@ -37,45 +39,41 @@
   let anyDirty = $derived(dirty.left || dirty.right)
   const sideOf = (side) => (side === 'left' ? left : right)
   const canWrite = (side) => !!doc[side] && !sideOf(side).readOnly && doc[side].level >= Level.write
-  const fetchSide = (d) => (d.load ? d.load() : getText(d.area, d.path))
+  // content steht mit LF wie im Editor, eol merkt sich das Zeilenende der Datei fürs Speichern.
+  async function fetchSide(d) {
+    const res = await (d.load ? d.load() : getText(d.area, d.path))
+    return { ...res, content: toLF(res.content), eol: eolOf(res.content) }
+  }
 
   // dirtyAny: offene Änderungen (die Seite Versionen fragt vor einem Wechsel nach).
   export function dirtyAny() {
     return anyDirty
   }
 
-  // Ungespeicherte Änderungen: die Zurück-Taste fragt erst nach (Verlaufseintrag, solange etwas offen
-  // ist), Neuladen und Schließen fragt der Browser.
-  const guard = typeof window === 'undefined' ? null : createBackLayer(() => afterHistory(() => leaveAsked()))
-  $effect(() => {
-    if (!guard) return
-    if (anyDirty) guard.open()
-    else guard.close()
-  })
-
-  async function leaveAsked() {
-    guard?.open()
-    if (!(await askConfirm(t('editor.discard'), { danger: true }))) return
-    dirty = { left: false, right: false }
-    guard?.close()
-    afterHistory(() => onleave?.())
-  }
+  // Ungespeicherte Änderungen: jeder Weg weg von der Seite fragt nach (lib/leaveguard.js), auch die
+  // Suche in der Ablage, die Zurück-Taste, Neuladen und Schließen.
+  let running = null
+  onMount(() =>
+    registerLeaveGuard({
+      unsaved: () => anyDirty,
+      ask: async () => {
+        await running
+        return !anyDirty || askConfirm(t('editor.discard'), { danger: true })
+      },
+      leave: discard,
+    }),
+  )
 
   // discard verwirft offene Änderungen ohne Rückfrage (die Seite Versionen hat schon gefragt).
   export function discard() {
     dirty = { left: false, right: false }
-    guard?.close()
   }
 
   export async function leave() {
-    if (anyDirty && !(await askConfirm(t('editor.discard'), { danger: true }))) return
-    dirty = { left: false, right: false }
-    guard?.close()
+    if (!(await mayLeave())) return
+    // Erst den Verlaufseintrag der Rückfrage weg, dann zurück.
+    await tick()
     afterHistory(() => onleave?.())
-  }
-
-  function onbeforeunload(e) {
-    if (anyDirty) e.preventDefault()
   }
 
   function refresh() {
@@ -122,15 +120,8 @@
     return doc[side].content
   }
 
-  onMount(async () => {
-    try {
-      const [l, r] = await Promise.all([fetchSide(left), fetchSide(right)])
-      doc = { left: l, right: r }
-      loaded = true
-      await build()
-    } catch (err) {
-      error = errorText(err)
-    }
+  onMount(() => {
+    start()
     if (typeof matchMedia === 'undefined') return
     const mq = matchMedia('(max-width: 900px)')
     const change = (e) => {
@@ -143,19 +134,32 @@
     return () => mq.removeEventListener?.('change', change)
   })
 
-  onDestroy(() => {
-    engine?.destroy()
-    guard?.dispose()
-  })
+  async function start() {
+    try {
+      const [l, r] = await Promise.all([fetchSide(left), fetchSide(right)])
+      doc = { left: l, right: r }
+      loaded = true
+      await build()
+    } catch (err) {
+      error = errorText(err)
+    }
+  }
 
-  export async function save(side) {
+  onDestroy(() => engine?.destroy())
+
+  export function save(side) {
     if (!engine || !canWrite(side) || saving[side] || !dirty[side]) return
+    running = Promise.all([running, saveNow(side)])
+    return running
+  }
+
+  async function saveNow(side) {
     saving[side] = true
     error = ''
     const text = engine.text(side)
     const d = side === 'left' ? left : right
     try {
-      const res = await putText(d.area, d.path, text, doc[side].etag)
+      const res = await putText(d.area, d.path, withEol(text, doc[side].eol), doc[side].etag)
       doc[side] = { ...doc[side], content: text, etag: res.etag }
       notice = t('compare.saved', { name: d.title || d.name })
       onsaved?.(side)
@@ -191,9 +195,9 @@
 
   async function remove(side) {
     const d = side === 'left' ? left : right
-    if (!(await askConfirm(t('files.deleteOne', { name: d.name }), { danger: true, okLabel: t('files.delete') }))) return
-    dirty = { ...dirty, [side]: false }
-    if (!dirty.left && !dirty.right) guard?.close()
+    await running
+    const details = anyDirty ? t('compare.deleteUnsaved') : ''
+    if (!(await askConfirm(t('files.deleteOne', { name: d.name }), { danger: true, details, okLabel: t('files.delete') }))) return
     ondelete?.(side)
   }
 
@@ -212,7 +216,7 @@
   })
 </script>
 
-<svelte:window {onbeforeunload} onkeydown={onkey} />
+<svelte:window onkeydown={onkey} />
 
 {#snippet barTools()}
   <button title={t('compare.prev')} disabled={!count} onclick={() => engine?.prev()}><Icon name="chevron-up" size={18} /></button>

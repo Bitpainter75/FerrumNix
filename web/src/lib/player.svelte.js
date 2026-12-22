@@ -90,9 +90,13 @@ export function rememberTracks(list) {
 // Fernbedienung: solange ein Lyrion-Gerät gewählt ist, gehen die Bedienbefehle an remote statt
 // an die Audio-Elemente. remote kommt aus lib/lyrionremote.svelte.js (kein Import hier, damit
 // der Player ohne Lyrion auskommt).
+// own ist der eigene Stand dieses Browsers von vor der Wahl (Stelle, Lautstärke, Zufall usw.):
+// player zeigt solange die Werte des Geräts, gespeichert wird weiter der eigene.
 let remote = null
-export function setRemoteControl(r) {
+let own = null
+export function setRemoteControl(r, state = null) {
   remote = r
+  own = r ? state : null
 }
 
 // pauseLocal hält die Wiedergabe im Browser an (beim Wechsel auf ein Lyrion-Gerät).
@@ -656,7 +660,14 @@ export function removeAt(i) {
   if (!q.length) clearQueue()
   else if (wasCurrent) {
     player.index = Math.min(i, q.length - 1)
-    if (player.playing) playIndex(player.index)
+    if (own) own.position = own.duration = 0
+    if (player.playing && !remote) playIndex(player.index)
+    else {
+      // Pausiert: den entfernten Titel aus dem Element nehmen, sonst spielte "Abspielen" ihn weiter.
+      cancelRetry()
+      if (audios) unload(audios[0])
+      if (!remote) player.position = player.duration = 0
+    }
   }
   saveSoon(true)
 }
@@ -672,6 +683,7 @@ export function clearQueue() {
   player.index = -1
   player.position = 0
   player.duration = 0
+  if (own) own.position = own.duration = 0
   player.playing = false
   player.started = false
   order = []
@@ -729,14 +741,15 @@ export function stateBody() {
     queue.push(q)
   })
   if (!queue.length) index = -1
+  const s = own || player
   return {
     queue: queue.slice(0, 5000),
     index: Math.min(index, 4999),
-    position: Math.round((player.position || 0) * 10) / 10,
-    shuffle: player.shuffle,
-    repeat: player.repeat,
+    position: Math.round((s.position || 0) * 10) / 10,
+    shuffle: s.shuffle,
+    repeat: s.repeat,
     replayGain: player.replayGain,
-    volume: player.volume,
+    volume: s.volume,
   }
 }
 
@@ -790,11 +803,10 @@ export function closePlayer() {
   }
 }
 
-// saveAndClose: vor dem Abmelden den letzten Stand speichern, solange die Sitzung noch gilt. Mit
-// einem Lyrion-Gerät zeigt player dessen Werte; der eigene Stand ist dann schon gespeichert.
+// saveAndClose: vor dem Abmelden den letzten Stand speichern, solange die Sitzung noch gilt.
 export async function saveAndClose() {
   const save = saver
-  const body = save && player.queue.length && !player.remote ? stateBody() : null
+  const body = save && player.queue.length ? stateBody() : null
   closePlayer()
   if (body) await save(body)
 }
@@ -811,12 +823,14 @@ export async function loadState(fetchState = getState) {
     if (player.queue.length) return
     player.queue = s.queue.map((q) => ({ area: q.area, path: q.path, enabled: q.enabled !== false }))
     player.index = Math.min(Math.max(0, s.index || 0), player.queue.length - 1)
-    player.position = Number(s.position) || 0
-    player.shuffle = !!s.shuffle
-    player.repeat = ['off', 'all', 'one'].includes(s.repeat) ? s.repeat : 'off'
+    // Ein beim Start wieder gewähltes Lyrion-Gerät kann schon seine Werte zeigen.
+    const to = own || player
+    to.position = Number(s.position) || 0
+    to.shuffle = !!s.shuffle
+    to.repeat = ['off', 'all', 'one'].includes(s.repeat) ? s.repeat : 'off'
     player.replayGain = ['off', 'track', 'album', 'auto'].includes(s.replayGain) ? s.replayGain : 'auto'
-    if (Number.isFinite(Number(s.volume))) player.volume = Math.min(1, Math.max(0, Number(s.volume)))
-    order = player.shuffle ? shuffleOrder(player.queue.length, player.index) : []
+    if (Number.isFinite(Number(s.volume))) to.volume = Math.min(1, Math.max(0, Number(s.volume)))
+    order = to.shuffle ? shuffleOrder(player.queue.length, player.index) : []
     fillInfo(player.queue.slice(player.index))
   } catch {
     // ohne Stand: leer

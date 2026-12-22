@@ -97,6 +97,12 @@ export function visibleRows(entries, filter = 'all', expanded = new Set()) {
   return rows
 }
 
+// visibleSelection: von der Auswahl nur, was als Zeile zu sehen ist. Nach einem Filterwechsel oder
+// Zuklappen darf nichts Verborgenes mit kopiert oder gelöscht werden.
+export function visibleSelection(rows, selected) {
+  return rows.map((r) => r.entry).filter((e) => selected.has(e.path))
+}
+
 // summarize zählt die Dateien nach Status (Ordner zählen nicht, ihr Inhalt steht ohnehin da).
 export function summarize(entries) {
   const out = { same: 0, differs: 0, left: 0, right: 0 }

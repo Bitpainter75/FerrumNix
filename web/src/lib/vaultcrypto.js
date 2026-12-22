@@ -71,6 +71,7 @@ export const aad = {
 	shareGroup: (owner, id, version) => `fnx-vault|v1|share-group|${owner}|${id}|${version}`,
 	export: () => 'fnx-vault|v1|export',
 	sharePins: (uid) => `fnx-vault|v1|share-pins|${uid}|pins`,
+	draft: (uid) => `fnx-vault|v1|draft|${uid}`,
 	passkey: (uid, credentialId) => `fnx-vault|v1|vault-key|${uid}|passkey|${credentialId}`,
 	attachmentKey: (owner, itemId, attId) => `fnx-vault|v1|attachment-key|${owner}|${itemId}|${attId}`,
 	attachmentMeta: (owner, attId) => `fnx-vault|v1|attachment-meta|${owner}|${attId}`,

@@ -96,6 +96,13 @@
   // Massenbearbeitung: ausgewählte Dokumentnummern und der offene Dialog (Art der Aktion).
   let selected = $state(new Set())
   let bulkMode = $state(null)
+  // Die Dokumente, für die Dialog oder Rückfrage aufging. Die Auswahl kann inzwischen eine andere sein
+  // (Ablegen mehrerer wählt am Ende das nächste Dokument).
+  let bulkTargets = $state.raw([])
+  function openBulk(mode) {
+    bulkTargets = selectedDocs
+    bulkMode = mode
+  }
   let bulkResult = $state('')
   // svelte-ignore state_referenced_locally
   let sort = $state(docsSortDefault(inbox).sort)
@@ -520,10 +527,10 @@
 
   // Ausgewählte Dokumente ablegen (Detailleiste und Dialog). Was liegen bleibt, bleibt gewählt und
   // steht mit Grund über der Liste; sonst ist bei offener Detailleiste das nächste an der Reihe.
-  async function fileMany(fields) {
+  async function fileMany(fields, list = selectedDocs) {
     bulkMode = null
     error = ''
-    const docs = selectedDocs.filter((d) => d.status === 'inbox')
+    const docs = list.filter((d) => d.status === 'inbox')
     if (!docs.length) return
     await settleSaves()
     let res
@@ -654,7 +661,7 @@
 
   // Auswahl an die Detailleiste melden; ohne Auswahlmöglichkeit (Eingang als Karten) keine Leiste.
   $effect(() => {
-    onselection?.({ docs: selectedDocs, list: items, enabled: !inbox || layout === 'tiles', tiles: layout === 'tiles', bulk: (mode) => (bulkMode = mode), file: fileMany })
+    onselection?.({ docs: selectedDocs, list: items, enabled: !inbox || layout === 'tiles', tiles: layout === 'tiles', bulk: openBulk, file: (fields) => fileMany(fields) })
   })
   $effect(() => () => onselection?.(null))
 
@@ -667,11 +674,11 @@
     selected = allSelected ? new Set() : new Set(items.filter((d) => d.id).map((d) => d.id))
   }
 
-  async function runBulk(action, fields = {}) {
+  async function runBulk(action, fields = {}, list = selectedDocs) {
     bulkMode = null
-    const cleared = action === 'changeTags' && !fields.addTagIds.length ? emptied(selectedDocs, fields.removeTagIds) : []
+    const cleared = action === 'changeTags' && !fields.addTagIds.length ? emptied(list, fields.removeTagIds) : []
     try {
-      const res = await bulkDocs([...selected], action, fields)
+      const res = await bulkDocs(list.map((d) => d.id), action, fields)
       for (const id of cleared) skippedTagSuggestions.add(id)
       let msg = res.errors?.length
         ? t('docbulk.partial', { done: res.done, failed: res.errors.length })
@@ -707,8 +714,9 @@
   }
 
   async function bulkDelete() {
-    if (!(await askConfirm(t('docbulk.confirmDelete', { n: selected.size })))) return
-    runBulk('delete')
+    const list = selectedDocs
+    if (!(await askConfirm(t('docbulk.confirmDelete', { n: list.length })))) return
+    runBulk('delete', {}, list)
   }
 
   // Kontextmenü (Rechtsklick, auf dem Handy langes Drücken) mit denselben Aktionen wie
@@ -741,12 +749,12 @@
       if (ek) out.push({ icon: ek === 'pdf' ? 'pages' : 'crop', label: t(ek === 'pdf' ? 'pdf.edit' : 'image.edit'), action: () => oneditdoc?.(d) })
       out.push({ divider: true })
     }
-    if (anyInbox) out.push({ icon: 'check', label: t('docbulk.file'), action: () => (bulkMode = 'file') })
-    out.push({ icon: 'tag', label: t('docbulk.addTags'), action: () => (bulkMode = 'changeTags') })
-    out.push({ icon: 'users', label: t('docbulk.correspondent'), action: () => (bulkMode = 'setCorrespondent') })
-    if (docData.types.length) out.push({ icon: 'file', label: t('docbulk.docType'), action: () => (bulkMode = 'setDocType') })
-    out.push({ icon: 'calendar', label: t('docbulk.date'), action: () => (bulkMode = 'setDate') })
-    if (docData.storagePaths.length) out.push({ icon: 'folder', label: t('docbulk.storagePath'), action: () => (bulkMode = 'setStoragePath') })
+    if (anyInbox) out.push({ icon: 'check', label: t('docbulk.file'), action: () => openBulk('file') })
+    out.push({ icon: 'tag', label: t('docbulk.addTags'), action: () => openBulk('changeTags') })
+    out.push({ icon: 'users', label: t('docbulk.correspondent'), action: () => openBulk('setCorrespondent') })
+    if (docData.types.length) out.push({ icon: 'file', label: t('docbulk.docType'), action: () => openBulk('setDocType') })
+    out.push({ icon: 'calendar', label: t('docbulk.date'), action: () => openBulk('setDate') })
+    if (docData.storagePaths.length) out.push({ icon: 'folder', label: t('docbulk.storagePath'), action: () => openBulk('setStoragePath') })
     if (anyReprocess) out.push({ icon: 'refresh', label: t('docbulk.reprocess'), action: () => runBulk('reprocess') })
     if (anyWaiting) out.push({ icon: 'scan', label: t('docbulk.recognize'), action: () => runBulk('recognize') })
     out.push({ divider: true })
@@ -985,12 +993,12 @@
     {#if selectedDocs.length === 1}
       <button data-prio="1" title={t('files.open')} onclick={() => onopen?.(selectedDocs[0], items)}><Icon name="eye" size={16} /><span class="lbl">{t('files.open')}</span></button>
     {/if}
-    <button data-prio="2" title={t('docbulk.addTags')} onclick={() => (bulkMode = 'changeTags')}><Icon name="tag" size={16} /><span class="lbl">{t('docbulk.addTags')}</span></button>
-    <button data-prio="2" title={t('docbulk.correspondent')} onclick={() => (bulkMode = 'setCorrespondent')}><Icon name="users" size={16} /><span class="lbl">{t('docbulk.correspondent')}</span></button>
-    {#if docData.types.length}<button data-prio="3" title={t('docbulk.docType')} onclick={() => (bulkMode = 'setDocType')}><Icon name="file" size={16} /><span class="lbl">{t('docbulk.docType')}</span></button>{/if}
-    <button data-prio="3" title={t('docbulk.date')} onclick={() => (bulkMode = 'setDate')}><Icon name="calendar" size={16} /><span class="lbl">{t('docbulk.date')}</span></button>
-    {#if docData.storagePaths.length}<button data-prio="4" title={t('docbulk.storagePath')} onclick={() => (bulkMode = 'setStoragePath')}><Icon name="folder" size={16} /><span class="lbl">{t('docbulk.storagePath')}</span></button>{/if}
-    {#if anyInbox}<button data-prio="1" title={t('docbulk.file')} onclick={() => (bulkMode = 'file')}><Icon name="check" size={16} /><span class="lbl">{t('docbulk.file')}</span></button>{/if}
+    <button data-prio="2" title={t('docbulk.addTags')} onclick={() => openBulk('changeTags')}><Icon name="tag" size={16} /><span class="lbl">{t('docbulk.addTags')}</span></button>
+    <button data-prio="2" title={t('docbulk.correspondent')} onclick={() => openBulk('setCorrespondent')}><Icon name="users" size={16} /><span class="lbl">{t('docbulk.correspondent')}</span></button>
+    {#if docData.types.length}<button data-prio="3" title={t('docbulk.docType')} onclick={() => openBulk('setDocType')}><Icon name="file" size={16} /><span class="lbl">{t('docbulk.docType')}</span></button>{/if}
+    <button data-prio="3" title={t('docbulk.date')} onclick={() => openBulk('setDate')}><Icon name="calendar" size={16} /><span class="lbl">{t('docbulk.date')}</span></button>
+    {#if docData.storagePaths.length}<button data-prio="4" title={t('docbulk.storagePath')} onclick={() => openBulk('setStoragePath')}><Icon name="folder" size={16} /><span class="lbl">{t('docbulk.storagePath')}</span></button>{/if}
+    {#if anyInbox}<button data-prio="1" title={t('docbulk.file')} onclick={() => openBulk('file')}><Icon name="check" size={16} /><span class="lbl">{t('docbulk.file')}</span></button>{/if}
     {#if anyReprocess}<button data-prio="5" title={t('docbulk.reprocessHint')} onclick={() => runBulk('reprocess')}><Icon name="refresh" size={16} /><span class="lbl">{t('docbulk.reprocess')}</span></button>{/if}
     {#if anyWaiting}<button data-prio="4" title={t('docs.recognizeHint')} onclick={() => runBulk('recognize')}><Icon name="scan" size={16} /><span class="lbl">{t('docbulk.recognize')}</span></button>{/if}
     {#if selectedDocs.length === 1 && canShareLinks() && (selectedDocs[0].level || 0) >= 2}<button data-prio="3" title={t('share.action')} onclick={() => (sharing = selectedDocs[0])}><Icon name="share" size={16} /><span class="lbl">{t('share.action')}</span></button>{/if}
@@ -1045,7 +1053,7 @@
 {/if}
 
 {#if bulkMode}
-  <BulkDialog mode={bulkMode} docs={selectedDocs} {areas} onclose={() => (bulkMode = null)} onapply={(fields) => (bulkMode === 'file' ? fileMany(fields) : runBulk(bulkMode, fields))} />
+  <BulkDialog mode={bulkMode} docs={bulkTargets} {areas} onclose={() => (bulkMode = null)} onapply={(fields) => (bulkMode === 'file' ? fileMany(fields, bulkTargets) : runBulk(bulkMode, fields, bulkTargets))} />
 {/if}
 
 <style>

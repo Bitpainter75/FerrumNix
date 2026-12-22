@@ -372,3 +372,9 @@ export function formatDay(sec, locale) {
   if (Number.isNaN(d.getTime())) return ''
   return d.toLocaleDateString(locale, { dateStyle: 'medium' })
 }
+
+// refreshedValue: Feld des Dialogs nach "Neu laden". Übernommen wird der neue Wert nur, wenn das
+// Feld noch dem gespeicherten Stand entsprach.
+export function refreshedValue(input, saved, fetched) {
+  return (input || '').trim() === (saved || '').trim() ? fetched || '' : input
+}

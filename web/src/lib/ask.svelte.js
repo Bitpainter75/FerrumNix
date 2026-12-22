@@ -41,6 +41,12 @@ export function askText(message, initial = '', { password = false, code = false,
   return open({ kind: 'text', message, initial, password, code, details, okLabel })
 }
 
+// dismissAsk bricht eine offene Frage ab (etwa wenn der Passwort-Tresor sperrt und die Frage einen
+// Eintrag nennt).
+export function dismissAsk() {
+  if (current) answer(cancelValue(current))
+}
+
 // answer schließt die Frage mit dem Ergebnis.
 export function answer(value) {
   const c = current

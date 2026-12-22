@@ -41,6 +41,10 @@
   let note = $state('')
   let error = $state('')
   let saving = $state(false)
+  // Schlagworte, wie gewählt, solange sie noch gespeichert werden: ein zweites baut darauf auf, nicht
+  // auf dem alten Stand des Dokuments.
+  let wantedTags = $state.raw(null)
+  let tagIds = $derived(wantedTags ?? doc?.tagIds ?? [])
 
   let canWrite = $derived(doc && doc.level >= 2)
   // Zieht ein Speicherpfad das Dokument beim Speichern woanders hin, zeigt die Leiste den neuen
@@ -57,6 +61,7 @@
     const key = loadKey
     untrack(() => {
       doc = null
+      wantedTags = null
       error = ''
       expanded = false
     })
@@ -145,15 +150,19 @@
   // Vorschläge für ein Dokument im Eingang. Titel, Korrespondent, Datum und Typ stehen schon in den
   // Feldern; offen sind nur Schlagworte und Speicherpfad.
   let inInbox = $derived(filing && doc?.status === 'inbox' && canWrite)
-  let tagSug = $derived(inInbox ? openTagSuggestion(doc, skippedTagSuggestions.has(doc.id)) : { ids: [], auto: false })
+  let tagSug = $derived(inInbox ? openTagSuggestion({ ...doc, tagIds }, skippedTagSuggestions.has(doc.id)) : { ids: [], auto: false })
   let sugKnown = $derived(tagSug.ids.filter((x) => docData.tags.some((y) => y.id === x)))
   function setTags(ids) {
     // Von Hand geleert heißt: keine, auch nicht die vorgeschlagenen. Kommt eins dazu, solange der
     // Vorschlag von selbst gilt, bleibt er dabei (wie auf der Eingangskarte).
     if (inInbox && !ids.length) skippedTagSuggestions.add(doc.id)
-    save({ tagIds: tagSug.auto && ids.length ? [...new Set([...tagSug.ids, ...ids])] : ids })
+    saveTags(tagSug.auto && ids.length ? [...new Set([...tagSug.ids, ...ids])] : ids)
   }
-  let autoSP = $derived(inInbox ? autoStoragePath({ ...doc, storagePathId: 0 }, doc.correspondentId, tagSug.auto ? tagSug.ids : doc.tagIds, docData, doc.docTypeId) : 0)
+  function saveTags(ids) {
+    wantedTags = ids
+    save({ tagIds: ids }).then(() => wantedTags === ids && (wantedTags = null))
+  }
+  let autoSP = $derived(inInbox ? autoStoragePath({ ...doc, storagePathId: 0 }, doc.correspondentId, tagSug.auto ? tagSug.ids : tagIds, docData, doc.docTypeId) : 0)
   let sugSP = $derived(inInbox && doc.suggestion?.storagePathId !== doc.storagePathId ? storagePathName(docData.storagePaths, doc.suggestion?.storagePathId) : '')
 
   // Wechselt die Auswahl, solange der Cursor noch in Titel oder Notiz steht, geht die
@@ -201,13 +210,13 @@
     {#if inInbox && doc.date && doc.suggestion?.date === doc.date}<p class="dim small under">{t(doc.suggestion.dateFromFile ? 'docs.dateFromFile' : 'docs.dateDetected', { date: formatDocDate(doc.date) })}</p>{/if}
     <div class="field">
       <span class="lbl">{t('docs.tags')}</span>
-      <TagPicker value={doc.tagIds} disabled={!canWrite} onchange={setTags} />
+      <TagPicker value={tagIds} disabled={!canWrite} onchange={setTags} />
       {#if sugKnown.length}
         <div class="sug">
           <span>{t('docs.suggested')}:</span>
           <TagChips ids={sugKnown} small />
           <span class="sug-do">
-            <button class="link" data-write onclick={() => save({ tagIds: [...(doc.tagIds || []), ...sugKnown] })}><Icon name="check" size={14} />{t('docs.takeSuggestion')}</button>
+            <button class="link" data-write onclick={() => saveTags([...tagIds, ...sugKnown])}><Icon name="check" size={14} />{t('docs.takeSuggestion')}</button>
             <button class="link" onclick={() => skippedTagSuggestions.add(doc.id)}><Icon name="close" size={14} />{t('docs.dropSuggestion')}</button>
           </span>
           {#if tagSug.auto}<p class="small">{t('docs.suggestedTagsHint')}</p>{/if}

@@ -1,3 +1,19 @@
+<script module>
+  import { t, errorText } from '../../lib/i18n.js'
+  import { formatBytes } from '../../lib/format.js'
+  import { vault } from '../../lib/vaultstore.svelte.js'
+
+  // problemText: warum sich ein Anhang nicht hochladen ließ, mit den Grenzen des Servers.
+  export function problemText(err) {
+    const c = err?.code
+    const limit = err?.data?.limit
+    if (c === 'attachment_too_large') return t('vault.attTooLarge', { size: formatBytes(limit || vault.attachmentLimits.maxFile) })
+    if (c === 'too_many_attachments') return t('vault.attTooMany', { n: vault.attachmentLimits.maxPerItem })
+    if (c === 'attachment_quota') return t('vault.attQuota', { size: formatBytes(vault.attachmentLimits.quota) })
+    return errorText(err)
+  }
+</script>
+
 <script>
   // Anhänge eines Eintrags: Liste mit Größe, Ansehen (Bilder und PDF im Betrachter über eine
   // blob:-Adresse), Herunterladen, Löschen (nur der Besitzer), Hinzufügen per Knopf, Kamera
@@ -5,14 +21,13 @@
   // (vaultstore.svelte.js); der Server sieht nur Geheimtext.
   // Ohne item (neuer Eintrag im Dialog) sammelt die Liste Dateien in pending; der Dialog lädt sie
   // nach dem Speichern hoch.
+  import { onDestroy } from 'svelte'
   import Icon from '../Icon.svelte'
   import Viewer from '../files/Viewer.svelte'
   import ContextMenu from '../files/ContextMenu.svelte'
   import { longpress } from '../files/press.js'
-  import { t, errorText } from '../../lib/i18n.js'
-  import { formatBytes } from '../../lib/format.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
-  import { vault, uploadAttachment, attachmentBlob, deleteAttachment, attachmentProblem } from '../../lib/vaultstore.svelte.js'
+  import { uploadAttachment, attachmentBlob, deleteAttachment, attachmentProblem } from '../../lib/vaultstore.svelte.js'
 
   let { item = null, editable = false, pending = $bindable([]), compact = false } = $props()
 
@@ -26,15 +41,6 @@
   let fileInput = $state()
   let camInput = $state()
   const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
-
-  function problemText(err) {
-    const c = err?.code
-    const limit = err?.data?.limit
-    if (c === 'attachment_too_large') return t('vault.attTooLarge', { size: formatBytes(limit || vault.attachmentLimits.maxFile) })
-    if (c === 'too_many_attachments') return t('vault.attTooMany', { n: vault.attachmentLimits.maxPerItem })
-    if (c === 'attachment_quota') return t('vault.attQuota', { size: formatBytes(vault.attachmentLimits.quota) })
-    return errorText(err)
-  }
 
   async function add(files) {
     error = ''
@@ -134,6 +140,9 @@
       busy = ''
     }
   }
+
+  // Sperrt der Tresor, verschwindet die Liste: die entschlüsselte Datei gleich mit vergessen.
+  onDestroy(closeViewer)
 
   function closeViewer() {
     if (viewer?.url) URL.revokeObjectURL(viewer.url)

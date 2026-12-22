@@ -669,12 +669,14 @@
     }
   }
 
+  // Das Postfach steht vor Rückfrage und Abrufen fest: UIDs gelten nur dort.
   async function move(to, list = targets(), copy = false) {
     if (!list.length) return
+    const acc = account
     try {
-      for (const [f, uids] of byFolder(list)) await moveMessages(account, f, uids, to, copy)
+      for (const [f, uids] of byFolder(list)) await moveMessages(acc, f, uids, to, copy)
       if (!copy) removeFromList(list)
-      loadFolders(account)
+      loadFolders(acc)
     } catch (err) {
       error = errorText(err)
     }
@@ -682,12 +684,13 @@
 
   async function remove(list = targets()) {
     if (!list.length) return
+    const acc = account
     const inTrash = current?.special === 'trash'
     if (inTrash && !(await askConfirm(t('mailclient.deleteForever', { n: list.length }), { danger: true }))) return
     try {
-      for (const [f, uids] of byFolder(list)) await deleteMessages(account, f, uids)
+      for (const [f, uids] of byFolder(list)) await deleteMessages(acc, f, uids)
       removeFromList(list)
-      loadFolders(account)
+      loadFolders(acc)
     } catch (err) {
       error = errorText(err)
     }

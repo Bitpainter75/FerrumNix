@@ -28,7 +28,7 @@
   import { useSectionSearch } from '../../lib/searchstore.svelte.js'
   import { listnav } from '../../lib/listnav.js'
   import { panelStyle } from '../../lib/panels.svelte.js'
-  import { askConfirm, askText } from '../../lib/ask.svelte.js'
+  import { askConfirm, askText, dismissAsk } from '../../lib/ask.svelte.js'
   import { matches, sortItems, allTags, counts, initial, CATEGORIES, quickCopyKey } from '../../lib/vault.js'
   import { isEditable } from '../../lib/listnav.js'
   import { totpCode } from '../../lib/totp.js'
@@ -37,6 +37,7 @@
     vault,
     loadVaultState,
     lockVault,
+    takeDraft,
     reloadAll,
     deleteItem,
     moveItem,
@@ -56,7 +57,7 @@
   let filter = $state({ cat: 'all' })
   let q = $state('')
   let selectedId = $state('')
-  let editing = $state(null) // {item} oder {type}
+  let editing = $state(null) // {item}, {type} oder {draft} (Eingaben von vor dem Sperren)
   let sharing = $state(null) // {kind, targetId, name}
   let confirming = $state(false) // Empfänger bestätigen
   let recoveryText = $state('')
@@ -89,6 +90,24 @@
   })
 
   $effect(() => useSectionSearch('vault', () => t('search.in', { area: t('vault.title') }), (v) => (q = v)))
+
+  // Sperrt der Tresor, darf nichts Entschlüsseltes stehen bleiben: Dialoge, Menüs und Rückfragen
+  // schließen. Eingaben eines offenen Eintrags kommen nach dem Entsperren wieder.
+  let wasOpen = false
+  $effect(() => {
+    if (unlocked) {
+      wasOpen = true
+      takeDraft().then((d) => {
+        if (d && unlocked) editing = { item: vault.items.find((i) => i.id === d.id), draft: d }
+      })
+      return
+    }
+    if (!wasOpen) return
+    wasOpen = false
+    editing = sharing = ctx = gctx = null
+    confirming = false
+    dismissAsk()
+  })
 
   function pick(f) {
     filter = f
@@ -270,19 +289,21 @@
     ctx = { x: e?.clientX || null, y: e?.clientY || null, item: it }
   }
 
-  let ctxItems = $derived(ctx ? [
-    ...(canCopy(ctx.item, 'username') ? [{ icon: 'copy-user', label: t('vault.copyUsername'), action: () => quickCopy(ctx.item, 'username') }] : []),
-    ...(canCopy(ctx.item, 'password') ? [{ icon: 'password', label: t('vault.copyPassword'), action: () => quickCopy(ctx.item, 'password') }] : []),
-    ...(canCopy(ctx.item, 'totp') ? [{ icon: 'copy-code', label: t('vault.copyCode'), action: () => quickCopy(ctx.item, 'totp') }] : []),
+  // it festhalten: das Menü schließt (ctx = null), bevor die Aktion läuft.
+  const itemActions = (it) => [
+    ...(canCopy(it, 'username') ? [{ icon: 'copy-user', label: t('vault.copyUsername'), action: () => quickCopy(it, 'username') }] : []),
+    ...(canCopy(it, 'password') ? [{ icon: 'password', label: t('vault.copyPassword'), action: () => quickCopy(it, 'password') }] : []),
+    ...(canCopy(it, 'totp') ? [{ icon: 'copy-code', label: t('vault.copyCode'), action: () => quickCopy(it, 'totp') }] : []),
     { divider: true },
-    ...(ctx.item.own
+    ...(it.own
       ? [
-          { icon: 'edit', label: t('vault.edit'), action: () => (editing = { item: ctx.item }) },
-          { icon: 'copy', label: t('vault.duplicate'), action: () => duplicate(ctx.item) },
-          { icon: 'trash', label: t('vault.delete'), danger: true, action: () => remove(ctx.item) }
+          { icon: 'edit', label: t('vault.edit'), action: () => (editing = { item: it }) },
+          { icon: 'copy', label: t('vault.duplicate'), action: () => duplicate(it) },
+          { icon: 'trash', label: t('vault.delete'), danger: true, action: () => remove(it) }
         ]
-      : ctx.item.broken ? [] : [{ icon: 'copy', label: t('vault.copyToMine'), action: () => duplicate(ctx.item) }])
-  ] : [])
+      : it.broken ? [] : [{ icon: 'copy', label: t('vault.copyToMine'), action: () => duplicate(it) }])
+  ]
+  let ctxItems = $derived(ctx ? itemActions(ctx.item) : [])
 
   function sharedOf(kind, id) {
     return vault.shares.some((s) => s.kind === kind && s.targetId === id)
@@ -457,29 +478,30 @@
   {/if}
 </AppFrame>
 
-{#if editing}
+{#if editing && unlocked}
   <ItemDialog
     item={editing.item || null}
     type={editing.type || 'login'}
+    draft={editing.draft || null}
     groupId={ownGroup?.id || ''}
     onsaved={(it) => { editing = null; selectedId = it.id }}
     onclose={() => (editing = null)}
   />
 {/if}
 
-{#if ctx}
+{#if ctx && unlocked}
   <ContextMenu x={ctx.x} y={ctx.y} title={ctx.item.entry.title || t('vault.untitled')} items={ctxItems} onclose={() => (ctx = null)} />
 {/if}
 
-{#if gctx}
+{#if gctx && unlocked}
   <ContextMenu x={gctx.x} y={gctx.y} title={gctx.title} items={gctx.items} onclose={() => (gctx = null)} />
 {/if}
 
-{#if sharing}
+{#if sharing && unlocked}
   <ShareDialog kind={sharing.kind} targetId={sharing.targetId} name={sharing.name} onclose={() => (sharing = null)} />
 {/if}
 
-{#if confirming}
+{#if confirming && unlocked}
   <ConfirmRecipientsDialog onclose={() => (confirming = false)} />
 {/if}
 

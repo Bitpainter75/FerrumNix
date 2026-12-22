@@ -54,6 +54,8 @@
   let annotations = $state([])
   let resume = $state(null)
   let selection = $state(null) // { cfi, text }
+  let markError = $state('') // Speichern eines Lesezeichens, einer Markierung oder Notiz gescheitert
+  let noteDraft = $state(null) // {id, text}: Notiz, die sich nicht speichern ließ
   let editing = $state(null) // Nummer der Markierung, deren Notiz offen ist
   let query = $state('')
   let results = $state([])
@@ -366,6 +368,7 @@
 
   async function toggleBookmark() {
     if (!location) return
+    markError = ''
     try {
       if (bookmarkHere) {
         await removeAnnotation(bookmarkHere)
@@ -373,7 +376,7 @@
         await addAnnotation({ kind: 'bookmark', location, excerpt: chapter || title })
       }
     } catch (err) {
-      error = errorText(err)
+      markError = errorText(err)
     }
   }
 
@@ -381,12 +384,13 @@
     const sel = selection
     selection = null
     if (!sel) return
+    markError = ''
     try {
       const a = await addAnnotation({ kind: 'highlight', location: sel.cfi, color, excerpt: sel.text })
       view?.addAnnotation({ value: a.location, color: a.color })
       view?.deselect()
     } catch (err) {
-      error = errorText(err)
+      markError = errorText(err)
     }
   }
 
@@ -398,12 +402,29 @@
 
   async function changeAnnotation(a, fields) {
     if (a.id < 0) return
+    markError = ''
     try {
       const saved = await updateAnnotation(a.id, fields)
       annotations = annotations.map((x) => (x.id === a.id ? saved : x))
       if (fields.color && a.kind === 'highlight') view?.addAnnotation({ value: saved.location, color: saved.color })
+      if (fields.note !== undefined) noteDraft = null
     } catch (err) {
-      error = errorText(err)
+      markError = errorText(err)
+      // Der Text der Notiz bleibt im offenen Feld stehen.
+      if (fields.note !== undefined) {
+        noteDraft = { id: a.id, text: fields.note }
+        editing = a.id
+      }
+    }
+  }
+
+  // dropAnnotation: Löschen aus der Liste, mit Meldung, wenn es scheitert.
+  async function dropAnnotation(a) {
+    markError = ''
+    try {
+      await removeAnnotation(a)
+    } catch (err) {
+      markError = errorText(err)
     }
   }
 
@@ -422,7 +443,7 @@
       }
     }
     items.push({ divider: true }, { icon: 'note', label: t('books.note'), action: () => (editing = editing === a.id ? null : a.id) })
-    items.push({ divider: true }, { icon: 'trash', label: t('books.delete'), danger: true, action: () => removeAnnotation(a) })
+    items.push({ divider: true }, { icon: 'trash', label: t('books.delete'), danger: true, action: () => dropAnnotation(a) })
     ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : a.excerpt || t('books.bookmark'), items }
   }
 
@@ -532,10 +553,10 @@
                     {/if}
                     <span class="grow"></span>
                     <button class="plain small" onclick={() => (editing = editing === a.id ? null : a.id)}>{t('books.note')}</button>
-                    <button class="plain small danger-text" onclick={() => removeAnnotation(a)} aria-label={t('books.delete')}><Icon name="trash" size={16} /></button>
+                    <button class="plain small danger-text" onclick={() => dropAnnotation(a)} aria-label={t('books.delete')}><Icon name="trash" size={16} /></button>
                   </div>
                   {#if editing === a.id}
-                    <textarea rows="3" value={a.note} placeholder={t('books.notePlaceholder')} onblur={(e) => e.currentTarget.value !== a.note && changeAnnotation(a, { note: e.currentTarget.value })}></textarea>
+                    <textarea rows="3" value={noteDraft?.id === a.id ? noteDraft.text : a.note} placeholder={t('books.notePlaceholder')} onblur={(e) => e.currentTarget.value !== a.note && changeAnnotation(a, { note: e.currentTarget.value })}></textarea>
                   {/if}
                 </li>
               {/each}
@@ -609,6 +630,7 @@
     <div class="page">
       {#if status === 'loading'}<p class="state dim">{t('books.loading')}</p>{/if}
       {#if status === 'error'}<p class="state error">{error}</p>{/if}
+      {#if markError}<button class="mark-error error" role="alert" onclick={() => (markError = '')}>{markError}</button>{/if}
       <div class="frame" bind:this={frame}></div>
       {#if status === 'ready' && settings.flow === 'paginated'}
         <button class="turn left" onclick={() => view?.goLeft()} aria-label={t('books.previous')}><Icon name="chevron-left" size={28} /></button>
@@ -982,5 +1004,15 @@
     .turn {
       width: 18%;
     }
+  }
+  .mark-error {
+    position: absolute;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    z-index: 3;
+    max-width: 90%;
+    background: var(--card);
+    border: 1px solid currentColor;
   }
 </style>

@@ -44,7 +44,10 @@
   const init = untrack(() => item)
 
   const editing = init.id > 0
-  const readOnly = !!init.readOnly
+  // Nach einer Warnung ist der Termin schon gespeichert (oder gelöscht): dann nur noch schließen,
+  // ein zweites Speichern legte einen neuen Termin doppelt an.
+  let savedWithWarning = $state(false)
+  let readOnly = $derived(!!init.readOnly || savedWithWarning)
   const isTodo = init.kind === 'todo'
   let lang = $derived(currentLanguage())
 
@@ -65,7 +68,6 @@
   let sendInvites = $state(!!init.inviteAccount)
   // Freigabelink zum verknüpften Dokument in der Einladung (der Server legt ihn an und merkt ihn).
   let shareDoc = $state(!!init.inviteShareDoc)
-  let savedWithWarning = $state(false)
   let completed = $state(!!init.completed)
   let priority = $state(init.priority || 0)
   let doc = $state(init.doc)
@@ -138,7 +140,7 @@
               accountId: Number(inviteAccount),
               send: true,
               shareDoc: shareDoc && canShareLinks() && !!doc && !doc.missing,
-              linkBase: typeof location === 'undefined' ? '' : location.origin,
+              linkBase: window.location.origin,
             }
           : null,
       completed,
@@ -430,7 +432,7 @@
       {#if editing && !readOnly}
         <button class="left danger-text" type="button" onclick={remove} disabled={busy}><Icon name="trash" size={16} /> {t('calendar.delete')}</button>
       {/if}
-      <button type="button" onclick={close}>{readOnly || savedWithWarning ? t('calendar.close') : t('calendar.cancel')}</button>
+      <button type="button" onclick={close}>{readOnly ? t('calendar.close') : t('calendar.cancel')}</button>
       {#if !readOnly}<button class="accent" type="submit" form="ev-form" disabled={busy}>{t('calendar.save')}</button>{/if}
     {/if}
   {/snippet}

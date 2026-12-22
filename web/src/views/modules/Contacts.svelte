@@ -249,9 +249,11 @@
 
   async function remove() {
     if (!selected) return
-    if (!(await askConfirm(t('contacts.deleteConfirm', { name: selected.name }), { danger: true }))) return
+    // Während der Rückfrage kann ein noch laufender Abruf einen anderen Kontakt zeigen.
+    const { id, name } = selected
+    if (!(await askConfirm(t('contacts.deleteConfirm', { name }), { danger: true }))) return
     try {
-      await deleteContact(selected.id)
+      await deleteContact(id)
       // Ein noch laufender Abruf (schnelles Blättern) darf den gelöschten nicht wieder zeigen.
       openSeq++
       selected = null

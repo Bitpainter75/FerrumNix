@@ -41,13 +41,15 @@
   })
 
   async function load() {
+    const at = area + ':' + path
     error = ''
     try {
       const [list, now] = await Promise.all([listVersions(area, path), get(`/m/files/textof?${new URLSearchParams({ area: String(area), path })}`)])
+      if (at !== area + ':' + path) return
       versions = list
       cur = now
     } catch (err) {
-      error = errorText(err)
+      if (at === area + ':' + path) error = errorText(err)
     }
   }
 
@@ -135,17 +137,21 @@
     }
   })
 
+  async function mayDiscard() {
+    return !textRef?.dirtyAny?.() || askConfirm(t('editor.discard'), { danger: true })
+  }
+
   async function mayLeaveText() {
-    if (!textRef?.dirtyAny?.()) return true
-    if (!(await askConfirm(t('editor.discard'), { danger: true }))) return false
-    textRef.discard()
+    if (!(await mayDiscard())) return false
+    textRef?.discard?.()
     return true
   }
 
-  async function choose(which, value) {
-    const ref = value === CURRENT ? CURRENT : Number(value)
+  async function choose(which, select) {
+    const ref = select.value === CURRENT ? CURRENT : Number(select.value)
     if (!(await mayLeaveText())) {
-      generation++
+      // Nur die Auswahl zurück: der Editor mit den Änderungen bleibt stehen.
+      select.value = String(refOf(which))
       return
     }
     const next = { ...sides, [which]: ref }
@@ -160,7 +166,8 @@
 
   // Ganze Version zurückholen: der aktuelle Stand bleibt als Version erhalten.
   async function restore(id) {
-    if (!(await mayLeaveText())) return
+    // Verworfen wird erst mit dem Neuaufbau nach dem Zurückholen; scheitert es, bleibt alles stehen.
+    if (!(await mayDiscard())) return
     if (!(await askConfirm(t('versions.restoreConfirm'), { okLabel: t('history.restore') }))) return
     busy = true
     error = ''
@@ -213,7 +220,7 @@
      zurückholen. -->
 {#snippet head(which)}
   {@const ref = refOf(which)}
-  <select class="pick" value={String(ref)} onchange={(e) => choose(which, e.currentTarget.value)} aria-label={t(which === 'left' ? 'compare.left' : 'compare.right')}>
+  <select class="pick" value={String(ref)} onchange={(e) => choose(which, e.currentTarget)} aria-label={t(which === 'left' ? 'compare.left' : 'compare.right')}>
     <option value={CURRENT}>{t('versions.current')}</option>
     {#each versions as v (v.id)}
       <option value={String(v.id)}>{labelOf(v.id)}</option>
