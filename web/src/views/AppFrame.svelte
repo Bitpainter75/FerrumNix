@@ -2,7 +2,7 @@
   // Rahmen jeder Seite: links die Leiste (auf dem Handy als ausklappbare Schublade), oben die
   // Kopfleiste mit dem Werkzeugteil der Seite, rechts Hinweise, Erscheinungsbild, Verwaltung und
   // Konto.
-  import { lockVault } from '../lib/vaultstore.svelte.js'
+  import { forgetVault } from '../lib/vaultstore.svelte.js'
   import { headerbar, topbarContent } from '../lib/headerbar.svelte.js'
   import Resizer from './Resizer.svelte'
   import { panelWidth } from '../lib/panels.svelte.js'
@@ -115,7 +115,7 @@
     clearSections()
     await saveAndClose()
     await forgetAll().catch(() => {})
-    lockVault()
+    forgetVault()
     clearAppBadge()
     await post('/logout').catch(() => {})
     onLogout()

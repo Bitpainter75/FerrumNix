@@ -155,7 +155,8 @@ async function openSession(raw, material) {
 	vault.status = 'unlocked'
 	vault.state = { ...vault.state, hasKeyPair: true }
 	startAutolock()
-	await reloadAll()
+	session.ready = reloadAll()
+	await session.ready
 	maintenance().catch(() => {})
 }
 
@@ -197,6 +198,7 @@ export async function unlockWithRecovery(text, password, code) {
 }
 
 export function lockVault() {
+	keepDraft()
 	session = null
 	cachedMaterial = null
 	stopAutolock()
@@ -208,6 +210,58 @@ export function lockVault() {
 	vault.attachments = {}
 	vault.confirmations = []
 	if (vault.status === 'unlocked') vault.status = 'locked'
+}
+
+// forgetVault: beim Abmelden sperren und auch den verschlüsselten Entwurf vergessen.
+export function forgetVault() {
+	lockVault()
+	draft = null
+}
+
+// --- Entwurf über das Sperren hinweg ---
+
+// Sperrt der Tresor, während ein Eintrag bearbeitet wird, schließt der Dialog. Seine Eingaben
+// bleiben mit dem Tresor-Schlüssel verschlüsselt im Speicher dieser Seite (sonst nirgends) und
+// kommen nach dem Entsperren wieder.
+let draftSource = null
+let draft = null // {uid, sealed: Promise}
+
+// holdDraft meldet den offenen Dialog an; read liefert seine Eingaben oder null ohne Änderungen.
+export function holdDraft(read) {
+	draftSource = read
+	return () => {
+		if (draftSource === read) draftSource = null
+	}
+}
+
+function keepDraft() {
+	const value = session ? draftSource?.() : null
+	draftSource = null
+	if (!value) return
+	const { uid, vaultKey } = session
+	draft = { uid, sealed: sealJSON(vaultKey, value, aad.draft(uid)).catch(() => null) }
+}
+
+// dropDraft: der Eintrag wurde doch noch gespeichert, während der Tresor sperrte.
+export function dropDraft() {
+	draft = null
+}
+
+// takeDraft liefert den Entwurf nach dem Entsperren genau einmal, sonst null.
+export async function takeDraft() {
+	const s = session
+	const d = draft
+	if (!s || !d) return null
+	await s.ready?.catch(() => {})
+	const sealed = await d.sealed
+	if (session !== s || draft !== d) return null
+	draft = null
+	if (d.uid !== s.uid || !sealed) return null
+	try {
+		return await openJSON(s.vaultKey, sealed, aad.draft(d.uid))
+	} catch {
+		return null // anderer Tresor (vom Administrator zurückgesetzt)
+	}
 }
 
 // --- Automatisches Sperren ---
@@ -358,9 +412,16 @@ async function wrapFor(s, groupId, id, ik) {
 
 // --- Einträge ---
 
-// saveItem legt an (ohne id) oder ändert. Bei Änderungen kommt ein geändertes Kennwort in den
-// Verlauf. Liefert den neuen Stand.
-export async function saveItem({ id, type, groupId = '', entry }) {
+// itemBase: der Stand, auf dem eine Bearbeitung beginnt. Lädt der Tresor währenddessen neu, zählt
+// beim Speichern weiter dieser Stand, sonst überschriebe man fremde Änderungen ohne Hinweis.
+export function itemBase(id) {
+	const cur = vault.items.find((i) => i.id === id)
+	return cur ? { revision: cur.revision, sealed: session?.sealed.get(id) } : null
+}
+
+// saveItem legt an (ohne id) oder ändert (from: Stand beim Öffnen, sonst der aktuelle). Bei
+// Änderungen kommt ein geändertes Kennwort in den Verlauf. Liefert den neuen Stand.
+export async function saveItem({ id, type, groupId = '', entry, from = null }) {
 	const s = requireSession()
 	if (!id) {
 		const nid = newId()
@@ -374,7 +435,7 @@ export async function saveItem({ id, type, groupId = '', entry }) {
 		s.itemKeys.set(nid, ik)
 		s.sealed.set(nid, data)
 		const item = { id: nid, ownerId: s.uid, own: true, groupId, type, revision: res.revision, createdAt: res.createdAt, updatedAt: res.updatedAt, entry: e }
-		vault.items = [...vault.items, item]
+		if (session === s) vault.items = [...vault.items, item]
 		return item
 	}
 	const cur = vault.items.find((i) => i.id === id)
@@ -384,13 +445,14 @@ export async function saveItem({ id, type, groupId = '', entry }) {
 	let e = normalizeEntry(entry, cur.type)
 	if (cur.type === 'login') e = withHistory(cur.entry, e)
 	const data = await encryptItem(ik, s.uid, id, e)
-	let revision = cur.revision
+	const known = from || itemBase(id)
+	let revision = known.revision
 	const res = await withFreshKeys(
 		async () => api('PUT', `${base}/items/${encodeURIComponent(id)}`, { groupId, type: cur.type, ...(await wrapFor(s, groupId, id, ik)), data, revision }),
 		async (err) => {
 			// Hat ein anderes Gerät nur den Gruppenschlüssel erneuert, ist der Inhalt noch derselbe:
 			// auf dem neuen Stand noch einmal. Hat es den Eintrag geändert, bleibt es beim Konflikt.
-			revision = rebasedRevision(err, s.sealed.get(id))
+			revision = rebasedRevision(err, known.sealed)
 			await refreshGroups(s)
 		}
 	)
@@ -414,22 +476,40 @@ export async function deleteItem(id) {
 // importEntries legt viele Einträge an (je Anfrage höchstens 500). Anhänge kommen als Base64
 // (verschlüsselter Export von FerrumNix, data) oder als Bytes (KeePass, bytes); was die Grenzen
 // des Servers überschreitet oder scheitert, zählt failed statt den Import abzubrechen.
-// Ergebnis {n, attachments, failed}.
-export async function importEntries(list, groupId = '', onprogress) {
+// Ergebnis {n, attachments, failed}. state (newImport) merkt sich, was fertig ist: nach einem
+// Abbruch setzt ein neuer Aufruf mit demselben state dort fort, statt Einträge doppelt anzulegen.
+export function newImport() {
+	return { ids: [], tried: false, files: new Map(), attachments: 0, failed: 0 }
+}
+
+export async function importEntries(list, groupId = '', onprogress, state = newImport()) {
 	const s = requireSession()
 	let done = 0
+	// Auch was der Server angenommen hat, dessen Antwort aber verloren ging, zählt als fertig.
+	const present = new Set(state.tried ? (await get(base + '/items')).items.map((i) => i.id) : [])
+	state.tried = true
 	// Anhänge aus einem verschlüsselten Export von FerrumNix: nach dem Anlegen hochladen.
 	const withFiles = []
 	for (let i = 0; i < list.length; i += 200) {
 		const chunk = list.slice(i, i + 200)
+		// Nummern bleiben über einen neuen Versuch hinweg gleich.
+		chunk.forEach((x, j) => {
+			state.ids[i + j] ||= newId()
+			if (x.attachments?.length) withFiles.push({ id: state.ids[i + j], files: x.attachments })
+		})
+		touch()
+		if (present.has(state.ids[i])) {
+			done += chunk.length
+			onprogress?.(done)
+			continue
+		}
 		const sealed = []
-		for (const x of chunk) {
-			const nid = newId()
+		for (const [j, x] of chunk.entries()) {
+			const nid = state.ids[i + j]
 			const ik = newRawKey()
 			const e = normalizeEntry(x.entry, x.type)
 			sealed.push({ id: nid, groupId, type: x.type, data: await encryptItem(ik, s.uid, nid, e) })
 			s.itemKeys.set(nid, ik)
-			if (x.attachments?.length) withFiles.push({ id: nid, files: x.attachments })
 		}
 		// Alle oder keiner: nach einer Erneuerung des Gruppenschlüssels den ganzen Teil neu verpacken.
 		await withFreshKeys(
@@ -443,23 +523,30 @@ export async function importEntries(list, groupId = '', onprogress) {
 		done += chunk.length
 		onprogress?.(done)
 	}
-	let attachments = 0
-	let failed = 0
+	if (state.files.size) await loadAttachments()
 	for (const w of withFiles) {
-		for (const f of w.files) {
+		for (const [k, f] of w.files.entries()) {
+			const key = `${w.id}/${k}`
+			let up = state.files.get(key)
+			if (!up) state.files.set(key, (up = { id: newId(), done: false }))
+			if (up.done) continue
+			touch()
 			try {
-				const bytes = f.bytes instanceof Uint8Array ? f.bytes : base64ToBytes(f.data || '')
-				await uploadAttachmentBytes(w.id, bytes, { name: f.name, type: f.type })
-				attachments++
+				if (!vault.attachments[w.id]?.some((a) => a.id === up.id)) {
+					const bytes = f.bytes instanceof Uint8Array ? f.bytes : base64ToBytes(f.data || '')
+					await uploadAttachmentBytes(w.id, bytes, { name: f.name, type: f.type }, undefined, up.id)
+				}
+				state.attachments++
 			} catch (err) {
-				// Ohne Verbindung hilft Weitermachen nicht.
-				if (err?.code === 'server_unreachable') throw err
-				failed++
+				// Ohne Verbindung oder mit gesperrtem Tresor hilft Weitermachen nicht.
+				if (err?.code === 'server_unreachable' || err?.code === 'vault_locked') throw err
+				state.failed++
 			}
+			up.done = true
 		}
 	}
 	await reloadAll()
-	return { n: done, attachments, failed }
+	return { n: done, attachments: state.attachments, failed: state.failed }
 }
 
 // --- Gruppen ---
@@ -1044,7 +1131,7 @@ function sendAttachment(itemId, attId, enc, onProgress) {
 }
 
 // uploadAttachmentBytes verschlüsselt und lädt einen Anhang zu einem eigenen Eintrag hoch.
-export async function uploadAttachmentBytes(itemId, bytes, info, onProgress) {
+export async function uploadAttachmentBytes(itemId, bytes, info, onProgress, attId = newId()) {
 	const s = requireSession()
 	const problem = attachmentProblem(itemId, bytes.length)
 	if (problem) {
@@ -1054,7 +1141,6 @@ export async function uploadAttachmentBytes(itemId, bytes, info, onProgress) {
 	}
 	const ik = s.itemKeys.get(itemId)
 	if (!ik) throw codeError('not_found')
-	const attId = newId()
 	const enc = await encryptAttachment(ik, s.uid, itemId, attId, bytes, info)
 	const res = await sendAttachment(itemId, attId, enc, onProgress)
 	const att = { id: attId, itemId, ownerId: s.uid, own: true, createdAt: res.createdAt, stored: res.size, keyWrap: enc.keyWrap, name: info.name || '', type: info.type || '', size: bytes.length }

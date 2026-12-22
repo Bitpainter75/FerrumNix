@@ -1,32 +1,34 @@
 <script>
   // Einen Eintrag anlegen oder bearbeiten (Anmeldung oder sichere Notiz). Alles hier wird im
   // Browser verschlüsselt, bevor es gespeichert wird.
-  import { untrack } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import Dialog from '../files/Dialog.svelte'
   import Icon from '../Icon.svelte'
   import TotpField from './TotpField.svelte'
   import GeneratorPanel from './GeneratorPanel.svelte'
-  import AttachmentList from './AttachmentList.svelte'
+  import AttachmentList, { problemText } from './AttachmentList.svelte'
   import { t, errorText } from '../../lib/i18n.js'
   import { emptyEntry, normalizeEntry } from '../../lib/vault.js'
   import { strength } from '../../lib/passgen.js'
-  import { vault, saveItem, uploadAttachment } from '../../lib/vaultstore.svelte.js'
+  import { vault, saveItem, uploadAttachment, itemBase, isUnlocked, holdDraft, dropDraft } from '../../lib/vaultstore.svelte.js'
 
-  let { item = null, type: newType = 'login', groupId: newGroup = '', onsaved, onclose } = $props()
+  // draft: Eingaben von vor dem Sperren des Tresors (lib/vaultstore.svelte.js, takeDraft).
+  let { item = null, type: newType = 'login', groupId: newGroup = '', draft = null, onsaved, onclose } = $props()
 
   // Anfangswerte einmal beim Öffnen (der Dialog wird je Eintrag neu angelegt).
-  const init = untrack(() => ({
+  const init = untrack(() => draft ? { ...draft, groupId: vault.groups.some((g) => g.id === draft.groupId) ? draft.groupId : '' } : {
     type: item?.type || newType,
     entry: structuredClone($state.snapshot(item ? normalizeEntry(item.entry, item.type) : emptyEntry(newType))),
     groupId: item ? item.groupId || '' : newGroup,
-    id: item?.id || ''
-  }))
+    id: item?.id || '',
+    base: item ? itemBase(item.id) : null
+  })
   const type = init.type
   // Bearbeitet wird eine tiefe Kopie, damit Abbrechen nichts ändert.
   let e = $state(init.entry)
   let groupId = $state(init.groupId)
-  let urlsText = $state((init.entry.urls || []).join('\n'))
-  let tagsText = $state((init.entry.tags || []).join(', '))
+  let urlsText = $state(init.urlsText ?? (init.entry.urls || []).join('\n'))
+  let tagsText = $state(init.tagsText ?? (init.entry.tags || []).join(', '))
   // Kennwort immer verborgen, auch bei neuen Einträgen; sichtbar nur über das Auge.
   let showPw = $state(false)
   let showGen = $state(false)
@@ -35,6 +37,18 @@
   // Anhänge eines neuen Eintrags: erst nach dem Speichern hochgeladen (vorher gibt es keinen
   // Schlüssel des Eintrags).
   let pending = $state([])
+  // Nummer und Stand des Eintrags; ein neuer bekommt sie beim ersten Speichern, damit ein zweites
+  // (Anhang gescheitert) ihn ändert statt noch einen anzulegen.
+  let id = $state(init.id)
+  let base = init.base
+  let current = $derived(id ? vault.items.find((i) => i.id === id) || item : null)
+
+  const inputs = () => ({ entry: $state.snapshot(e), groupId, urlsText, tagsText })
+  let saved = draft ? '' : JSON.stringify(inputs())
+  onMount(() => holdDraft(() => {
+    if (!pending.length && JSON.stringify(inputs()) === saved) return null
+    return { ...inputs(), type, id, base, files: pending.length }
+  }))
 
   let pwStrength = $derived(type === 'login' && e.password ? strength(e.password) : null)
 
@@ -53,16 +67,29 @@
     error = ''
     try {
       const entry = { ...$state.snapshot(e), tags: tagsText.split(','), urls: urlsText.split(/\n/) }
-      const saved = await saveItem({ id: init.id, type, groupId, entry })
+      const now = JSON.stringify(inputs())
+      const it = await saveItem({ id, type, groupId, entry, from: base })
+      if (!isUnlocked()) {
+        dropDraft()
+        return
+      }
+      id = it.id
+      base = itemBase(id)
+      saved = now
+      // Was sich nicht hochladen ließ, bleibt stehen: der Dialog bleibt offen und sagt, warum.
+      const failed = []
+      let reason = null
       for (const f of pending) {
         try {
-          await uploadAttachment(saved.id, f)
+          await uploadAttachment(id, f)
         } catch (err) {
-          error = errorText(err)
+          failed.push(f)
+          reason = err
         }
       }
-      pending = []
-      onsaved?.(saved)
+      pending = failed
+      if (failed.length) error = t('vault.attNotUploaded', { n: failed.length, reason: problemText(reason) })
+      else onsaved?.(it)
     } catch (err) {
       error = err?.code === 'conflict' ? t('vault.conflict') : errorText(err)
     } finally {
@@ -71,8 +98,9 @@
   }
 </script>
 
-<Dialog title={init.id ? t('vault.editTitle') : type === 'note' ? t('vault.newNote') : t('vault.newLogin')} {onclose} wide>
+<Dialog title={id ? t('vault.editTitle') : type === 'note' ? t('vault.newNote') : t('vault.newLogin')} {onclose} wide>
   <form id="vault-item" onsubmit={save} class="form">
+    {#if draft}<p class="dim small">{t('vault.draftRestored')}{draft.files ? ' ' + t('vault.draftFiles') : ''}</p>{/if}
     <!-- svelte-ignore a11y_autofocus -->
     <label>{t('vault.fieldTitle')}<input bind:value={e.title} maxlength="500" required autofocus /></label>
     {#if type === 'login'}
@@ -121,7 +149,7 @@
     </div>
     <div class="field">
       <span class="lbl">{t('vault.attachments')}</span>
-      <AttachmentList item={init.id ? item : null} editable bind:pending />
+      <AttachmentList item={current} editable bind:pending />
     </div>
     {#if error}<p class="error">{error}</p>{/if}
   </form>

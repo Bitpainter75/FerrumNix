@@ -217,3 +217,67 @@ describe('group key renewed on another device', () => {
 		expect(await crypto.decryptGroupName(raw, 7, g.id, server.db.groups.get(g.id).name)).toBe('Familie')
 	}, 30000)
 })
+
+describe('editing across a lock and a reload', () => {
+	it('keeps the draft encrypted while locked and returns it once', async () => {
+		const a = await device()
+		await a.setupVault('kennwort')
+		a.holdDraft(() => ({ id: '', entry: login('Entwurf') }))
+		a.lockVault()
+		expect(a.vault.status).toBe('locked')
+		expect(await a.takeDraft()).toBe(null)
+		await a.unlockWithPassword('kennwort')
+		expect((await a.takeDraft()).entry.title).toBe('Entwurf')
+		expect(await a.takeDraft()).toBe(null)
+	}, 30000)
+
+	it('forgets it when signing out', async () => {
+		const a = await device()
+		await a.setupVault('kennwort')
+		a.holdDraft(() => ({ entry: login('Entwurf') }))
+		a.forgetVault()
+		await a.unlockWithPassword('kennwort')
+		expect(await a.takeDraft()).toBe(null)
+	}, 30000)
+
+	it('a reload during editing does not hide a change made elsewhere', async () => {
+		const { a, b, g, item } = await twoDevices()
+		const from = b.itemBase(item.id)
+		await a.saveItem({ id: item.id, type: 'login', groupId: g.id, entry: login('Von A') })
+		await b.reloadAll()
+		await expect(b.saveItem({ id: item.id, type: 'login', groupId: g.id, entry: login('Von B'), from })).rejects.toMatchObject({ code: 'conflict' })
+		expect(await freshTitles()).toEqual(['Von A'])
+	}, 30000)
+
+	it('a reload after only the key was renewed still saves', async () => {
+		const { a, b, g, item, rotate } = await twoDevices()
+		const from = b.itemBase(item.id)
+		await rotate(a)
+		await b.reloadAll()
+		await b.saveItem({ id: item.id, type: 'login', groupId: g.id, entry: login('Von B'), from })
+		expect(await freshTitles()).toEqual(['Von B'])
+	}, 30000)
+})
+
+describe('import continued after a failure', () => {
+	const list = Array.from({ length: 401 }, (_, i) => ({ type: 'login', entry: login('E' + i) }))
+
+	it('creates nothing twice, also when only the answer was lost', async () => {
+		const a = await device()
+		await a.setupVault('kennwort')
+		const state = a.newImport()
+		// Der zweite Teil kommt an, seine Antwort nicht.
+		let n = 0
+		vi.stubGlobal('fetch', async (url, init) => {
+			const res = await server.fetch(url, init)
+			if (url.endsWith('/items/batch') && ++n === 2) throw new TypeError('network')
+			return res
+		})
+		await expect(a.importEntries(list, '', undefined, state)).rejects.toMatchObject({ code: 'server_unreachable' })
+		expect(server.db.items.size).toBe(400)
+		const r = await a.importEntries(list, '', undefined, state)
+		expect(r.n).toBe(401)
+		expect(server.db.items.size).toBe(401)
+		expect(a.vault.items.some((i) => i.broken)).toBe(false)
+	}, 30000)
+})

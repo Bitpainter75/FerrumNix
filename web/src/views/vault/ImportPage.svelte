@@ -13,7 +13,7 @@
   import { parseMigration, parseOtpauth } from '../../lib/totp.js'
   import { decodeImage, cameraAvailable, imageFromTransfer } from '../../lib/qrscan.js'
   import { normalizeEntry } from '../../lib/vault.js'
-  import { vault, importEntries } from '../../lib/vaultstore.svelte.js'
+  import { vault, importEntries, newImport } from '../../lib/vaultstore.svelte.js'
 
   let fileInput = $state(null)
   let imgInput = $state(null)
@@ -22,6 +22,8 @@
   let exportPw = $state('')
   let groupId = $state('')
   let busy = $state(false)
+  // Fortschritt eines Imports je gelesener Liste: ein neuer Versuch macht dort weiter.
+  let started = { items: null, state: null }
   let progress = $state(0)
   let error = $state('')
   let done = $state('')
@@ -180,8 +182,9 @@
     busy = true
     error = ''
     progress = 0
+    if (started.items !== parsed.items) started = { items: parsed.items, state: newImport() }
     try {
-      const r = await importEntries($state.snapshot(parsed.items), groupId, (k) => (progress = k))
+      const r = await importEntries($state.snapshot(parsed.items), groupId, (k) => (progress = k), started.state)
       done = [t('vault.importDone', { n: r.n }), r.attachments ? t('vault.importAttachmentsDone', { n: r.attachments }) : '', r.failed ? t('vault.importAttachmentsFailed', { n: r.failed }) : ''].filter(Boolean).join(' ')
       parsed = null
       summary = []
