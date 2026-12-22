@@ -3,6 +3,8 @@ package calendar
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -268,56 +270,107 @@ func ruleString(r *Rule, allDay bool, loc *time.Location) string {
 	return strings.Join(parts, ";")
 }
 
-// parseRule übersetzt eine RRULE in die Form der Oberfläche; was sie nicht abbilden kann, wird
-// "custom" und bleibt beim Speichern unverändert.
+// parseRule übersetzt eine RRULE in die Form der Oberfläche. Was das Formular nicht genau so
+// wiedergeben kann, wird "custom" und bleibt beim Speichern unverändert.
 func parseRule(value string, loc *time.Location) *Rule {
+	custom := &Rule{Freq: "custom", Raw: value}
 	r := &Rule{Interval: 1}
-	known := true
-	for _, part := range strings.Split(value, ";") {
-		k, v, ok := strings.Cut(part, "=")
-		if !ok {
+	wkst := "MO"
+	seen := map[string]bool{}
+	for _, part := range strings.Split(strings.ToUpper(value), ";") {
+		if part == "" {
 			continue
 		}
-		switch strings.ToUpper(k) {
+		k, v, _ := strings.Cut(part, "=")
+		if seen[k] {
+			return custom
+		}
+		seen[k] = true
+		var err error
+		switch k {
 		case "FREQ":
-			switch strings.ToUpper(v) {
-			case "DAILY", "WEEKLY", "MONTHLY", "YEARLY":
-				r.Freq = strings.ToLower(v)
-			default:
-				known = false
-			}
+			r.Freq = strings.ToLower(v)
 		case "INTERVAL":
-			r.Interval, _ = strconv.Atoi(v)
+			r.Interval, err = positive(v)
 		case "BYDAY":
-			r.ByDay = strings.Split(strings.ToUpper(v), ",")
+			r.ByDay = strings.Split(v, ",")
 		case "BYMONTHDAY":
-			n, err := strconv.Atoi(v)
-			if err != nil || strings.Contains(v, ",") {
-				known = false
-			}
-			r.ByMonthDay = n
+			r.ByMonthDay, err = positive(v)
 		case "COUNT":
-			r.Count, _ = strconv.Atoi(v)
+			r.Count, err = positive(v)
 		case "UNTIL":
-			if t, err := time.Parse("20060102T150405Z", v); err == nil {
+			var t time.Time
+			if t, _, err = propTime(&ical.Prop{Value: v}, loc); err == nil {
 				r.Until = t.In(loc).Format("2006-01-02")
-			} else if t, err := time.ParseInLocation("20060102", v, loc); err == nil {
-				r.Until = t.Format("2006-01-02")
-			} else if t, err := time.ParseInLocation("20060102T150405", v, loc); err == nil {
-				r.Until = t.Format("2006-01-02")
 			}
 		case "WKST":
+			wkst = v
 		default:
-			known = false
+			return custom
+		}
+		if err != nil {
+			return custom
 		}
 	}
-	if r.Interval < 1 {
-		r.Interval = 1
+	if r.Count > 0 && r.Until != "" {
+		return custom
 	}
-	if !known || r.Freq == "" {
-		return &Rule{Freq: "custom", Raw: value}
+	switch r.Freq {
+	case "daily", "yearly":
+		if len(r.ByDay) > 0 || r.ByMonthDay != 0 {
+			return custom
+		}
+	case "weekly":
+		for _, d := range r.ByDay {
+			if !weekdays[d] {
+				return custom
+			}
+		}
+		// Der Wochenbeginn zählt nur, wenn mehrere Tage in jeder n-ten Woche liegen.
+		if r.ByMonthDay != 0 || wkst != "MO" && r.Interval > 1 && len(r.ByDay) > 1 {
+			return custom
+		}
+	case "monthly":
+		if len(r.ByDay) > 0 && (len(r.ByDay) > 1 || r.ByMonthDay != 0 || !formNth.MatchString(r.ByDay[0])) {
+			return custom
+		}
+	default:
+		return custom
 	}
 	return r
+}
+
+// formNth: der n-te Wochentag im Monat, wie ihn das Formular anbietet (erster bis vierter, letzter).
+var formNth = regexp.MustCompile(`^\+?([1-4]|-1)(MO|TU|WE|TH|FR|SA|SU)$`)
+
+func positive(v string) (int, error) {
+	n, err := strconv.Atoi(v)
+	if err == nil && n < 1 {
+		err = strconv.ErrRange
+	}
+	return n, err
+}
+
+// sameRule: zwei Wiederholungen der Oberfläche meinen dasselbe. Dann bleibt die gespeicherte
+// Regel wörtlich stehen.
+func sameRule(a, b *Rule) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	if a.Freq == "custom" || b.Freq == "custom" {
+		return a.Freq == b.Freq && a.Raw == b.Raw
+	}
+	days := func(r *Rule) []string { return slices.Sorted(slices.Values(r.ByDay)) }
+	return a.Freq == b.Freq && max(1, a.Interval) == max(1, b.Interval) && slices.Equal(days(a), days(b)) &&
+		a.ByMonthDay == b.ByMonthDay && a.Count == b.Count && a.Until == b.Until
+}
+
+// storedRule ist die Wiederholung eines Eintrags in der Form der Oberfläche, nil ohne RRULE.
+func (z zone) storedRule(c *ical.Component) *Rule {
+	if rp := c.Props.Get(ical.PropRecurrenceRule); rp != nil {
+		return parseRule(rp.Value, z.loc)
+	}
+	return nil
 }
 
 func setText(c *ical.Component, name, v string) {
@@ -331,10 +384,6 @@ func setText(c *ical.Component, name, v string) {
 // applyItem trägt die Eingabe in einen Eintrag ein. withRule: die Wiederholung gehört dazu
 // (beim Haupteintrag; nicht bei einem einzelnen Vorkommen).
 func (z zone) applyItem(cal *ical.Calendar, c *ical.Component, in Item, withRule bool, now time.Time) error {
-	setText(c, ical.PropSummary, in.Summary)
-	setText(c, ical.PropLocation, in.Location)
-	setText(c, ical.PropDescription, in.Description)
-
 	if c.Name == ical.CompToDo {
 		c.Props.Del(ical.PropDateTimeEnd)
 		if in.Start != "" {
@@ -380,39 +429,16 @@ func (z zone) applyItem(cal *ical.Calendar, c *ical.Component, in Item, withRule
 			c.Props.Del(ical.PropPriority)
 		}
 	} else {
-		start, err := z.parseItemTime(in.Start, in.AllDay)
+		start, end, err := z.itemTimes(in)
 		if err != nil {
-			return errInvalid("invalid_time")
-		}
-		end := start
-		if in.End != "" {
-			end, err = z.parseItemTime(in.End, in.AllDay)
-			if err != nil {
-				return errInvalid("invalid_time")
-			}
-		}
-		if in.AllDay {
-			// End ist der letzte Tag einschließlich; in iCalendar zählt DTEND ausschließlich.
-			end = end.AddDate(0, 0, 1)
-			if !end.After(start) {
-				end = start.AddDate(0, 0, 1)
-			}
-		} else if end.Before(start) {
-			return errInvalid("end_before_start")
+			return err
 		}
 		c.Props.Del(ical.PropDuration)
 		z.setTime(cal, c, ical.PropDateTimeStart, start, in.AllDay)
 		z.setTime(cal, c, ical.PropDateTimeEnd, end, in.AllDay)
-		if s := strings.ToUpper(in.Status); s == "TENTATIVE" || s == "CONFIRMED" || s == "CANCELLED" {
-			c.Props.SetText(ical.PropStatus, s)
-		} else if in.Status == "" {
-			// Unverändert lassen.
-		} else {
-			c.Props.Del(ical.PropStatus)
-		}
 	}
 
-	if withRule {
+	if withRule && !sameRule(z.storedRule(c), in.Rule) {
 		c.Props.Del(ical.PropRecurrenceRule)
 		if in.Rule != nil {
 			p := ical.NewProp(ical.PropRecurrenceRule)
@@ -421,6 +447,46 @@ func (z zone) applyItem(cal *ical.Calendar, c *ical.Component, in Item, withRule
 		} else {
 			c.Props.Del(ical.PropExceptionDates)
 			c.Props.Del(ical.PropRecurrenceDates)
+		}
+	}
+	applyDetails(c, in, now)
+	return nil
+}
+
+// itemTimes sind Beginn und Ende der Eingabe eines Termins; ganztägig zählt das Ende wie in
+// iCalendar ausschließlich (in der Eingabe ist es der letzte Tag).
+func (z zone) itemTimes(in Item) (start, end time.Time, err error) {
+	if start, err = z.parseItemTime(in.Start, in.AllDay); err != nil {
+		return start, end, errInvalid("invalid_time")
+	}
+	end = start
+	if in.End != "" {
+		if end, err = z.parseItemTime(in.End, in.AllDay); err != nil {
+			return start, end, errInvalid("invalid_time")
+		}
+	}
+	if in.AllDay {
+		if end = end.AddDate(0, 0, 1); !end.After(start) {
+			end = start.AddDate(0, 0, 1)
+		}
+	} else if end.Before(start) {
+		return start, end, errInvalid("end_before_start")
+	}
+	return start, end, nil
+}
+
+// applyDetails trägt alles außer Zeiten und Wiederholung ein.
+func applyDetails(c *ical.Component, in Item, now time.Time) {
+	setText(c, ical.PropSummary, in.Summary)
+	setText(c, ical.PropLocation, in.Location)
+	setText(c, ical.PropDescription, in.Description)
+	if c.Name == ical.CompEvent {
+		if s := strings.ToUpper(in.Status); s == "TENTATIVE" || s == "CONFIRMED" || s == "CANCELLED" {
+			c.Props.SetText(ical.PropStatus, s)
+		} else if in.Status == "" {
+			// Unverändert lassen.
+		} else {
+			c.Props.Del(ical.PropStatus)
 		}
 	}
 
@@ -476,7 +542,6 @@ func (z zone) applyItem(cal *ical.Calendar, c *ical.Component, in Item, withRule
 		c.Props.Del(propDoc)
 	}
 	touch(c, now)
-	return nil
 }
 
 // touch setzt Zeitstempel und erhöht SEQUENCE, wie es RFC 5545 bei Änderungen verlangt.
@@ -570,8 +635,8 @@ func (z zone) itemFromComponent(c *ical.Component) (Item, error) {
 		}
 		in.End = z.formatItemTime(end, tm.allDay)
 	}
-	if rp := c.Props.Get(ical.PropRecurrenceRule); rp != nil {
-		in.Rule = parseRule(rp.Value, z.loc)
+	if c.Props.Get(ical.PropRecurrenceRule) != nil {
+		in.Rule = z.storedRule(c)
 		in.Recurring = true
 	} else if c.Props.Get(ical.PropRecurrenceDates) != nil {
 		in.Recurring = true
@@ -738,10 +803,11 @@ func (z zone) splitFollowing(cal *ical.Calendar, key int64, in Item, now time.Ti
 	if err != nil {
 		return nil, err
 	}
+	nm := master(next)
+	keepRule := sameRule(z.storedRule(nm), in.Rule)
 	endBefore(cal, key, z.loc)
 	touch(master(cal), now)
-	// Neuer Termin: nur der Haupteintrag, geänderte Vorkommen davor gehören zum alten.
-	nm := master(next)
+	// Neuer Termin: geänderte Vorkommen davor gehören zum alten.
 	removeOverridesFrom(next, 0, key-1, z.loc)
 	nm.Props.SetText(ical.PropUID, newUID())
 	nm.Props.Del(ical.PropSequence)
@@ -751,26 +817,13 @@ func (z zone) splitFollowing(cal *ical.Calendar, key int64, in Item, now time.Ti
 			c.Props.SetText(ical.PropUID, textProp(nm, ical.PropUID))
 		}
 	}
-	if in.Rule != nil && in.Rule.Count > 0 {
-		// Die Anzahl gilt für den neuen Termin ab hier.
-	} else if in.Rule != nil && in.Rule.Freq == "custom" {
-		in.Rule.Raw = stripCount(in.Rule.Raw)
+	if nm.Name == ical.CompToDo {
+		return next, z.applyItem(next, nm, in, true, now)
 	}
-	if err := z.applyItem(next, nm, in, true, now); err != nil {
+	if err := beginAt(nm, key, z.loc); err != nil {
 		return nil, err
 	}
-	return next, nil
-}
-
-func stripCount(rule string) string {
-	var parts []string
-	for _, part := range strings.Split(rule, ";") {
-		if k, _, _ := strings.Cut(part, "="); strings.EqualFold(k, "COUNT") {
-			continue
-		}
-		parts = append(parts, part)
-	}
-	return strings.Join(parts, ";")
+	return next, z.applySeries(next, key, in, keepRule, now)
 }
 
 // errInvalid ist ein Eingabefehler mit Code für die Oberfläche.

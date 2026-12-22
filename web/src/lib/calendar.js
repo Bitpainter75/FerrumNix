@@ -371,6 +371,42 @@ export function nthOfMonth(d) {
   return d.getDate() + 7 > last ? -1 : n
 }
 
+// ruleForm: die Felder des Dialogs zu einer Wiederholung.
+export function ruleForm(rule) {
+  return {
+    repeat: rule ? rule.freq : 'none',
+    interval: rule?.interval || 1,
+    byDay: weekdayOrder.filter((d) => rule?.byDay?.includes(d)),
+    monthlyMode: rule?.byDay?.length === 1 && rule.byDay[0].length > 2 ? 'nth' : 'day',
+    endMode: rule?.count ? 'count' : rule?.until ? 'until' : 'never',
+    count: rule?.count || 10,
+    until: rule?.until || '',
+  }
+}
+
+// buildRule: die Wiederholung aus den Feldern, bezogen auf den Tag des Beginns. "custom" bleibt
+// die gespeicherte Regel.
+export function buildRule(form, rule, startDay) {
+  if (form.repeat === 'none') return null
+  if (form.repeat === 'custom') return rule
+  const r = { freq: form.repeat, interval: Math.max(1, Number(form.interval) || 1) }
+  if (form.repeat === 'weekly' && form.byDay.length) r.byDay = weekdayOrder.filter((d) => form.byDay.includes(d))
+  if (form.repeat === 'monthly') {
+    if (form.monthlyMode === 'nth') r.byDay = [`${nthOfMonth(startDay)}${byDayCode(startDay)}`]
+    else r.byMonthDay = startDay.getDate()
+  }
+  if (form.endMode === 'count') r.count = Math.max(1, Number(form.count) || 1)
+  if (form.endMode === 'until' && form.until) r.until = form.until
+  return r
+}
+
+// ruleToSave: solange an den Feldern nichts geändert wurde, die gespeicherte Regel selbst. Der
+// Server lässt sie dann wörtlich stehen und nimmt sie mit, wenn sich der Tag verschiebt.
+export function ruleToSave(form, rule, startDay) {
+  const norm = (f) => JSON.stringify(Object.values({ ...f, interval: Number(f.interval), count: Number(f.count), byDay: weekdayOrder.filter((d) => f.byDay.includes(d)) }))
+  return rule && norm(form) === norm(ruleForm(rule)) ? rule : buildRule(form, rule, startDay)
+}
+
 // ruleText beschreibt eine Wiederholung in einem Satz.
 export function ruleText(rule, tr, lang) {
   if (!rule) return ''

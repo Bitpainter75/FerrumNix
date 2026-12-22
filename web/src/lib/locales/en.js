@@ -2807,6 +2807,7 @@ export default {
   'error.mail2pdf_missing': "The PDF conversion is missing on the server (Python and WeasyPrint).",
   'error.invalid_action': "This action does not fit the mail.",
   'error.invalid_invite_mailbox': "This mailbox cannot send invitations (SMTP missing).",
+  'error.series_day': "This repeat rule cannot be moved to another day. Change only this event or the repeat rule itself.",
   'error.not_organizer': "You are not the organizer of this event and cannot send invitations.",
   'error.invites_unavailable': "Invitations by mail are not available.",
   'error.invalid_invite': "The invitation cannot be read.",
