@@ -154,7 +154,7 @@ export function useDevice(server, playerId, name = '') {
   player.remote = { server: Number(server), playerId, name }
   player.remoteTrack = null
   player.playing = false
-  setRemoteControl(control)
+  setRemoteControl(control, saved)
   saveTarget(player.remote)
   remoteState.error = ''
   startPolling()

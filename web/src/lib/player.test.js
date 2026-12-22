@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { player, loadState, stateBody, enqueue, moveQueue, toggleEnabled, removeAt, clearQueue, openFull, closeFull, goMini, goBar, setSaver, playList, closePlayer, saveAndClose } from './player.svelte.js'
+import { player, loadState, stateBody, enqueue, moveQueue, toggleEnabled, removeAt, clearQueue, openFull, closeFull, goMini, goBar, setSaver, playList, closePlayer, saveAndClose, setRemoteControl, togglePlay } from './player.svelte.js'
 
 describe('player state', () => {
   it('loads a remembered state without playing', async () => {
@@ -91,5 +91,32 @@ describe('signing out', () => {
     expect(player.queue).toHaveLength(1)
     expect(player.position).toBe(12)
     clearQueue()
+  })
+})
+
+describe('player with a Lyrion device', () => {
+  const one = { queue: [{ area: 1, path: 'a.mp3' }, { area: 1, path: 'b.mp3' }], index: 0, position: 12, volume: 0.3, repeat: 'all' }
+
+  it('keeps saving the own position and volume', async () => {
+    closePlayer()
+    await loadState(async () => one)
+    const own = { position: player.position, duration: 0, volume: player.volume, shuffle: false, repeat: player.repeat }
+    setRemoteControl({ detach() {} }, own)
+    Object.assign(player, { position: 99, volume: 0.9, repeat: 'one' })
+    expect(stateBody()).toMatchObject({ position: 12, volume: 0.3, repeat: 'all' })
+    setRemoteControl(null)
+    closePlayer()
+  })
+
+  it('a state arriving after the device was chosen belongs to the browser', async () => {
+    closePlayer()
+    const own = { position: 0, duration: 0, volume: 0.8, shuffle: false, repeat: 'off' }
+    setRemoteControl({ detach() {} }, own)
+    player.volume = 0.9
+    await loadState(async () => one)
+    expect(player.volume).toBe(0.9)
+    expect(own).toMatchObject({ position: 12, volume: 0.3, repeat: 'all' })
+    setRemoteControl(null)
+    closePlayer()
   })
 })
