@@ -79,6 +79,7 @@
   // PDF (wenn der Server die Werkzeuge hat) bzw. Bild bearbeiten, über das Recht am Dokument.
   let pdfOk = $state(false)
   let editingPages = $state(false)
+  let storedBeside = false // der offene PDF-Editor hat Dateien daneben gespeichert
   let editKind = $derived(docEditKind(doc, pdfOk))
   pdfTools().then((r) => (pdfOk = !!r.available))
 
@@ -299,11 +300,17 @@
     name={doc.path.split('/').pop()}
     mtime={doc.mtime || 0}
     doc={doc.id}
-    onclose={() => (editingPages = false)}
+    onclose={() => {
+      editingPages = false
+      if (storedBeside) onchanged?.()
+      storedBeside = false
+    }}
     ondone={() => {
       editingPages = false
+      storedBeside = false
       onchanged?.()
     }}
+    onstored={() => (storedBeside = true)}
   />
 {:else if editingPages && editKind === 'image'}
   <ImageEditor

@@ -24,8 +24,9 @@
   } from '../../lib/pdf.js'
 
   // doc: Nummer eines Dokuments (Sicht Dokumente); dann gilt für die geöffnete Datei das Recht am
-  // Dokument statt des Ordnerrechts (asDoc).
-  let { area, path, name, mtime = 0, doc = 0, onclose, ondone } = $props()
+  // Dokument statt des Ordnerrechts (asDoc). ondone(paths): das Dokument ist gespeichert, der
+  // Editor schließt; onstored(paths): neue Dateien daneben (Auswahl, Teile, Bilder), er bleibt offen.
+  let { area, path, name, mtime = 0, doc = 0, onclose, ondone, onstored } = $props()
 
   const A4 = { w: 595, h: 842 }
   const imageExt = /\.(jpe?g|png|tiff?|webp|gif|bmp)$/i
@@ -51,6 +52,7 @@
   let loading = $state(true)
   let busy = $state(false)
   let error = $state('')
+  let notice = $state('')
   // Bei Dokumenten ersetzt Speichern die Datei: das Dokument behält so seine Angaben.
   let mode = $state(untrack(() => (doc ? 'replace' : 'new')))
   let newName = $state('')
@@ -292,14 +294,12 @@
     picking = false
     error = ''
     const kind = isPdf(pName) ? 'pdf' : 'image'
-    const src = sources.length
     try {
-      let count = 1
-      if (kind === 'pdf') {
-        const info = await pdfInfo(pArea, pPath)
-        count = info.pages
-        if (info.sizes) rememberSizes(src, info.sizes)
-      }
+      const info = kind === 'pdf' ? await pdfInfo(pArea, pPath) : null
+      const count = info ? info.pages : 1
+      // Nummer erst nach dem Warten: inzwischen kann eine andere Datei dazugekommen sein.
+      const src = sources.length
+      if (info?.sizes) rememberSizes(src, info.sizes)
       sources = [...sources, { area: pArea, path: pPath, name: pName, kind, mtime: 0 }]
       const after = selList.length ? selList[selList.length - 1].id : null
       insertAfter(after, newPages(count, src, nextId(pages)))
@@ -350,11 +350,20 @@
     return sources.map((s) => ({ area: s.area, path: s.path }))
   }
 
-  async function run(list) {
+  function stored(paths) {
+    if (!paths.length) return
+    const more = paths.length > 1 ? ` (+${paths.length - 1})` : ''
+    notice = t('pdf.stored', { name: paths[0].split('/').pop() + more })
+    onstored?.(paths)
+  }
+
+  // whole: das ganze Dokument gespeichert. Sonst bleiben Änderungen und Verlauf im Editor.
+  async function run(list, whole = false) {
     busy = true
     error = ''
+    notice = ''
+    const paths = []
     try {
-      const paths = []
       for (const job of list) {
         let res
         if (kit) {
@@ -366,9 +375,12 @@
         }
         paths.push(res.path)
       }
-      hist = historyNew(hist.present)
-      ondone?.(paths)
+      if (whole) {
+        hist = historyNew(hist.present)
+        ondone?.(paths)
+      } else stored(paths)
     } catch (err) {
+      stored(paths)
       error = errorText(err)
     } finally {
       busy = false
@@ -381,7 +393,7 @@
       return
     }
     const target = mode === 'new' ? { mode: 'new', name: newName.trim() } : { mode: 'replace' }
-    run([{ pages, target, meta: metaDirty ? { ...meta } : null }])
+    run([{ pages, target, meta: metaDirty ? { ...meta } : null }], true)
   }
 
   function saveSelection() {
@@ -413,6 +425,7 @@
     const labels = list.map((p) => visible.indexOf(p) + 1)
     busy = true
     error = ''
+    notice = ''
     try {
       const res = await exportPdf(
         {
@@ -426,7 +439,7 @@
         doc,
       )
       exportOpen = false
-      ondone?.(res.paths)
+      stored(res.paths || [])
     } catch (err) {
       error = errorText(err)
     } finally {
@@ -594,6 +607,7 @@
     </div>
   {/if}
   {#if error}<p class="error">{error}</p>{/if}
+  {#if notice}<p class="dim" role="status">{notice}</p>{/if}
 
   {#snippet actions()}
     <div class="save">

@@ -871,9 +871,10 @@
   }
 
   // Nach Bearbeiten, Teilen oder Zusammenführen: Liste neu laden und die erste neue Datei wählen.
-  function pdfDone(paths) {
+  // keep: der Editor bleibt offen (Auswahl, Teile oder Bilder daneben gespeichert).
+  function pdfDone(paths, keep = false) {
     const wasDoc = !!dialog?.item?.docId
-    dialog = null
+    if (!keep) dialog = null
     if (wasDoc) window.dispatchEvent(new Event('fnx-docs-changed'))
     refresh()
     if (dualShown) refreshPanes()
@@ -2376,7 +2377,7 @@
 {:else if dialog?.kind === 'share'}
   <ShareDialog area={dialog.item.area} path={dialog.item.path} name={dialog.item.name} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === 'pdf'}
-  <PdfEditor area={dialog.item.area} path={dialog.item.path} name={dialog.item.name} mtime={dialog.item.mtime} doc={dialog.item.docId || 0} onclose={() => (dialog = null)} ondone={pdfDone} />
+  <PdfEditor area={dialog.item.area} path={dialog.item.path} name={dialog.item.name} mtime={dialog.item.mtime} doc={dialog.item.docId || 0} onclose={() => (dialog = null)} ondone={(paths) => pdfDone(paths)} onstored={(paths) => pdfDone(paths, true)} />
 {:else if dialog?.kind === 'image'}
   <ImageEditor area={dialog.item.area} path={dialog.item.path} name={dialog.item.name} mtime={dialog.item.mtime} doc={dialog.item.docId || 0} onclose={() => (dialog = null)} ondone={pdfDone} />
 {:else if dialog?.kind === 'pdfmerge'}
