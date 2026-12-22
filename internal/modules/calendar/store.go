@@ -274,21 +274,79 @@ func (m *Module) objectsOf(ctx context.Context, query string, args ...any) ([]ob
 // saveObject legt ein Objekt an (id 0) oder ersetzt es. ifMatch: erwartetes ETag (leer: egal).
 // Liefert das gespeicherte Objekt.
 func (m *Module) saveObject(ctx context.Context, calID, id int64, name string, cal *ical.Calendar, ifMatch string) (objectRow, error) {
-	data, err := encodeCalendar(cal)
+	e, err := m.encodeObject(cal)
 	if err != nil {
 		return objectRow{}, err
 	}
-	d, err := derive(cal, m.zone.loc)
-	if err != nil {
-		return objectRow{}, err
-	}
-	etag := etagOf(data)
-	now := m.now().Unix()
 	tx, err := m.db.BeginTx(ctx, nil)
 	if err != nil {
 		return objectRow{}, err
 	}
 	defer tx.Rollback()
+	if id, err = m.saveObjectTx(ctx, tx, calID, id, name, e, ifMatch); err != nil {
+		return objectRow{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return objectRow{}, err
+	}
+	return m.objectByID(ctx, id)
+}
+
+// saveSplit speichert eine geteilte Reihe ("dieses und folgende") in einem Schritt: den gekürzten
+// Termin o und den neuen ab dem Teilungstag. Einzeln gespeichert fehlten die folgenden Termine, wenn
+// nur das zweite scheitert.
+func (m *Module) saveSplit(ctx context.Context, o objectRow, cal, next *ical.Calendar) (saved, added objectRow, err error) {
+	first, err := m.encodeObject(cal)
+	if err != nil {
+		return saved, added, err
+	}
+	second, err := m.encodeObject(next)
+	if err != nil {
+		return saved, added, err
+	}
+	tx, err := m.db.BeginTx(ctx, nil)
+	if err != nil {
+		return saved, added, err
+	}
+	defer tx.Rollback()
+	if _, err = m.saveObjectTx(ctx, tx, o.CalendarID, o.ID, o.Name, first, o.ETag); err != nil {
+		return saved, added, err
+	}
+	id, err := m.saveObjectTx(ctx, tx, o.CalendarID, 0, "", second, "")
+	if err != nil {
+		return saved, added, err
+	}
+	if err = tx.Commit(); err != nil {
+		return saved, added, err
+	}
+	if saved, err = m.objectByID(ctx, o.ID); err != nil {
+		return saved, added, err
+	}
+	added, err = m.objectByID(ctx, id)
+	return saved, added, err
+}
+
+// encodedObject ist ein Kalenderobjekt, fertig zum Speichern.
+type encodedObject struct {
+	data []byte
+	derived
+}
+
+func (m *Module) encodeObject(cal *ical.Calendar) (encodedObject, error) {
+	data, err := encodeCalendar(cal)
+	if err != nil {
+		return encodedObject{}, err
+	}
+	d, err := derive(cal, m.zone.loc)
+	return encodedObject{data, d}, err
+}
+
+// saveObjectTx ist saveObject innerhalb einer Transaktion; Rückgabe ist die Nummer.
+func (m *Module) saveObjectTx(ctx context.Context, tx *sql.Tx, calID, id int64, name string, e encodedObject, ifMatch string) (int64, error) {
+	data, d := e.data, e.derived
+	etag := etagOf(data)
+	now := m.now().Unix()
+	var err error
 	if id == 0 {
 		if name == "" {
 			name = safeName(d.uid) + ".ics"
@@ -296,38 +354,33 @@ func (m *Module) saveObject(ctx context.Context, calID, id int64, name string, c
 		var exists int
 		tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM cal_objects WHERE calendar_id = ? AND (uid = ? OR name = ?)", calID, d.uid, name).Scan(&exists)
 		if exists > 0 {
-			return objectRow{}, apiError{status: 409, code: "uid_exists"}
+			return 0, apiError{status: 409, code: "uid_exists"}
 		}
 		if id, err = insertObject(ctx, tx, calID, name, data, etag, d, now); err != nil {
-			return objectRow{}, err
+			return 0, err
 		}
 	} else {
 		var cur, curUID, curKind string
 		if err := tx.QueryRowContext(ctx, "SELECT etag, uid, kind FROM cal_objects WHERE id = ? AND calendar_id = ?", id, calID).Scan(&cur, &curUID, &curKind); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
-				return objectRow{}, errNotFound
+				return 0, errNotFound
 			}
-			return objectRow{}, err
+			return 0, err
 		}
 		if ifMatch != "" && strings.Trim(ifMatch, `"`) != cur {
-			return objectRow{}, errConflict
+			return 0, errConflict
 		}
 		if curUID != d.uid {
-			return objectRow{}, errUIDMismatch
+			return 0, errUIDMismatch
 		}
 		if err := updateObject(ctx, tx, id, data, etag, d, now); err != nil {
-			return objectRow{}, err
+			return 0, err
 		}
 		// Gesendete Erinnerungen gelten für den alten Stand; nach einer Änderung neu bewerten,
 		// aber keine schon gesendete für denselben Zeitpunkt wiederholen (Schlüssel bleibt).
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE calendars SET ctag = ctag + 1 WHERE id = ?", calID); err != nil {
-		return objectRow{}, err
-	}
-	if err := tx.Commit(); err != nil {
-		return objectRow{}, err
-	}
-	return m.objectByID(ctx, id)
+	_, err = tx.ExecContext(ctx, "UPDATE calendars SET ctag = ctag + 1 WHERE id = ?", calID)
+	return id, err
 }
 
 // docColumns: ein Verweis mit Nummer braucht keinen Pfad.
