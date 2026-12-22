@@ -2,6 +2,7 @@ package watch
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -212,6 +213,11 @@ func (m *Module) checkRelease(ctx context.Context, w *Watch, opts checkOpts) err
 	cfg := w.Release
 	list, etag, err := m.fetchReleases(ctx, cfg.Repo, w.etag)
 	if errors.Is(err, errNotModified) {
+		if e, ok, err := m.openRelease(ctx, *w); err != nil {
+			return err
+		} else if ok {
+			m.checkSooner(w, e.Release)
+		}
 		return nil
 	}
 	if err != nil {
@@ -240,7 +246,7 @@ func (m *Module) checkRelease(ctx context.Context, w *Watch, opts checkOpts) err
 		fresh = []ghRelease{newest}
 	}
 	if len(fresh) == 0 {
-		return nil
+		return m.lateAssets(ctx, w, newest)
 	}
 	// Ältere zuerst in den Verlauf, damit der neueste oben steht.
 	var dlErr error
@@ -252,6 +258,7 @@ func (m *Module) checkRelease(ctx context.Context, w *Watch, opts checkOpts) err
 			markUnmatched(info, cfg.AssetPatterns)
 			noMatch = info.NoMatch
 			dlErr = m.downloadAssets(ctx, *w, r, info)
+			m.checkSooner(w, info)
 		}
 		summary := r.Tag
 		if r.Name != "" && r.Name != r.Tag {
@@ -278,6 +285,77 @@ func (m *Module) checkRelease(ctx context.Context, w *Watch, opts checkOpts) err
 	return dlErr
 }
 
+// Viele Projekte veröffentlichen einen Release und laden seine Dateien erst danach hoch. So lange nach
+// dem Bemerken bleibt er deshalb offen; fehlt noch etwas, wird auch bei langem Abstand mindestens alle
+// lateEvery nachgesehen.
+const (
+	lateWindow = 6 * time.Hour
+	lateEvery  = 30 * time.Minute
+)
+
+// openRelease liefert den Eintrag im Verlauf zum bekannten Release, solange er offen ist.
+func (m *Module) openRelease(ctx context.Context, w Watch) (Event, bool, error) {
+	if !w.Release.Download || len(w.Release.AssetPatterns) == 0 {
+		return Event{}, false, nil
+	}
+	e, err := scanEvent(m.db.QueryRowContext(ctx, `SELECT id, watch_id, at, kind, summary, data FROM watch_events
+		WHERE watch_id = ? AND kind = ? ORDER BY id DESC LIMIT 1`, w.ID, eventRelease), false)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Event{}, false, nil
+	}
+	if err != nil {
+		return Event{}, false, err
+	}
+	return e, e.Release != nil && e.Release.Tag == w.knownTag && m.now().Sub(time.Unix(e.At, 0)) < lateWindow, nil
+}
+
+// checkSooner zieht die nächste Prüfung vor, solange zum offenen Release Dateien fehlen.
+func (m *Module) checkSooner(w *Watch, info *ReleaseInfo) {
+	if len(info.Assets) == 0 || len(info.UnmatchedPatterns) > 0 {
+		w.NextCheck = min(w.NextCheck, m.now().Add(lateEvery).Unix())
+	}
+}
+
+// lateAssets lädt Dateien, die erst nach dem Bemerken des Releases dazukamen, und trägt sie in dessen
+// Eintrag im Verlauf nach. Einen zweiten Hinweis gibt es nicht; schon Geladenes und Gescheitertes
+// bleibt, wie es ist.
+func (m *Module) lateAssets(ctx context.Context, w *Watch, r ghRelease) error {
+	e, ok, err := m.openRelease(ctx, *w)
+	if err != nil || !ok {
+		return err
+	}
+	before := map[string]Asset{}
+	for _, a := range e.Release.Assets {
+		before[a.Name] = a
+	}
+	info := releaseInfo(r)
+	for i, a := range info.Assets {
+		if old, ok := before[a.Name]; ok {
+			info.Assets[i].Downloaded, info.Assets[i].Path, info.Assets[i].Error = old.Downloaded, old.Path, old.Error
+		}
+	}
+	markUnmatched(info, w.Release.AssetPatterns)
+	dlErr := m.downloadAssets(ctx, *w, r, info)
+	if ctx.Err() != nil {
+		// Beim Beenden abgebrochen: nach dem Start noch einmal versuchen, was hier scheiterte.
+		w.etag = ""
+		for i, a := range info.Assets {
+			if a.Error != before[a.Name].Error {
+				info.Assets[i].Error = ""
+			}
+		}
+	}
+	m.checkSooner(w, info)
+	data, err := json.Marshal(info)
+	if err != nil {
+		return err
+	}
+	if _, err := m.db.ExecContext(context.WithoutCancel(ctx), "UPDATE watch_events SET data = ? WHERE id = ?", string(data), e.ID); err != nil {
+		return err
+	}
+	return dlErr
+}
+
 // markUnmatched trägt in info ein, welche Muster nichts trafen und ob gar keine Datei passt.
 // Ein Release ohne Dateien ist kein Fall dafür.
 func markUnmatched(info *ReleaseInfo, patterns []string) {
@@ -292,14 +370,15 @@ func markUnmatched(info *ReleaseInfo, patterns []string) {
 	info.NoMatch = len(info.UnmatchedPatterns) == len(patterns)
 }
 
-// downloadAssets lädt die Dateien des Releases, die zu den Mustern passen, in den Zielordner.
+// downloadAssets lädt die Dateien des Releases, die zu den Mustern passen und noch kein Ergebnis in
+// info haben, in den Zielordner.
 // Ergebnis je Datei steht in info; ein Fehler wird am Lauf gemeldet, der Release gilt trotzdem
 // als bekannt.
 func (m *Module) downloadAssets(ctx context.Context, w Watch, r ghRelease, info *ReleaseInfo) error {
 	cfg := w.Release
 	var matched []int
 	for i, a := range r.Assets {
-		if matchAsset(cfg.AssetPatterns, a.Name) {
+		if done := info.Assets[i]; !done.Downloaded && done.Error == "" && matchAsset(cfg.AssetPatterns, a.Name) {
 			matched = append(matched, i)
 		}
 	}
