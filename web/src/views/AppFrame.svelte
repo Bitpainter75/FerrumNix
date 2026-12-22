@@ -16,6 +16,7 @@
   import { post } from '../lib/api.js'
   import { clearAppBadge } from '../lib/appbadge.js'
   import { navigate, route } from '../lib/router.svelte.js'
+  import { mayLeave } from '../lib/leaveguard.js'
   import { untrack } from 'svelte'
   import SearchField from './SearchField.svelte'
   import WorkbenchRail from './WorkbenchRail.svelte'
@@ -110,6 +111,7 @@
     const pending = pendingWrites()
     if (pending && !(await askConfirm(t('offline.logoutPending', { n: pending })))) return
     if (uploads.stats.active && !(await askConfirm(t('files.uploadLogout')))) return
+    if (!(await mayLeave())) return
     clearSections()
     await saveAndClose()
     await forgetAll().catch(() => {})

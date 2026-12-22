@@ -1,8 +1,10 @@
 // Ein kleiner Router über die History-API. Der Server liefert für jeden Pfad ohne Datei
 // index.html aus, die Adressen sind also auch nach einem Neuladen gültig.
 // Die Zerlegung der Pfade steht in routes.js, damit sie ohne Svelte testbar ist.
+import { tick } from 'svelte'
 import { parseRoute } from './routes.js'
 import { afterHistory } from './backlayer.js'
+import { hasUnsaved, holdPop, leaveGuards, mayLeave } from './leaveguard.js'
 
 // lastPath: die Adresse, zu der current gehört.
 let lastPath = typeof location === 'undefined' ? '/' : location.pathname + location.search
@@ -33,7 +35,23 @@ export const arrival = {
 // Bereich), damit die Zurück-Taste nicht wieder auf der Weiterleitung landet; die Art der Ankunft
 // bleibt. menu: aus der Navigation. keep: Wechsel innerhalb eines Bereichs, der seine Filter selbst
 // führt. Ohne Angabe ist es ein gezielter Link und zeigt sein Ziel ohne gemerkte Filter.
-export function navigate(path, { replace = false, menu = false, keep = false } = {}) {
+// Ungespeicherte Eingaben (lib/leaveguard.js) fragt navigate vorher ab, außer bei replace.
+export function navigate(path, opts = {}) {
+  if (opts.replace) return change(path, opts)
+  if (!hasUnsaved()) {
+    leaveGuards()
+    return change(path, opts)
+  }
+  mayLeave().then((ok) => ok && settled(() => change(path, opts)))
+}
+
+// settled: nach dem Schließen der Rückfrage, deren Verlaufseintrag erst dann wieder weg ist.
+async function settled(fn) {
+  await tick()
+  afterHistory(fn)
+}
+
+function change(path, { replace = false, menu = false, keep = false }) {
   // Schließt eine Ebene gerade (lib/backlayer.js), erst nach ihrem Zurückgehen, sonst nähme es den
   // neuen Eintrag wieder weg.
   afterHistory(() => {
@@ -53,8 +71,12 @@ if (typeof window !== 'undefined') {
     // Seite nicht und soll sie auch nicht neu laden.
     const now = location.pathname + location.search
     if (now === lastPath) return
+    if (holdPop(history, lastPath, settled)) return
     lastPath = now
     arrivedBy = { seq: arrivedBy.seq + 1, kind: 'pop' }
     current = parseRoute(now)
+  })
+  window.addEventListener('beforeunload', (e) => {
+    if (hasUnsaved()) e.preventDefault()
   })
 }

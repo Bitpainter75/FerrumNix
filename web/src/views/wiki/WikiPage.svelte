@@ -20,6 +20,7 @@
   import PageBar from '../PageBar.svelte'
   import { refreshWikis } from '../../lib/wikistore.svelte.js'
   import { navigate } from '../../lib/router.svelte.js'
+  import { mayLeave } from '../../lib/leaveguard.js'
   import { t, errorText, currentLanguage } from '../../lib/i18n.js'
   import { showInFolder } from '../../lib/reveal.js'
   import { post } from '../../lib/api.js'
@@ -61,7 +62,9 @@
 
   let source = $state('')
   let pageError = $state('')
-  let editing = $state(false)
+  // Seite, die gerade bearbeitet wird: der Editor gehört fest zu ihr und wird nie für eine andere
+  // Seite weiterverwendet.
+  let editPath = $state('')
   let links = $state([])
   let broken = $state([])
   let tocHidden = $state(false)
@@ -90,6 +93,7 @@
     }
     return home || all.find((n) => n.page)?.page || ''
   })
+  let editing = $derived(!!editPath && editPath === current)
   let trail = $derived(current ? trailTo(nodes, current) : [])
   let node = $derived(trail.length ? trail[trail.length - 1] : null)
   let title = $derived(node ? node.title : current === home ? homeTitle || wiki?.alias || '' : '')
@@ -207,11 +211,14 @@
     }
   }
 
-  function go(path) {
+  // go wechselt die Seite; ein offener Editor fragt bei ungespeicherten Änderungen vorher.
+  async function go(path) {
     drawer = false
-    editing = false
+    if (!(await mayLeave())) return false
+    editPath = ''
     navigate(path)
     window.scrollTo(0, 0)
+    return true
   }
 
   function select(n) {
@@ -296,7 +303,7 @@
       const tag = document.activeElement?.tagName
       if (tag !== 'INPUT' && tag !== 'TEXTAREA' && !document.activeElement?.isContentEditable) {
         e.preventDefault()
-        editing = true
+        editPath = current
       }
     }
   }
@@ -338,6 +345,9 @@
   }
 
   async function newPage(under = null, chapter = false) {
+    // Vor dem Anlegen: under kann die Seite sein, die gerade bearbeitet wird, und wird verschoben.
+    if (!(await mayLeave())) return
+    editPath = ''
     const name = await askText(chapter ? t('wiki.newChapterTitle') : t('wiki.newPageTitle'))
     if (!name?.trim()) return
     error = ''
@@ -353,14 +363,23 @@
       }
       await putText(wiki.areaId, target, `# ${name.trim()}\n\n`, '', true)
       await load()
-      go(wikiRoute(id, wiki.path, target))
-      editing = true
+      if (await go(wikiRoute(id, wiki.path, target))) editPath = target
     } catch (err) {
       error = errorText(err)
     }
   }
 
+  // closeEditorOf schließt den Editor (mit Rückfrage), wenn seine Seite n ist oder darunter liegt und
+  // gleich einen anderen Pfad bekommt oder verschwindet.
+  async function closeEditorOf(n) {
+    if (!editPath || (editPath !== n.page && editPath !== n.path && !editPath.startsWith(n.path + '/'))) return true
+    if (!(await mayLeave())) return false
+    editPath = ''
+    return true
+  }
+
   async function renameNode(n) {
+    if (!(await closeEditorOf(n))) return
     const name = await askText(t('wiki.renameFile'), n.name)
     if (!name?.trim() || name === n.name) return
     try {
@@ -373,6 +392,7 @@
 
   async function removeNode(n) {
     if (!(await askConfirm(t('wiki.deleteConfirm', { name: n.title }), { danger: true }))) return
+    if (!(await closeEditorOf(n))) return
     try {
       await post('/m/files/delete', { area: wiki.areaId, paths: [n.path] })
       await load()
@@ -423,6 +443,7 @@
         const destDir = where === 'into' ? target.path : parentPath(target.path)
         const name = n.name
         if (destDir !== parentPath(n.path)) {
+          if (!(await closeEditorOf(n))) return
           // Gleicher Name im Ziel: lieber sagen als still "Name (2)" anlegen, das die
           // Reihenfolge und Links überraschend ändert.
           if (childrenOf(destDir).some((c) => c.name.toLowerCase() === name.toLowerCase())) throw { code: 'exists' }
@@ -653,7 +674,7 @@
         <div class="tool-group card">
           {#if current && !editing && !subpage}
             <WidthMenu />
-            {#if canWrite}<button data-write onclick={() => (editing = true)} title={t('editor.edit') + ' (E)'}><Icon name="pen" size={18} /></button>{/if}
+            {#if canWrite}<button data-write onclick={() => (editPath = current)} title={t('editor.edit') + ' (E)'}><Icon name="pen" size={18} /></button>{/if}
             <button onclick={copyLink} title={t('wiki.copyLink')}><Icon name="link" size={18} /></button>
           {/if}
           {#if wiki}
@@ -697,18 +718,20 @@
       </div>
     {:else if editing && current}
       <div class="editwrap">
-        <Editor
-          inline
-          area={wiki.areaId}
-          path={current}
-          {canWrite}
-          {suggestLinks}
-          resolveImage={(url) => resolve(url, 'img')}
-          onclose={() => (editing = false)}
-          onsaved={() => load()}
-          onopenpath={(a, p) => go(wikiRoute(id, wiki.path, p))}
-          onversions={() => { const p = current; editing = false; navigate(versionsRoute(wiki.areaId, p)) }}
-        />
+        {#key editPath}
+          <Editor
+            inline
+            area={wiki.areaId}
+            path={editPath}
+            {canWrite}
+            {suggestLinks}
+            resolveImage={(url) => resolve(url, 'img')}
+            onclose={() => (editPath = '')}
+            onsaved={() => load()}
+            onopenpath={(a, p) => go(wikiRoute(id, wiki.path, p))}
+            onversions={() => { const p = editPath; editPath = ''; navigate(versionsRoute(wiki.areaId, p)) }}
+          />
+        {/key}
       </div>
     {:else if !current}
       <div class="emptypage">
