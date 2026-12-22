@@ -9,6 +9,7 @@
 - Security: updated libraries for unpacking CB7 comics; a prepared file could make FerrumNix use a lot of memory or stop.
 - Security: prepared CB7 comics and M4A files could stop the whole of FerrumNix, even if they only lay in a folder. Such files are now recognized and skipped.
 - Files: moving to another area no longer loses changes made in the meantime. Only what was copied and has not changed since is removed from the old place; whatever changed or was added stays there, and a message says so.
+- Files: the same applies when moving from a server into your files in the two-pane view; symbolic links on the server are no longer deleted along the way.
 - Mail: changing the sender while writing no longer touches the wrong mailbox. The old draft is removed from, and the answered mail is marked in, the mailbox it belongs to.
 - Mail: if a draft cannot be saved when closing, the compose window now stays open and says so instead of losing the text.
 - Passwords: entries saved on a device that did not yet know a renewed group key could become unreadable. The key is now refreshed automatically and the entry is saved correctly.

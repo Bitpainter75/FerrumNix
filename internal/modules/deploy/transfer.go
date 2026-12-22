@@ -98,6 +98,7 @@ type Transfer struct {
 type liveTransfer struct {
 	mu       sync.Mutex
 	t        Transfer
+	failed   int // alle Fehler, t.Errors ist begrenzt
 	userID   int64
 	cancel   context.CancelCauseFunc
 	bytes    atomic.Int64
@@ -118,10 +119,18 @@ func (lt *liveTransfer) touch() { lt.progress.Store(time.Now().UnixNano()) }
 func (lt *liveTransfer) addError(p string, err error) {
 	code := transferErrCode(err)
 	lt.mu.Lock()
+	lt.failed++
 	if len(lt.t.Errors) < maxTransferErrors {
 		lt.t.Errors = append(lt.t.Errors, itemError{Path: p, Error: code})
 	}
 	lt.mu.Unlock()
+}
+
+// failures zählt alle Fehler, auch die, die nicht mehr in die Liste passen.
+func (lt *liveTransfer) failures() int {
+	lt.mu.Lock()
+	defer lt.mu.Unlock()
+	return lt.failed
 }
 
 func (lt *liveTransfer) set(fn func(t *Transfer)) {
@@ -413,6 +422,13 @@ type transferRun struct {
 	u   auth.User
 	c   *sftp.Client
 	req transferReq
+	got []gotEntry // was vom laufenden Eintrag vom Server geholt ist, in der Reihenfolge des Holens
+}
+
+// gotEntry ist eine Datei oder ein Ordner auf dem Server, so wie sie beim Holen aussahen.
+type gotEntry struct {
+	path string
+	info os.FileInfo
 }
 
 // scan zählt Dateien und Bytes für den Fortschritt.
@@ -506,7 +522,8 @@ func (x *transferRun) walkRemote(ctx context.Context, root string, fn func(rel s
 // item überträgt einen Eintrag samt Inhalt; beim Verschieben wird die Quelle danach nur
 // entfernt, wenn alles darin geklappt hat.
 func (x *transferRun) item(ctx context.Context, p string) {
-	before := len(x.lt.snapshot().Errors)
+	before := x.lt.failures()
+	x.got = nil
 	var err error
 	var done bool
 	if x.req.Direction == dirDownload {
@@ -524,17 +541,68 @@ func (x *transferRun) item(ctx context.Context, p string) {
 		}
 		return
 	}
-	if !done || !x.req.Move || ctx.Err() != nil || len(x.lt.snapshot().Errors) != before {
+	if !done || !x.req.Move || ctx.Err() != nil || x.lt.failures() != before {
 		return
 	}
 	if x.req.Direction == dirDownload {
-		err = removeRemote(x.c, p)
+		err = x.removeGot(p)
 	} else {
 		err = x.m.local.TrashAs(ctx, x.u, x.req.Area, p)
 	}
 	if err != nil {
 		x.lt.addError(p, err)
 	}
+}
+
+// removeGot entfernt nach dem Verschieben vom Server dort nur, was geholt ist und noch so aussieht wie
+// dabei. Löschen ist auf dem Server endgültig: was sich inzwischen geändert hat, dazukam oder nie
+// mitkommt (Symlinks, unzulässige Namen), bleibt dort und wird gemeldet.
+func (x *transferRun) removeGot(p string) error {
+	if fi, err := x.c.Lstat(p); err != nil {
+		return err
+	} else if fi.Mode()&os.ModeSymlink != 0 {
+		return x.c.Remove(p) // nur der Verweis selbst, geholt ist sein Ziel
+	}
+	left := false
+	for i := len(x.got) - 1; i >= 0; i-- {
+		g := x.got[i]
+		now, err := x.c.Lstat(g.path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if g.info.IsDir() {
+			if !now.IsDir() {
+				left = true
+				continue
+			}
+			rest, err := x.c.ReadDir(g.path)
+			if err != nil {
+				return err
+			}
+			if len(rest) > 0 {
+				left = true
+				continue
+			}
+			if err := x.c.RemoveDirectory(g.path); err != nil {
+				return err
+			}
+			continue
+		}
+		if !now.Mode().IsRegular() || now.Size() != g.info.Size() || !now.ModTime().Equal(g.info.ModTime()) {
+			left = true
+			continue
+		}
+		if err := x.c.Remove(g.path); err != nil {
+			return err
+		}
+	}
+	if left {
+		return apiError{status: 409, code: "move_incomplete"}
+	}
+	return nil
 }
 
 func (x *transferRun) resolutionFor(key string) resolution {
@@ -587,7 +655,7 @@ func (x *transferRun) download(ctx context.Context, rp string) (bool, error) {
 		if mode == "keep" {
 			mode = ""
 		}
-		if err := x.downloadFile(ctx, rp, x.req.LocalDir, name, mode, newName); err != nil {
+		if err := x.downloadFile(ctx, rp, fi, x.req.LocalDir, name, mode, newName); err != nil {
 			return false, err
 		}
 		return true, nil
@@ -615,6 +683,7 @@ func (x *transferRun) download(ctx context.Context, rp string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	x.got = append(x.got, gotEntry{rp, fi})
 	err = x.walkRemote(ctx, rp, func(rel string, fi os.FileInfo) {
 		if ctx.Err() != nil {
 			return
@@ -625,9 +694,10 @@ func (x *transferRun) download(ctx context.Context, rp string) (bool, error) {
 			if _, err := x.m.local.MkdirAs(ctx, x.u, x.req.Area, joinLocal(created, dir), base, false); err != nil && !errors.Is(err, fs.ErrExist) {
 				x.lt.addError(rjoin(rp, rel), err)
 			}
+			x.got = append(x.got, gotEntry{rjoin(rp, rel), fi})
 			return
 		}
-		if err := x.downloadFile(ctx, rjoin(rp, rel), joinLocal(created, dir), base, "", ""); err != nil && ctx.Err() == nil {
+		if err := x.downloadFile(ctx, rjoin(rp, rel), fi, joinLocal(created, dir), base, "", ""); err != nil && ctx.Err() == nil {
 			x.lt.addError(rjoin(rp, rel), err)
 		}
 	})
@@ -637,8 +707,8 @@ func (x *transferRun) download(ctx context.Context, rp string) (bool, error) {
 	return true, nil
 }
 
-// downloadFile liest eine Datei vom Server als Strom in die Ablage.
-func (x *transferRun) downloadFile(ctx context.Context, rp, localDir, name, mode, newName string) error {
+// downloadFile liest eine Datei vom Server als Strom in die Ablage. info ist ihr Stand vor dem Öffnen.
+func (x *transferRun) downloadFile(ctx context.Context, rp string, info os.FileInfo, localDir, name, mode, newName string) error {
 	x.current(rp)
 	f, err := x.c.Open(rp)
 	if err != nil {
@@ -649,6 +719,7 @@ func (x *transferRun) downloadFile(ctx context.Context, rp, localDir, name, mode
 	if err != nil {
 		return err
 	}
+	x.got = append(x.got, gotEntry{rp, info})
 	x.fileDone(name)
 	return nil
 }

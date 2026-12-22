@@ -162,6 +162,7 @@ func (fakeSealer) Open(p, s string) (string, error) {
 type fakeLocal struct {
 	root     string
 	readOnly bool
+	onWrite  func(name string) // nach dem Lesen, vor dem Schreiben
 }
 
 func (l *fakeLocal) abs(p string) string { return filepath.Join(l.root, filepath.FromSlash(p)) }
@@ -219,6 +220,9 @@ func (l *fakeLocal) WriteFileResolved(_ context.Context, _ auth.User, _ int64, d
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return "", err
+	}
+	if l.onWrite != nil {
+		l.onWrite(name)
 	}
 	p := joinLocal(dir, name)
 	_, statErr := os.Lstat(l.abs(p))
@@ -622,6 +626,55 @@ func TestRemoteTransfers(t *testing.T) {
 	}
 	if r := re.do(re.user, "POST", "/remote/"+ref+"/transfer", map[string]any{}); r.code != 403 {
 		t.Fatal("non-admin transfer")
+	}
+}
+
+// Verschieben vom Server löscht dort nur, was geholt ist und sich nicht geändert hat.
+func TestMoveFromServerKeepsChanges(t *testing.T) {
+	re := newRemoteEnv(t)
+	c := re.createConn(nil)
+	ref := "c" + strconv.FormatInt(c.ID, 10)
+	os.MkdirAll(filepath.Join(re.local.root, "in"), 0o755)
+	for _, f := range []string{"d/a.txt", "d/b.txt", "d/sub/c.txt", "d/weg/e.txt"} {
+		re.write(re.remote, f, "alt")
+	}
+	if err := os.Symlink("a.txt", filepath.Join(re.remote, "d", "link")); err != nil {
+		t.Fatal(err)
+	}
+	re.local.onWrite = func(name string) {
+		if name == "b.txt" {
+			re.write(re.remote, "d/b.txt", "geändert")
+			re.write(re.remote, "d/sub/neu.txt", "neu")
+		}
+	}
+	move := func() Transfer {
+		return re.transfer(ref, map[string]any{"direction": "download", "move": true, "paths": []string{re.remote + "/d"}, "area": 1, "localDir": "in"})
+	}
+	tr := move()
+	if tr.Status != statusWarning || len(tr.Errors) != 1 || tr.Errors[0].Error != "move_incomplete" {
+		t.Fatalf("%+v", tr)
+	}
+	for f, want := range map[string]string{"d/b.txt": "geändert", "d/sub/neu.txt": "neu"} {
+		if got := readFile(t, filepath.Join(re.remote, f)); got != want {
+			t.Errorf("%s: %q", f, got)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(re.remote, "d", "link")); err != nil {
+		t.Error("symlink gone")
+	}
+	for _, f := range []string{"d/a.txt", "d/sub/c.txt", "d/weg"} {
+		if _, err := os.Lstat(filepath.Join(re.remote, f)); err == nil {
+			t.Errorf("%s still on the server", f)
+		}
+	}
+	// Ohne Änderungen verschwindet der Ordner ganz.
+	re.local.onWrite = nil
+	os.Remove(filepath.Join(re.remote, "d", "link"))
+	if tr := move(); tr.Status != statusOK {
+		t.Fatalf("%+v", tr)
+	}
+	if _, err := os.Lstat(filepath.Join(re.remote, "d")); err == nil {
+		t.Error("folder still on the server")
 	}
 }
 
