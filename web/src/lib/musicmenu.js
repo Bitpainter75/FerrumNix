@@ -6,7 +6,7 @@
 // Wiedergabeliste, Album öffnen, Ordner, Cover speichern unter). Objekte für
 // files/ContextMenu.svelte.
 import { t } from './i18n.js'
-import { playList, enqueue } from './player.svelte.js'
+import { playList, playLoaded, enqueue } from './player.svelte.js'
 import { openTags, openConvert } from './musicactions.svelte.js'
 import { navigate } from './router.svelte.js'
 import { routeFor } from './files.js'
@@ -35,6 +35,15 @@ export function trackMenuItems(list, extra = {}) {
   return items
 }
 
+// playAllItems: "Abspielen" und "Zufällig" für alles hinter einer Kachel oder Zeile (Interpret,
+// Genre, Jahr, Jahrzehnt). play(shuffle) startet die Wiedergabe.
+export function playAllItems(play) {
+  return [
+    { icon: 'play', label: t('music.playAll'), action: () => play(false) },
+    { icon: 'shuffle', label: t('music.shufflePlay'), action: () => play(true) },
+  ]
+}
+
 // albumMenuItems: Menü für ein Album {area, dir, title}. tracks() liefert die Titel (bei Kacheln
 // erst beim Klick geladen). extra: addToList, toggle (Gruppe auf- oder zuklappen), remove
 // (Album aus der Warteschlange), open (Album öffnen), queued (Album steht in der Warteschlange,
@@ -42,7 +51,7 @@ export function trackMenuItems(list, extra = {}) {
 export function albumMenuItems(album, tracks, extra = {}) {
   const local = album.source !== 'lyrion' && !!album.area
   const run = (fn) => async () => fn(await tracks())
-  const items = [{ icon: 'play', label: t('music.menu.playAlbum'), action: extra.play || run((l) => playList(l.map((x) => ({ ...x, enabled: x.enabled !== false })), 0)) }]
+  const items = [{ icon: 'play', label: t('music.menu.playAlbum'), action: extra.play || (() => playLoaded(tracks)) }]
   if (local) {
     items.push(
       { icon: 'convert', label: t('music.menu.convertAlbum'), action: run((l) => openConvert({ items: storageTracks(l) })) },
@@ -50,7 +59,7 @@ export function albumMenuItems(album, tracks, extra = {}) {
     )
   }
   if (extra.toggle) items.push({ icon: 'chevron-down', label: t('music.menu.toggle'), action: extra.toggle })
-  const more = [{ icon: 'shuffle', label: t('music.shufflePlay'), action: run((l) => playList(l.map((x) => ({ ...x, enabled: x.enabled !== false })), 0, { shuffle: true })) }]
+  const more = [{ icon: 'shuffle', label: t('music.shufflePlay'), action: () => playLoaded(tracks, 0, { shuffle: true }) }]
   if (!extra.queued) more.push({ icon: 'queue-music', label: t('music.addQueue'), action: run((l) => enqueue(l)) })
   if (extra.addToList && local) more.push({ icon: 'plus', label: t('music.addList'), action: run((l) => extra.addToList(storageTracks(l))) })
   if (extra.open) more.push({ icon: 'disc', label: t('music.menu.openAlbum'), action: extra.open })

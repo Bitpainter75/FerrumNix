@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { player, loadState, stateBody, enqueue, moveQueue, toggleEnabled, removeAt, clearQueue, openFull, closeFull, goMini, goBar, setSaver, playList, closePlayer, saveAndClose, setRemoteControl, togglePlay } from './player.svelte.js'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { player, loadState, stateBody, enqueue, moveQueue, toggleEnabled, removeAt, clearQueue, openFull, closeFull, goMini, goBar, setSaver, playList, playLoaded, closePlayer, saveAndClose, setRemoteControl, togglePlay } from './player.svelte.js'
 
 describe('player state', () => {
   it('loads a remembered state without playing', async () => {
@@ -118,5 +118,118 @@ describe('player with a Lyrion device', () => {
     expect(own).toMatchObject({ position: 12, volume: 0.3, repeat: 'all' })
     setRemoteControl(null)
     closePlayer()
+  })
+})
+
+describe('playLoaded', () => {
+  const list = (...names) => names.map((n) => ({ area: 1, path: n + '.mp3', title: n }))
+  const paths = () => player.queue.map((q) => q.path)
+  // Antworten, die der Test in beliebiger Reihenfolge gibt.
+  const later = () => {
+    const d = {}
+    d.promise = new Promise((res, rej) => Object.assign(d, { res, rej }))
+    return d
+  }
+
+  beforeEach(async () => {
+    closePlayer()
+    await loadState(async () => null)
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    setRemoteControl(null)
+    closePlayer()
+  })
+
+  it('plays what arrives, with or without shuffle', async () => {
+    expect(await playLoaded(async () => list('a', 'b', 'c'), 0, { shuffle: true })).toBe(3)
+    expect(player.shuffle).toBe(true)
+    expect(await playLoaded(async () => list('a', 'b'), 0, { shuffle: false })).toBe(2)
+    expect(player.shuffle).toBe(false)
+    expect(paths()).toEqual(['a.mp3', 'b.mp3'])
+  })
+
+  it('the last choice wins, whatever answers first', async () => {
+    const one = later()
+    const two = later()
+    const p1 = playLoaded(() => one.promise)
+    const p2 = playLoaded(() => two.promise)
+    two.res(list('two'))
+    expect(await p2).toBe(1)
+    one.res(list('one'))
+    expect(await p1).toBeNull()
+    expect(paths()).toEqual(['two.mp3'])
+  })
+
+  it('a track, a cleared queue, a Lyrion device or signing out drop the answer', async () => {
+    const steps = [() => playList(list('x')), () => clearQueue(), () => setRemoteControl({ release() {}, detach() {} }, {}), () => closePlayer()]
+    for (const step of steps) {
+      const d = later()
+      const p = playLoaded(() => d.promise)
+      step()
+      const before = paths()
+      d.res(list('late'))
+      expect(await p).toBeNull()
+      expect(paths()).toEqual(before)
+    }
+  })
+
+  it('reports an error only while the choice still counts', async () => {
+    await expect(playLoaded(() => Promise.reject(new Error('boom')))).rejects.toThrow('boom')
+    const d = later()
+    const p = playLoaded(() => d.promise)
+    playList(list('x'))
+    d.rej(new Error('boom'))
+    expect(await p).toBeNull()
+  })
+
+  it('an empty answer leaves the running queue alone', async () => {
+    playList(list('x'))
+    expect(await playLoaded(async () => [])).toBe(0)
+    expect(paths()).toEqual(['x.mp3'])
+  })
+
+  it('touches the empty audio elements during the click, before the answer', async () => {
+    const made = []
+    vi.stubGlobal('Audio', class {
+      loads = 0
+      src = ''
+      paused = true
+      constructor() {
+        made.push(this)
+      }
+      addEventListener() {}
+      removeEventListener() {}
+      getAttribute() {
+        return this.src
+      }
+      removeAttribute() {
+        this.src = ''
+      }
+      canPlayType() {
+        return ''
+      }
+      load() {
+        this.loads++
+      }
+      play() {
+        return Promise.resolve()
+      }
+      pause() {}
+    })
+    vi.resetModules()
+    const fresh = await import('./player.svelte.js')
+    const d = later()
+    const p = fresh.playLoaded(() => d.promise)
+    expect(made.slice(-2).map((a) => a.loads)).toEqual([1, 1])
+    d.res([])
+    await p
+  })
+
+  it('shuffle survives letting go of a Lyrion device', () => {
+    const own = { shuffle: false }
+    setRemoteControl({ detach() {}, release: () => (setRemoteControl(null), Object.assign(player, own)) }, own)
+    playList(list('a', 'b', 'c'), 0, { shuffle: true })
+    expect(player.shuffle).toBe(true)
   })
 })

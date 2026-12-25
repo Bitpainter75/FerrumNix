@@ -174,6 +174,33 @@ export function windowRows({ top, viewport, rowHeight, rows, overscan = 4 }) {
   return { start, end: Math.max(start, Math.min(rows, to)) }
 }
 
+// windowBlocks: wie windowRows für ungleich hohe Blöcke (Alben der Warteschlange). heights sind die
+// Höhen samt Abstand, top die Rollposition, viewport die sichtbare Höhe, overscan zusätzlich
+// gezeichnete Pixel davor und danach. Blöcke start (einschließlich) bis end (ausschließlich); before
+// und after halten den Platz der übrigen frei.
+export function windowBlocks(heights, { top, viewport, overscan = 600 }) {
+  const from = top - overscan
+  const to = top + viewport + overscan
+  let start = -1
+  let end = 0
+  let before = 0
+  let y = 0
+  heights.forEach((h, i) => {
+    if (y + h > from && y < to) {
+      if (start < 0) {
+        start = i
+        before = y
+      }
+      end = i + 1
+    }
+    y += h
+  })
+  if (start < 0) return { start: 0, end: 0, before: 0, after: y }
+  let drawn = 0
+  for (let i = start; i < end; i++) drawn += heights[i]
+  return { start, end, before, after: y - before - drawn }
+}
+
 // isScrollable: erzeugt dieser Stil (getComputedStyle) einen eigenen Rollbereich?
 export function isScrollable(style) {
   return /(auto|scroll|overlay)/.test(String(style?.overflowY || '') + ' ' + String(style?.overflow || ''))

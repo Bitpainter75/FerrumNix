@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math/rand/v2"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -523,21 +524,17 @@ func pageOf(q map[string][]string, total int) (int, int) {
 	return offset, min(offset+limit, total)
 }
 
-// handleTracks liefert alle Titel als Tabelle, gefiltert und sortiert, mit Bewertung und
-// Wiedergaben des Kontos.
-func (m *Module) handleTracks(w http.ResponseWriter, r *http.Request) {
-	u := userOf(r)
-	lib, complete, err := m.libraryFor(r.Context(), u)
+// matchingTracks liefert alle Titel der Bibliothek des Kontos (also nur lesbare in seinen
+// Musikordnern), die zu den Filtern der Abfrage passen, noch ohne Sortierung.
+func (m *Module) matchingTracks(ctx context.Context, u auth.User, q url.Values) ([]trackView, bool, error) {
+	lib, complete, err := m.libraryFor(ctx, u)
 	if err != nil {
-		m.fail(w, err)
-		return
+		return nil, false, err
 	}
-	us, err := m.loadStats(r.Context(), u.ID)
+	us, err := m.loadStats(ctx, u.ID)
 	if err != nil {
-		m.fail(w, err)
-		return
+		return nil, false, err
 	}
-	q := r.URL.Query()
 	f := trackFilterFrom(q)
 	list := []trackView{}
 	for _, a := range lib.albums {
@@ -551,13 +548,57 @@ func (m *Module) handleTracks(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	return list, complete, nil
+}
+
+// sortTracksFor sortiert nach sort und order der Abfrage, Vorgabe Titel aufsteigend.
+func sortTracksFor(list []trackView, q url.Values) {
 	by := q.Get("sort")
 	if by == "" {
 		by = "title"
 	}
 	sortTrackViews(list, by, q.Get("order") == "desc")
+}
+
+// handleTracks liefert alle Titel als Tabelle, gefiltert und sortiert, mit Bewertung und
+// Wiedergaben des Kontos.
+func (m *Module) handleTracks(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	list, complete, err := m.matchingTracks(r.Context(), userOf(r), q)
+	if err != nil {
+		m.fail(w, err)
+		return
+	}
+	sortTracksFor(list, q)
 	offset, end := pageOf(q, len(list))
 	writeJSON(w, http.StatusOK, map[string]any{"items": list[offset:end], "total": len(list), "complete": complete})
+}
+
+// handleTracksPlay liefert die Titel zum Abspielen einer ganzen Liste in einer Antwort: Filter und
+// Sortierung wie /tracks, sort=random zieht eine Zufallsfolge aus allen passenden. Ohne Seiten,
+// weil jede Anfrage neu mischt und Seiten sich sonst überschnitten; höchstens so viele, wie die
+// Warteschlange fasst. total nennt alle passenden.
+func (m *Module) handleTracksPlay(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	list, complete, err := m.matchingTracks(r.Context(), userOf(r), q)
+	if err != nil {
+		m.fail(w, err)
+		return
+	}
+	if q.Get("sort") == "random" {
+		drawRandom(list, maxQueueItems)
+	} else {
+		sortTracksFor(list, q)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": list[:min(len(list), maxQueueItems)], "total": len(list), "complete": complete})
+}
+
+// drawRandom zieht n zufällige Einträge ohne Wiederholung an den Anfang der Liste.
+func drawRandom[T any](list []T, n int) {
+	for i := range min(n, len(list)) {
+		j := i + rand.IntN(len(list)-i)
+		list[i], list[j] = list[j], list[i]
+	}
 }
 
 // handleGenres zählt Titel und Alben je Genre (aus den Tags der Titel).

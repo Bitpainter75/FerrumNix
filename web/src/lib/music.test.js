@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
   randomAlbumColumns,
   randomAlbumLimit,
@@ -22,6 +22,8 @@ import {
   audioFilesOf,
   isAudioName,
   coverUrl,
+  trackQuery,
+  getPlayTracks,
 } from './music.js'
 
 describe('ReplayGain', () => {
@@ -323,5 +325,39 @@ describe('random albums row', () => {
     expect(needMoreRandom(30, 24, 24)).toBe(true)
     expect(needMoreRandom(30, 12, 24)).toBe(false)
     expect(needMoreRandom(60, 50, 50)).toBe(false)
+  })
+})
+
+describe('trackQuery', () => {
+  it('is what the category shows, with the fixed bound apart', () => {
+    expect(trackQuery('albums', { genre: 'Rock' })).toEqual({ params: { sort: 'album', genre: 'Rock' }, max: 0 })
+    expect(trackQuery('favorites')).toEqual({ params: { sort: 'artist', order: 'asc', fav: true }, max: 0 })
+    expect(trackQuery('mostPlayed')).toEqual({ params: { sort: 'plays', order: 'desc', played: true }, max: 50 })
+    expect(trackQuery('topRated').max).toBe(100)
+    expect(trackQuery('albums')).toBeNull()
+    expect(trackQuery('genres')).toBeNull()
+  })
+
+  it('search word and chosen sort count in the track table only', () => {
+    const shown = { q: 'blau', sort: 'year', order: 'desc' }
+    expect(trackQuery('tracks', { artist: 'A' }, shown).params).toEqual({ artist: 'A', q: 'blau', sort: 'year', order: 'desc' })
+    expect(trackQuery('favorites', {}, shown).params).toEqual({ sort: 'artist', order: 'asc', fav: true })
+  })
+})
+
+describe('getPlayTracks', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('asks once, in order or drawn at random', async () => {
+    const urls = []
+    vi.stubGlobal('fetch', async (u) => {
+      urls.push(new URL(u, 'http://x'))
+      return new Response('{"items":[],"total":0}', { headers: { 'Content-Type': 'application/json' } })
+    })
+    await getPlayTracks({ genre: 'R&B', sort: 'album', order: 'asc', fav: true, q: '' })
+    await getPlayTracks({ genre: 'R&B', sort: 'album', order: 'asc' }, true)
+    expect(urls.map((u) => u.pathname)).toEqual(['/api/m/music/tracks/play', '/api/m/music/tracks/play'])
+    expect(Object.fromEntries(urls[0].searchParams)).toEqual({ genre: 'R&B', sort: 'album', order: 'asc', fav: '1' })
+    expect(Object.fromEntries(urls[1].searchParams)).toEqual({ genre: 'R&B', sort: 'random' })
   })
 })

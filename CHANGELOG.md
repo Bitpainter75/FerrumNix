@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Music: whole lists can be played, in order or shuffled. "Play" and "Shuffle" now stand above every list of tracks: all tracks, an artist, a genre, a year or decade, your favorites and the other lists under Discover. In "Tracks" the search word, the filters and the chosen sorting count. Both are also in the context menu (right click, long press) of artists, genres, years and decades. Up to 5000 tracks go into the queue; with more, "Shuffle" picks from all of them anew each time.
+- Music: a long queue opens quickly, because only the visible part is drawn.
+- Music: "Shuffle" chosen while a Lyrion device was selected plays the whole list in this browser instead of continuing in order from a random track.
 - Mail, Files, Documents and Bookmarks: the checkboxes in lists are easier to hit. The whole left edge of a row now belongs to the checkbox, so a click just beside it no longer opens the entry and loses the selection. Shift and a click on a checkbox selects everything in between.
 - Calendar and contacts on phones and other devices: requests and calendar files nested absurdly deep are refused, and searches that exclude a word return the right events.
 - Updated components: text recognition (OCRmyPDF 17.16), notifications to other services, and the editor and comparison in the interface. The first text recognition after the update takes a few seconds longer, once.

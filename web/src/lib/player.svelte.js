@@ -32,6 +32,10 @@ import { buildPlaybackEvent, browserEnv, reportPlayback, STALL_MIN_MS } from './
 
 const PRELOAD_SECONDS = 15
 const SAVE_EVERY_MS = 10000
+// Lange Warteschlangen (mehrere hundert KB) während der Wiedergabe seltener speichern; Pause und
+// Titelwechsel speichern immer sofort.
+const SAVE_EVERY_LONG_MS = 60000
+const LONG_QUEUE = 1000
 
 const initialState = () => ({
   queue: [], // [{area, path, enabled}] oder Lyrion [{source: 'lyrion', server, trackId, enabled}]
@@ -70,6 +74,7 @@ let lastSave = 0
 let opusOk = true
 let saver = null // Funktion zum Speichern, von außen gesetzt (Tests, kein Netz)
 let closed = false // abgemeldet: nichts mehr abspielen, bis loadState neu beginnt
+let playRequest = 0 // zählt jede Wahl, was spielen soll; siehe playLoaded
 let session = 0 // zählt mit jedem Abmelden; Antworten von davor gelten danach nicht mehr
 
 export function infoOf(item) {
@@ -95,6 +100,7 @@ export function rememberTracks(list) {
 let remote = null
 let own = null
 export function setRemoteControl(r, state = null) {
+  if (r) playRequest++
   remote = r
   own = r ? state : null
 }
@@ -608,6 +614,10 @@ function itemsOf(list) {
 // playList: Liste ersetzen und ab start spielen; shuffle mischt dabei.
 export function playList(list, start = 0, { shuffle = null } = {}) {
   if (closed) return
+  playRequest++
+  // Ein gewähltes Lyrion-Gerät schon hier loslassen: dabei kommt der eigene Stand des Browsers
+  // zurück und überschriebe sonst die eben gewählte Zufallswiedergabe.
+  if (remote && list.length) remote.release()
   rememberTracks(list.filter((t) => t.title !== undefined))
   player.queue = itemsOf(list)
   if (shuffle !== null) player.shuffle = shuffle
@@ -618,6 +628,39 @@ export function playList(list, start = 0, { shuffle = null } = {}) {
   } else order = []
   if (player.queue.length) playIndex(first)
   fillInfo(player.queue.slice(first))
+}
+
+// playLoaded: wie playList, die Titel kommen aber erst mit load(). Wählt man inzwischen etwas
+// anderes (andere Liste, Titel, Lyrion-Gerät, Warteschlange geleert, abgemeldet), verfällt die
+// Antwort samt Fehler. Liefert die Zahl der Titel, null bei einer verfallenen Antwort; eine leere
+// Liste lässt die laufende Warteschlange stehen.
+export async function playLoaded(load, start = 0, opts = {}) {
+  if (closed) return null
+  const mine = ++playRequest
+  unlockAudio()
+  let list
+  try {
+    list = await load()
+  } catch (err) {
+    if (mine !== playRequest) return null
+    throw err
+  }
+  if (mine !== playRequest) return null
+  if (list?.length) playList(list, start, opts)
+  return list?.length || 0
+}
+
+// unlockAudio: noch leere Audio-Elemente während des Klicks anfassen. Safari erlaubt play() sonst
+// nur kurz nach dem Klick; kommt die Titelliste später, bliebe die Musik beim ersten Mal stumm.
+function unlockAudio() {
+  for (const a of ensureAudio() || []) {
+    if (a.getAttribute?.('src') || a.src) continue
+    try {
+      a.load()
+    } catch {
+      // ohne load (Tests)
+    }
+  }
 }
 
 export function enqueue(list) {
@@ -673,6 +716,7 @@ export function removeAt(i) {
 }
 
 export function clearQueue() {
+  playRequest++
   cancelRetry()
   if (audios) {
     audios[0].pause()
@@ -760,11 +804,12 @@ export function setSaver(fn) {
 function saveSoon(force) {
   if (!saver) return
   const now = Date.now()
+  const every = player.queue.length > LONG_QUEUE ? SAVE_EVERY_LONG_MS : SAVE_EVERY_MS
   clearTimeout(saveTimer)
-  if (force || now - lastSave > SAVE_EVERY_MS) {
+  if (force || now - lastSave > every) {
     lastSave = now
     saver(stateBody())
-  } else saveTimer = setTimeout(() => saveSoon(true), SAVE_EVERY_MS - (now - lastSave))
+  } else saveTimer = setTimeout(() => saveSoon(true), every - (now - lastSave))
 }
 
 // saveNow beim Verlassen der Seite.
@@ -777,6 +822,7 @@ export function saveNow() {
 export function closePlayer() {
   closed = true
   session++
+  playRequest++
   saver = null
   clearTimeout(saveTimer)
   lastSave = 0

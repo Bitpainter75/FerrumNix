@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { createPager, isScrollable, scrollRoot, gridColumns, windowRows } from './paging.js'
+import { createPager, isScrollable, scrollRoot, gridColumns, windowRows, windowBlocks } from './paging.js'
 
 // Server zum Nachspielen: n Einträge, Seiten nach offset und limit, wahlweise verzögert.
 function server(n, { delay = 0, shift = 0 } = {}) {
@@ -173,5 +173,25 @@ describe('scroll root', () => {
     expect(scrollRoot(node, (el) => el.style)).toBe(outer)
     const lone = { parentElement: { style: {}, parentElement: document.body } }
     expect(scrollRoot(lone, (el) => el.style)).toBe(null)
+  })
+})
+
+describe('windowBlocks', () => {
+  const heights = [100, 300, 100, 100, 500, 100]
+
+  it('draws what touches the view and keeps the full height', () => {
+    expect(windowBlocks(heights, { top: 0, viewport: 150, overscan: 0 })).toEqual({ start: 0, end: 2, before: 0, after: 800 })
+    expect(windowBlocks(heights, { top: 420, viewport: 100, overscan: 0 })).toEqual({ start: 2, end: 4, before: 400, after: 600 })
+    expect(windowBlocks(heights, { top: 420, viewport: 100, overscan: 150 })).toEqual({ start: 1, end: 5, before: 100, after: 100 })
+    for (let top = 0; top < 1200; top += 70) {
+      const w = windowBlocks(heights, { top, viewport: 200, overscan: 50 })
+      const drawn = heights.slice(w.start, w.end).reduce((a, b) => a + b, 0)
+      expect(w.before + drawn + w.after).toBe(1200)
+    }
+  })
+
+  it('handles nothing to draw', () => {
+    expect(windowBlocks([], { top: 0, viewport: 100 })).toEqual({ start: 0, end: 0, before: 0, after: 0 })
+    expect(windowBlocks([50], { top: 5000, viewport: 100, overscan: 0 })).toEqual({ start: 0, end: 0, before: 0, after: 50 })
   })
 })

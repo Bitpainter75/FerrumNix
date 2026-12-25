@@ -31,7 +31,7 @@
   import ContextMenu from '../files/ContextMenu.svelte'
   import { longpress } from '../files/press.js'
   import { openTags, openConvert, musicTask, taskBack } from '../../lib/musicactions.svelte.js'
-  import { trackMenuItems, albumMenuItems } from '../../lib/musicmenu.js'
+  import { trackMenuItems, albumMenuItems, playAllItems } from '../../lib/musicmenu.js'
   import { selectClick, contextTargets } from '../../lib/musickix.js'
   import ConversionList from '../music/ConversionList.svelte'
   import RootsPage from '../music/RootsPage.svelte'
@@ -64,6 +64,8 @@
     moveItem,
     trackFromFile,
     getTracks,
+    getPlayTracks,
+    trackQuery,
     getGenres,
     getYears,
     setRating,
@@ -79,7 +81,7 @@
     randomAlbumLimit,
     needMoreRandom,
   } from '../../lib/music.js'
-  import { playList, enqueue, rememberTracks, infoOf, rateTrack, togglePlay, player } from '../../lib/player.svelte.js'
+  import { playList, playLoaded, enqueue, rememberTracks, infoOf, rateTrack, togglePlay, player } from '../../lib/player.svelte.js'
   import { offlineSupported } from '../../lib/offline.js'
   import { listnav, rangeOf } from '../../lib/listnav.js'
   import { createPager, nearEnd } from '../../lib/paging.js'
@@ -249,23 +251,22 @@
   let trackPager = null
   onDestroy(() => trackPager?.stop())
 
+  // shownTrackQuery: die Abfrage der gezeigten Titelliste, samt Suchwort und Sortierung.
+  function shownTrackQuery() {
+    return trackQuery(tab, { artist, genre, year, decade }, { q, sort: trackSort, order: trackOrder })
+  }
+
   function loadTracks() {
-    const sp = spec
+    const query = shownTrackQuery()
     trackPager?.stop()
     trackPager = null
-    if (!sp.tracks) {
+    if (!query) {
       trackItems = []
       trackTotal = 0
       tracksDone = true
       return
     }
-    const params = { ...sp.tracks, q: tab === 'tracks' ? q : '' }
-    if (tab === 'tracks') {
-      params.sort = trackSort
-      params.order = trackOrder
-    }
-    const max = params.limit || 0
-    delete params.limit
+    const { params, max } = query
     trackPager = createPager({
       pageSize: max || 300,
       max,
@@ -345,6 +346,43 @@
   function playTracks(list, i) {
     playList(list.map((x) => ({ ...x, enabled: true })), i)
   }
+
+  // Ganze Listen abspielen. Der Server wählt aus allen passenden Titeln, auch aus noch nicht
+  // geladenen; die letzte Wahl gilt (playLoaded). starting zeigt langsame Antworten an.
+  let starting = $state(false)
+  let startSeq = 0
+
+  async function startPlay(load, opts = {}) {
+    const seq = ++startSeq
+    error = ''
+    message = ''
+    starting = false
+    const slow = setTimeout(() => seq === startSeq && (starting = true), 400)
+    try {
+      const n = await playLoaded(load, 0, opts)
+      if (n === 0 && seq === startSeq) message = t('music.noTracks')
+    } catch (err) {
+      error = errorText(err)
+    } finally {
+      clearTimeout(slow)
+      if (seq === startSeq) starting = false
+    }
+  }
+
+  function playQuery(params, shuffle) {
+    startPlay(async () => (await getPlayTracks(params, shuffle)).items || [], { shuffle })
+  }
+
+  // Die gezeigte Titelliste. Listen mit fester Obergrenze sind schon ganz da: genau diese Titel.
+  function playShown(shuffle) {
+    const { params, max } = shownTrackQuery()
+    if (max) startPlay(async () => trackItems, { shuffle })
+    else playQuery(params, shuffle)
+  }
+
+  // Alles eines Interpreten, Genres, Jahres oder Jahrzehnts: dieselben Titel in derselben
+  // Reihenfolge wie nach einem Klick darauf.
+  const playFilter = (filter) => (shuffle) => playQuery(trackQuery('albums', filter).params, shuffle)
 
   async function rateAlbum(change) {
     const a = album?.album
@@ -767,16 +805,20 @@
     }
   }
 
-  // Kontextmenü einer Interpreten-Kachel: nur Anzeigen, Abspielen nach Interpret gibt es nicht.
-  function artistMenu(e, ar) {
+  // Kontextmenü für Interpreten, Genres, Jahre und Jahrzehnte: abspielen, zufällig, anzeigen.
+  function filterMenu(e, filter, title, open = t('files.open')) {
     e?.preventDefault?.()
-    const name = ar.name || t('music.unknownArtist')
     ctx = {
       x: e ? e.clientX : null,
       y: e ? e.clientY : null,
-      title: e ? '' : name,
-      items: [{ icon: 'eye', label: t('music.showArtist', { name }), action: () => filterBy({ artist: ar.name }) }],
+      title: e ? '' : title,
+      items: [...playAllItems(playFilter(filter)), { divider: true }, { icon: 'eye', label: open, action: () => filterBy(filter) }],
     }
+  }
+
+  function artistMenu(e, ar) {
+    const name = ar.name || t('music.unknownArtist')
+    filterMenu(e, { artist: ar.name }, name, t('music.showArtist', { name }))
   }
 
   // Kontextmenü eines Lyrion-Servers in der Leiste: öffnen und verwalten wie das Zahnrad.
@@ -957,6 +999,7 @@
   {/if}
   {#if error}<p class="error">{error}</p>{/if}
   {#if message}<p class="dim">{message}</p>{/if}
+  {#if starting}<p class="dim" role="status">{t('app.loading')}</p>{/if}
   {#if metaBusy(meta) && rootsActive}
     <div class="metabar card" role="status">
       <div class="metatext">
@@ -1097,7 +1140,7 @@
   {:else if tab === 'genres'}
     <div class="artists" use:listnav={tileNav}>
       {#each genres as g (g.name)}
-        <button class="arow card" data-nav onclick={() => filterBy({ genre: g.name })}>
+        <button class="arow card" data-nav onclick={() => filterBy({ genre: g.name })} oncontextmenu={(e) => filterMenu(e, { genre: g.name }, g.name)} use:longpress={() => filterMenu(null, { genre: g.name }, g.name)}>
           <Icon name="tag" size={18} /><span class="grow">{g.name}</span>
           <span class="dim small">{t('music.albumsCount', { n: g.albums })}{' · '}{t('music.tracksCount', { n: g.tracks })}</span>
         </button>
@@ -1109,13 +1152,13 @@
     <div class="decades" use:listnav={tileNav}>
       {#each decades as d (d.decade)}
         <section class="decade card">
-          <button class="dhead" data-nav onclick={() => filterBy({ decade: d.decade })}>
+          <button class="dhead" data-nav onclick={() => filterBy({ decade: d.decade })} oncontextmenu={(e) => filterMenu(e, { decade: d.decade }, t('music.decade', { n: d.decade }))} use:longpress={() => filterMenu(null, { decade: d.decade }, t('music.decade', { n: d.decade }))}>
             <strong>{t('music.decade', { n: d.decade })}</strong>
             <span class="dim small">{t('music.albumsCount', { n: d.albums })}</span>
           </button>
           <div class="chips">
             {#each d.years as y (y.year)}
-              <button class="chip" data-nav onclick={() => filterBy({ year: y.year })}>{y.year}<span class="dim">{' '}{y.albums || y.tracks}</span></button>
+              <button class="chip" data-nav onclick={() => filterBy({ year: y.year })} oncontextmenu={(e) => filterMenu(e, { year: y.year }, String(y.year))} use:longpress={() => filterMenu(null, { year: y.year }, String(y.year))}>{y.year}<span class="dim">{' '}{y.albums || y.tracks}</span></button>
             {/each}
           </div>
         </section>
@@ -1159,7 +1202,7 @@
             <div class="tile" role="group" oncontextmenu={(e) => tileMenu(e, a)} use:longpress={() => tileMenu(null, a)}>
               <button class="tcover" data-nav onclick={() => openAlbum(a.id)} title={a.title}>
                 <CoverArt area={a.area} dir={a.dir} size={256} />
-                <span class="tplay" role="button" tabindex="-1" aria-label={t('music.play')} onclick={(e) => { e.stopPropagation(); getAlbum(a.id).then((r) => playList(r.tracks || [], 0)) }} onkeydown={() => {}}><Icon name="play" size={20} /></span>
+                <span class="tplay" role="button" tabindex="-1" aria-label={t('music.play')} onclick={(e) => { e.stopPropagation(); startPlay(async () => (await getAlbum(a.id)).tracks || []) }} onkeydown={() => {}}><Icon name="play" size={20} /></span>
               </button>
               <strong class="tt">{a.title}</strong>
               <span class="dim small tt"><MusicLink href={artistLink(a, 'album').href} text={a.artist || ''} title={t('music.showArtist', { name: a.artist })} />{a.year ? ' · ' + a.year : ''}</span>
@@ -1177,6 +1220,11 @@
     </div>
     {#if spec.tracks}
       {#if spec.albums}<h3 class="sub">{t('music.titles')}</h3>{/if}
+      <div class="lhead">
+        <button class="accent" disabled={!trackItems.length} onclick={() => playShown(false)}><Icon name="play" size={16} /> {t('music.playAll')}</button>
+        <button disabled={!trackItems.length} onclick={() => playShown(true)}><Icon name="shuffle" size={16} /> {t('music.shufflePlay')}</button>
+        <span class="dim small">{t('music.tracksCount', { n: trackTotal })}</span>
+      </div>
       <TrackTable
         items={trackItems}
         total={trackTotal}

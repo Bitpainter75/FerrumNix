@@ -179,6 +179,7 @@ func (m *Module) Routes() http.Handler {
 	mux.HandleFunc("GET /search", m.handleSearch)
 	mux.HandleFunc("GET /track", m.handleTrack)
 	mux.HandleFunc("GET /tracks", m.handleTracks)
+	mux.HandleFunc("GET /tracks/play", m.handleTracksPlay)
 	mux.HandleFunc("GET /genres", m.handleGenres)
 	mux.HandleFunc("GET /years", m.handleYears)
 	mux.HandleFunc("PUT /rating", m.handleRating)

@@ -7,7 +7,7 @@ vi.mock('./musicactions.svelte.js', () => ({
   openConvert: (a) => calls.convert.push(a),
 }))
 
-import { trackMenuItems, albumMenuItems } from './musicmenu.js'
+import { trackMenuItems, albumMenuItems, playAllItems } from './musicmenu.js'
 import { t } from './i18n.js'
 import { storageTracks, isStorageTrack } from './music.js'
 
@@ -89,5 +89,15 @@ describe('albumMenuItems with Lyrion albums', () => {
     await find(items, 'music.menu.tags').action()
     expect(calls.convert).toEqual([{ items: [loc('A/1.mp3')] }])
     expect(calls.tags).toEqual([{ tracks: [loc('A/1.mp3')] }])
+  })
+})
+
+describe('playAllItems', () => {
+  it('offers play and shuffle', () => {
+    const got = []
+    const items = playAllItems((shuffle) => got.push(shuffle))
+    expect(labels(items)).toEqual([t('music.playAll'), t('music.shufflePlay')])
+    items.forEach((x) => x.action())
+    expect(got).toEqual([false, true])
   })
 })

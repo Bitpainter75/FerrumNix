@@ -4,6 +4,7 @@
   // abwählen statt entfernen, entfernen, leeren, als Liste speichern. Wie in FerrumKix: Strg und
   // Umschalt wählen mehrere Titel, Strg+A alle, Entf nimmt die Auswahl heraus; Kontextmenü an
   // Album (Abspielen, Konvertieren, Tags, Auf- oder zuklappen, Entfernen) und Titel.
+  import { tick, untrack } from 'svelte'
   import Icon from '../Icon.svelte'
   import ContextMenu from '../files/ContextMenu.svelte'
   import { longpress } from '../files/press.js'
@@ -15,6 +16,7 @@
   import { artistLink } from '../../lib/artistlink.js'
   import { t, errorText } from '../../lib/i18n.js'
   import { askText, askConfirm } from '../../lib/ask.svelte.js'
+  import { windowBlocks } from '../../lib/paging.js'
   import { groupQueue, formatTime, createPlaylist } from '../../lib/music.js'
   import { player, infoOf, playIndex, moveQueue, toggleEnabled, removeAt, clearQueue } from '../../lib/player.svelte.js'
 
@@ -32,13 +34,42 @@
 
   let groups = $derived(groupQueue(player.queue, infoOf))
 
-  // Laufenden Titel im Blick halten.
+  // Lange Warteschlangen (bis 5000 Titel, zufällig fast so viele Gruppen) zeichnen nur die Gruppen
+  // im sichtbaren Bereich; Abstände halten den Platz der übrigen frei. Kurze zeichnen alles.
+  const windowFrom = 60
+  let top = $state(0)
+  let viewport = $state(800)
+  let size = $state({ head: 60, row: 36 }) // Höhe von Kopf samt Abstand und Zeile, gemessen
+  let windowed = $derived(groups.length > windowFrom)
+  let heights = $derived(windowed ? groups.map((g) => size.head + (collapsed[g.key] ? 0 : g.items.length * size.row)) : [])
+  let win = $derived(windowed ? windowBlocks(heights, { top, viewport }) : { start: 0, end: groups.length, before: 0, after: 0 })
+  let shown = $derived(windowed ? groups.slice(win.start, win.end) : groups)
+
+  const onscroll = () => (top = listEl?.scrollTop || 0)
+
+  // Laufenden Titel im Blick halten, auch wenn seine Gruppe gerade nicht gezeichnet ist.
   $effect(() => {
     const i = player.index
-    if (!listEl || i < 0) return
-    const el = listEl.querySelector(`[data-qi="${i}"]`)
-    el?.scrollIntoView?.({ block: 'nearest' })
+    if (listEl && i >= 0) untrack(() => reveal(i))
   })
+
+  async function reveal(i) {
+    const find = () => listEl?.querySelector(`[data-qi="${i}"]`)
+    if (windowed && !find()) {
+      const row = listEl.querySelector('.row')?.offsetHeight
+      const head = listEl.querySelector('.ghead')?.offsetHeight
+      if (row && head) size = { head: head + 8, row }
+      // Erst zeichnen: die Abstände müssen zu den gemessenen Höhen passen, bevor gerollt wird.
+      await tick()
+      const g = groups.findIndex((x) => x.items.includes(i))
+      if (!listEl || g < 0 || i !== player.index) return
+      const y = heights.slice(0, g).reduce((a, b) => a + b, 0) + size.head + groups[g].items.indexOf(i) * size.row
+      listEl.scrollTop = Math.max(0, y - listEl.clientHeight / 2)
+      onscroll()
+    }
+    await tick()
+    if (i === player.index) find()?.scrollIntoView?.({ block: 'nearest' })
+  }
 
   // Interpret eines Titels bzw. einer Album-Gruppe als Link (Titel: Titelinterpret, Gruppe:
   // Albuminterpret).
@@ -161,8 +192,9 @@
     <button class="plain small" onclick={clearAll} disabled={!player.queue.length}>{t('music.clearQueue')}</button>
   </div>
   {#if message}<p class="dim small msg">{message}</p>{/if}
-  <div class="qlist" bind:this={listEl} use:listnav={nav}>
-    {#each groups as g (g.key)}
+  <div class="qlist" bind:this={listEl} bind:clientHeight={viewport} {onscroll} use:listnav={nav}>
+    {#if win.before}<div style:height="{win.before}px"></div>{/if}
+    {#each shown as g (g.key)}
       {@const ga = groupArtist(g)}
       <div class="group">
         <!-- Die Fläche klappt auf oder zu (per Tastatur über den Pfeil); der Interpret ist ein Link. -->
@@ -232,8 +264,9 @@
         {/if}
       </div>
     {:else}
-      <p class="dim empty">{t('music.queueEmpty')}</p>
+      {#if !groups.length}<p class="dim empty">{t('music.queueEmpty')}</p>{/if}
     {/each}
+    {#if win.after}<div style:height="{win.after}px"></div>{/if}
   </div>
 </div>
 

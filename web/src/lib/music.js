@@ -370,12 +370,23 @@ export async function folderTracks(area, dir) {
 // lastPlayed|added, order asc|desc, Filter artist, album, genre, year, decade, q, fav, rated,
 // played), mit Bewertung und Wiedergaben des Kontos.
 export function getTracks(params = {}) {
+  return get(`${base}/tracks?${trackSearch(params)}`)
+}
+
+// getPlayTracks: die Titel zum Abspielen einer ganzen Liste, in einer Antwort und höchstens 5000
+// (so viele fasst die Warteschlange). shuffle zieht auf dem Server eine Zufallsfolge aus allen
+// passenden; das ginge über mehrere Seiten nicht, weil jede Anfrage neu mischt.
+export function getPlayTracks(params = {}, shuffle = false) {
+  return get(`${base}/tracks/play?${trackSearch(shuffle ? { ...params, sort: 'random', order: '' } : params)}`)
+}
+
+function trackSearch(params) {
   const p = new URLSearchParams()
   for (const [k, v] of Object.entries(params)) {
     if (v === undefined || v === null || v === '' || v === false || v === 0) continue
     p.set(k, v === true ? '1' : String(v))
   }
-  return get(`${base}/tracks?${p}`)
+  return p
 }
 export const getGenres = () => get(`${base}/genres`)
 export const getYears = () => get(`${base}/years`)
@@ -480,6 +491,17 @@ export function categorySpec(tab, filter = {}) {
     default:
       return { albums: null, tracks: null }
   }
+}
+
+// trackQuery: die Abfrage der Titelliste einer Kategorie {params, max}, für die Anzeige und fürs
+// Abspielen dieselbe. max ist die feste Obergrenze der Entdecken-Listen (0: keine). Suchwort und
+// gewählte Sortierung (sort, order) wirken nur in "Titel". null: die Kategorie zeigt keine Titel.
+export function trackQuery(tab, filter = {}, { q = '', sort = '', order = '' } = {}) {
+  const spec = categorySpec(tab, filter).tracks
+  if (!spec) return null
+  const { limit = 0, ...params } = spec
+  if (tab === 'tracks') Object.assign(params, { q, sort: sort || params.sort, order: order || params.order })
+  return { params, max: limit }
 }
 
 // --- Tags bearbeiten und Konvertieren (wie FerrumKix) ---
