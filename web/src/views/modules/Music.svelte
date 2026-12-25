@@ -1175,6 +1175,15 @@
       {/each}
     </div>
   {:else}
+    {#snippet playListButtons()}
+      <div class="lhead">
+        <button class="accent" disabled={!trackItems.length} onclick={() => playShown(false)}><Icon name="play" size={16} /> {t('music.playAll')}</button>
+        <button disabled={!trackItems.length} onclick={() => playShown(true)}><Icon name="shuffle" size={16} /> {t('music.shufflePlay')}</button>
+        <span class="dim small">{t('music.tracksCount', { n: trackTotal })}</span>
+      </div>
+    {/snippet}
+    <!-- Stehen Alben über den Titeln, gehören die Knöpfe ganz nach oben: unter allen Alben fände sie niemand. -->
+    {#if spec.albums && spec.tracks}{@render playListButtons()}{/if}
     <!-- Zufällige Alben und Alben bilden für die Pfeiltasten ein Raster. -->
     <div use:listnav={tileNav} bind:clientWidth={navWidth}>
     {#if randomAlbums.length && !q}
@@ -1220,11 +1229,7 @@
     </div>
     {#if spec.tracks}
       {#if spec.albums}<h3 class="sub">{t('music.titles')}</h3>{/if}
-      <div class="lhead">
-        <button class="accent" disabled={!trackItems.length} onclick={() => playShown(false)}><Icon name="play" size={16} /> {t('music.playAll')}</button>
-        <button disabled={!trackItems.length} onclick={() => playShown(true)}><Icon name="shuffle" size={16} /> {t('music.shufflePlay')}</button>
-        <span class="dim small">{t('music.tracksCount', { n: trackTotal })}</span>
-      </div>
+      {#if !spec.albums}{@render playListButtons()}{/if}
       <TrackTable
         items={trackItems}
         total={trackTotal}
