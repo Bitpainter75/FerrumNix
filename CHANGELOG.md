@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Mail, Files, Documents and Bookmarks: the checkboxes in lists are easier to hit. The whole left edge of a row now belongs to the checkbox, so a click just beside it no longer opens the entry and loses the selection. Shift and a click on a checkbox selects everything in between.
+- Calendar and contacts on phones and other devices: requests and calendar files nested absurdly deep are refused, and searches that exclude a word return the right events.
+- Updated components: text recognition (OCRmyPDF 17.16), notifications to other services, and the editor and comparison in the interface. The first text recognition after the update takes a few seconds longer, once.
 
 ## 0.9.25
 
