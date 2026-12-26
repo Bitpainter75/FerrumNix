@@ -244,6 +244,9 @@ func (m *Module) handleCheck(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// maxSeenItems begrenzt eine Anfrage an /seen.
+const maxSeenItems = 2000
+
 func (m *Module) handleSeen(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r, "id")
 	if err != nil {
@@ -257,6 +260,44 @@ func (m *Module) handleSeen(w http.ResponseWriter, r *http.Request) {
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		m.fail(w, errNotFound)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// handleSeenList setzt beim Verlassen des Bereichs die gezeigten Beobachtungen auf gesehen. lastChange
+// ist der gezeigte Stand: kam seitdem etwas dazu, bleibt die Beobachtung ungesehen. Fremde und
+// verschwundene Nummern ändern nichts.
+func (m *Module) handleSeenList(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Items []struct {
+			ID         int64 `json:"id"`
+			LastChange int64 `json:"lastChange"`
+		} `json:"items"`
+	}
+	if err := readBody(w, r, &in); err != nil {
+		m.fail(w, err)
+		return
+	}
+	if len(in.Items) > maxSeenItems {
+		m.fail(w, badRequest("too_many_items"))
+		return
+	}
+	tx, err := m.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		m.fail(w, err)
+		return
+	}
+	defer tx.Rollback()
+	for _, it := range in.Items {
+		if _, err := tx.ExecContext(r.Context(), "UPDATE watches SET unseen = 0 WHERE id = ? AND user_id = ? AND last_change <= ?",
+			it.ID, userID(r), it.LastChange); err != nil {
+			m.fail(w, err)
+			return
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		m.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})

@@ -7,19 +7,27 @@ import { sinceQuery } from './navseen.js'
 const base = '/m/watch'
 
 // --- Beobachtungen ---
-export const listWatches = () => get(`${base}/watches`)
+// Beim Verlassen des Bereichs gesendet; wer danach liest (Kachel der Übersicht, Rückkehr), wartet darauf.
+let leaving = Promise.resolve()
+export const listWatches = () => leaving.then(() => get(`${base}/watches`))
 export const createWatch = (body) => api('POST', `${base}/watches`, body)
 export const updateWatch = (id, body) => api('PUT', `${base}/watches/${id}`, body)
 export const deleteWatch = (id) => api('DELETE', `${base}/watches/${id}`)
 export const checkWatch = (id) => api('POST', `${base}/watches/${id}/check`, {})
 export const markSeen = (id) => api('POST', `${base}/watches/${id}/seen`, {})
+// seenItems: die ungesehenen unter den gezeigten, je mit dem Stand, der zu sehen war.
+export const seenItems = (list) => list.filter((w) => w.unseen).map((w) => ({ id: w.id, lastChange: w.lastChange || 0 }))
+export function leaveWatches(items) {
+  if (items.length) leaving = api('POST', `${base}/seen`, { items }).catch(() => {})
+  return leaving
+}
 export const listEvents = (id, limit = 50) => get(`${base}/watches/${id}/events?limit=${limit}`)
 export const listSnapshots = (id) => get(`${base}/watches/${id}/snapshots`)
 export const getSnapshot = (id, sid) => get(`${base}/watches/${id}/snapshots/${sid}`)
 export const previewPage = (page) => api('POST', `${base}/preview`, { page })
 export const previewRelease = (repo, prerelease) => api('POST', `${base}/releases/preview`, { repo, prerelease: !!prerelease })
 // since (Unix-Sekunden): zusätzlich fresh, die danach neu gewordenen (lib/navseen.js).
-export const getSummary = (since) => get(sinceQuery(`${base}/summary`, since))
+export const getSummary = (since) => leaving.then(() => get(sinceQuery(`${base}/summary`, since)))
 // getSummaryCounts: nur die Zahlen ohne Ereignisse (für die Navigation, die jede Minute fragt).
 export const getSummaryCounts = (since) => get(sinceQuery(`${base}/summary?counts=1`, since))
 

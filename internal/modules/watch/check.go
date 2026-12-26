@@ -275,7 +275,7 @@ func (m *Module) checkRelease(ctx context.Context, w *Watch, opts checkOpts) err
 		m.addEvent(ctx, Event{WatchID: w.ID, At: m.now().Unix(), Kind: eventRelease, Release: info, Summary: excerpt(summary, 300)})
 	}
 	w.LastChange = m.now().Unix()
-	w.Unseen = true
+	w.Unseen, w.news = true, true
 	if !first {
 		if noMatch {
 			// Keine Datei passt zu den Mustern: statt "neue Version" ein eigener Hinweis, der
@@ -556,7 +556,7 @@ func (m *Module) checkPage(ctx context.Context, w *Watch) error {
 	added, removed := lineDelta(oldText, res.Text)
 	summary := fmt.Sprintf("+%d -%d", added, removed)
 	m.addEvent(ctx, Event{WatchID: w.ID, At: now, Kind: eventChange, Summary: summary})
-	w.Unseen = true
+	w.Unseen, w.news = true, true
 	m.notify(ctx, *w, "watch_change", "")
 	return nil
 }

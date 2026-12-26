@@ -124,6 +124,7 @@ func (m *Module) Routes() http.Handler {
 	mux.HandleFunc("DELETE /watches/{id}", m.handleDelete)
 	mux.HandleFunc("POST /watches/{id}/check", m.handleCheck)
 	mux.HandleFunc("POST /watches/{id}/seen", m.handleSeen)
+	mux.HandleFunc("POST /seen", m.handleSeenList)
 	mux.HandleFunc("GET /watches/{id}/events", m.handleEvents)
 	mux.HandleFunc("GET /watches/{id}/snapshots", m.handleSnapshots)
 	mux.HandleFunc("GET /watches/{id}/snapshots/{sid}", m.handleSnapshot)

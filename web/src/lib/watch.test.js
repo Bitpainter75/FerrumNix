@@ -239,3 +239,13 @@ describe('sourceUrl', () => {
     expect(sourceUrl({ kind: 'release', release: { repo: '' } })).toBe('')
   })
 })
+
+describe('Verlassen des Bereichs', () => {
+  it('nennt nur ungesehene Beobachtungen mit ihrem Stand', async () => {
+    const { seenItems } = await import('./watch.js')
+    expect(seenItems([{ id: 1, unseen: true, lastChange: 7 }, { id: 2, unseen: false, lastChange: 9 }, { id: 3, unseen: true }])).toEqual([
+      { id: 1, lastChange: 7 },
+      { id: 3, lastChange: 0 },
+    ])
+  })
+})

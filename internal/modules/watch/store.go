@@ -117,9 +117,9 @@ func (m *Module) saveConfig(ctx context.Context, w Watch, reset bool) error {
 func (m *Module) saveState(ctx context.Context, w Watch) error {
 	_, err := m.db.ExecContext(ctx, `UPDATE watches SET etag = ?, known_tag = ?, known_published = ?,
 		last_hash = ?, current = ?, last_check = ?, next_check = ?, last_change = ?, last_error = ?,
-		fail_count = ?, fail_notified_at = ?, unseen = ? WHERE id = ?`,
+		fail_count = ?, fail_notified_at = ?, unseen = MAX(unseen, ?) WHERE id = ?`,
 		w.etag, w.knownTag, w.knownPublished, w.lastHash, w.Current, w.LastCheck, w.NextCheck,
-		w.LastChange, w.LastError, w.failCount, w.failNotifiedAt, w.Unseen, w.ID)
+		w.LastChange, w.LastError, w.failCount, w.failNotifiedAt, w.news, w.ID)
 	return err
 }
 

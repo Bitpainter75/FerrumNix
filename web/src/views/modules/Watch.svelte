@@ -31,6 +31,8 @@
     deleteWatch,
     checkWatch,
     markSeen,
+    seenItems,
+    leaveWatches,
     parseWatchRest,
     watchPath,
     filters,
@@ -173,6 +175,17 @@
         .catch(() => {})
     })
   })
+
+  // Verlassen des Bereichs setzt die gezeigten Beobachtungen auf gesehen, innerhalb des Bereichs bleiben
+  // sie markiert. Auf dem Handy zählt die Liste erst, wenn sie zu sehen war (ein Hinweis öffnet
+  // gleich das Detail). leave ist kein Zustand: gelesen wird er beim Abbau der Seite.
+  let listShown = false
+  let leave = []
+  $effect(() => {
+    if (loaded && (!loc.id || window.matchMedia('(min-width: 901px)').matches)) listShown = true
+    leave = listShown ? seenItems(sorted) : []
+  })
+  onMount(() => () => void leaveWatches(leave))
 
   function open(w) {
     navigate(watchPath(w.id), { keep: true })
