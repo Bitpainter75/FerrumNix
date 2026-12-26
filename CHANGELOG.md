@@ -7,6 +7,8 @@
 - Music: "Shuffle" chosen while a Lyrion device was selected plays the whole list in this browser instead of continuing in order from a random track.
 - Mail, Files, Documents and Bookmarks: the checkboxes in lists are easier to hit. The whole left edge of a row now belongs to the checkbox, so a click just beside it no longer opens the entry and loses the selection. Shift and a click on a checkbox selects everything in between.
 - Calendar and contacts on phones and other devices: requests and calendar files nested absurdly deep are refused, and searches that exclude a word return the right events.
+- Files: the two-pane view no longer loads the same folder over and over in the background. This kept the browser and the server busy as long as the view was open.
+- Files: moving or filing files while a folder is being read in no longer makes them disappear from the search until the next pass.
 - Watch: new versions are noticed for projects that always publish the newest release under the same tag, such as "latest". The notification, the list and the folder per version then use the name of the release.
 - Watch: when a project replaces the files of a release with a new build, matching files with a new name are downloaded and reported.
 - Watch: taking over a file name as a pattern also replaces the build number behind the version, so "app-1.0.6-1-amd64.deb" becomes "app-*-amd64.deb" and fits the next build.

@@ -5,7 +5,7 @@
   // Ort hält die Seite (Files.svelte, gemerkt in fnx-dual); Aktionen der Funktionstasten ruft sie
   // über dieselben exportierten Funktionen wie bei FilePane auf.
   import { navIndex } from '../../lib/gridnav.js'
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import Icon from '../Icon.svelte'
   import FileBadge from './FileBadge.svelte'
   import SourcePicker from './SourcePicker.svelte'
@@ -61,7 +61,8 @@
     const p = path
     void token
     if (!r) return
-    load(r, p)
+    // Wie in FilePane: load liest und setzt selbst Zustand (listedRef).
+    untrack(() => load(r, p))
   })
 
   // Andere Verbindung: nichts vom vorigen Server stehen lassen, bis der neue antwortet.

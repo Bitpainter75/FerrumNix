@@ -225,7 +225,13 @@ func (ix *Indexer) Scan(ctx context.Context, a Area, sub string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	return ix.applyScan(ctx, a, onDisk, known)
+}
 
+// applyScan bringt den Index von known auf den Stand der Platte. Zwischen dem Lesen von known und dem
+// Schreiben kann FerrumNix selbst etwas verschoben haben (movePaths): ein Eintrag steht dann schon am
+// neuen Pfad, und die gemerkte Nummer gehört nicht mehr zum alten.
+func (ix *Indexer) applyScan(ctx context.Context, a Area, onDisk []diskEntry, known map[string]indexedEntry) (int, error) {
 	var inserts, updates []diskEntry
 	for _, e := range onDisk {
 		k, ok := known[e.path]
@@ -237,16 +243,23 @@ func (ix *Indexer) Scan(ctx context.Context, a Area, sub string) (int, error) {
 		}
 		delete(known, e.path)
 	}
-	var removes []int64
-	for _, k := range known {
-		removes = append(removes, k.id)
+	type gone struct {
+		id   int64
+		path string
+	}
+	var removes []gone
+	for p, k := range known {
+		removes = append(removes, gone{k.id, p})
 	}
 
-	err = batched(ctx, ix.db, len(inserts), func(tx *sql.Tx, i int) error {
+	err := batched(ctx, ix.db, len(inserts), func(tx *sql.Tx, i int) error {
 		e := inserts[i]
 		state := textPending
 		_, err := tx.ExecContext(ctx, `INSERT INTO files(area_id, path, parent, name, is_dir, size, mtime, text_state)
-			VALUES(?, ?, ?, ?, ?, ?, ?, ?)`, a.ID, e.path, parentOf(e.path), lastSegment(e.path), e.isDir, e.size, e.mtime, state)
+			VALUES(?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(area_id, path) DO UPDATE SET is_dir = excluded.is_dir, size = excluded.size, mtime = excluded.mtime,
+				text_state = excluded.text_state
+			WHERE is_dir <> excluded.is_dir OR size <> excluded.size OR mtime <> excluded.mtime`, a.ID, e.path, parentOf(e.path), lastSegment(e.path), e.isDir, e.size, e.mtime, state)
 		return err
 	})
 	if err == nil {
@@ -259,7 +272,8 @@ func (ix *Indexer) Scan(ctx context.Context, a Area, sub string) (int, error) {
 	}
 	if err == nil {
 		err = batched(ctx, ix.db, len(removes), func(tx *sql.Tx, i int) error {
-			_, err := tx.ExecContext(ctx, "DELETE FROM files WHERE id = ?", removes[i])
+			_, err := tx.ExecContext(ctx, "DELETE FROM files WHERE id = ? AND area_id = ? AND path = ?",
+				removes[i].id, a.ID, removes[i].path)
 			return err
 		})
 	}

@@ -5,7 +5,7 @@
   // (anderer Ort, Datei öffnen, Kontextmenü, Ablegen) über Rückrufe zurück. Aktionen der
   // Funktionstasten ruft die Seite über die exportierten Funktionen auf.
   import { navIndex } from '../../lib/gridnav.js'
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import Icon from '../Icon.svelte'
   import Menu from '../Menu.svelte'
   import ItemGrid from './ItemGrid.svelte'
@@ -76,7 +76,8 @@
     const p = path
     void token
     if (!a) return
-    load(a, p)
+    // Nur Ort und token lösen aus: load liest und setzt selbst Zustand (listed), sonst lädt es endlos.
+    untrack(() => load(a, p))
   })
 
   // Ansicht des Ordners anwenden; die Einträge des Bereichs kommen einmal vom Server.
