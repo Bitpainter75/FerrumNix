@@ -16,7 +16,7 @@
   import { when, relativeTime } from '../../lib/backup.js'
   import { navigate } from '../../lib/router.svelte.js'
   import { routeFor } from '../../lib/files.js'
-  import { listEvents, listSnapshots, getSnapshot, releasesUrl, sourceUrl, openSource, intervalText, watchState, patternFromName } from '../../lib/watch.js'
+  import { listEvents, listSnapshots, getSnapshot, releasesUrl, sourceUrl, openSource, intervalText, watchState, patternFromName, watchTarget, linkReason } from '../../lib/watch.js'
 
   let { watch, checking = false, version = 0, onclose, onedit, onduplicate, oncheck, ontoggle, ondelete } = $props()
 
@@ -34,6 +34,7 @@
 
   let lang = $derived(currentLanguage())
   let wstate = $derived(watchState(watch))
+  let target = $derived(watchTarget(watch))
 
   async function load(id) {
     loading = true
@@ -104,14 +105,13 @@
   let changes = $derived(parts.filter((p) => p.added || p.removed).length)
 
   function openFolder(path) {
-    const r = watch.release
-    if (!r?.area) return
-    navigate(routeFor(r.area, path))
+    if (target) navigate(routeFor(target.area, path))
   }
 
   // Eine geladene Datei in ihrem Ordner auswählen.
   function showAsset(path) {
-    if (watch.release?.area) showInFolder(watch.release.area, path)
+    const area = (watch.release || watch.page)?.area
+    if (area) showInFolder(area, path)
   }
 
   function eventTitle(e) {
@@ -128,12 +128,11 @@
   // anpassen (wenn eine Datei nicht passte), geladene Dateien im Ordner zeigen. Andere Ereignisse
   // haben keine eigenen Aktionen.
   function eventItems(e) {
-    const r = e.release
-    if (!r) return []
+    const r = e.release || {}
     const items = []
     if (r.url) items.push({ icon: 'external', label: t('watch.releaseNotes'), action: () => window.open(r.url, '_blank', 'noopener,noreferrer') })
     if (r.noMatch || r.unmatchedPatterns?.length) items.push({ icon: 'edit', label: t('watch.adjustPatterns'), action: () => adjust() })
-    const done = (r.assets || []).filter((as) => as.downloaded && as.path)
+    const done = [...(r.assets || []).filter((as) => as.downloaded && as.path), ...(e.links || []).filter((l) => l.state === 'done' && l.path)]
     if (done.length && items.length) items.push({ divider: true })
     for (const as of done) items.push({ icon: 'folder', label: as.name, action: () => showAsset(as.path) })
     return items
@@ -178,9 +177,9 @@
       <dd>{watch.enabled && watch.nextCheck ? relativeTime(watch.nextCheck, lang) : t('watch.paused')}</dd>
       <dt>{t('watch.interval')}</dt>
       <dd>{intervalText(watch.intervalMinutes, t)}</dd>
-      {#if watch.kind === 'release' && watch.release?.download}
+      {#if target}
         <dt>{t('watch.target')}</dt>
-        <dd><button class="link" onclick={() => openFolder(watch.release.path)}>{watch.release.path || t('files.myFiles')}</button></dd>
+        <dd><button class="link" onclick={() => openFolder(target.path)}>{target.path || t('files.myFiles')}</button></dd>
       {/if}
     </dl>
     {#if watch.lastError}<p class="error small">{watch.lastError}</p>{/if}
@@ -262,6 +261,30 @@
                   {/each}
                 </ul>
               {/if}
+            {/if}
+            {#if e.links?.length}
+              <ul class="assets">
+                {#each e.links as l, i (i)}
+                  {@const ok = l.state === 'done'}
+                  <li>
+                    <span class="mark" class:ok class:bad={l.state === 'error'}>
+                      <Icon name={ok ? 'check' : l.state === 'error' ? 'close' : l.state === 'waiting' ? 'clock' : 'info'} size={14} />
+                    </span>
+                    {#if ok && l.path}
+                      <button class="link aname" title={l.path} onclick={() => showAsset(l.path)}>{l.name}</button>
+                    {:else}
+                      <span class="aname" title={l.url || l.link}>{l.name || l.link}</span>
+                    {/if}
+                    <span class="dim small">{ok && l.size ? formatBytes(l.size) : ''}</span>
+                    {#if !ok}
+                      <span class="small full" class:error={l.state === 'error'} class:dim={l.state !== 'error'}>
+                        {linkReason(l.state === 'unchanged' ? 'unchanged' : l.error, t)}
+                        {#if l.state === 'waiting'}{t('watch.linkWaiting')}{/if}
+                      </span>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
             {/if}
           </div>
         </li>

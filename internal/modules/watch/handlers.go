@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -37,17 +38,11 @@ func (m *Module) prepare(ctx context.Context, u auth.User, in watchInput, old *W
 		if cfg.AssetPatterns, err = cleanPatterns(cfg.AssetPatterns); err != nil {
 			return w, false, err
 		}
-		cfg.Path = strings.Trim(strings.TrimSpace(cfg.Path), "/")
-		if cfg.Download {
-			if cfg.Area <= 0 {
-				return w, false, badRequest("invalid_target")
-			}
-			if m.files == nil {
-				return w, false, badRequest("invalid_target")
-			}
-			if err := m.files.CheckWritable(ctx, u, cfg.Area, cfg.Path); err != nil {
-				return w, false, badRequest("invalid_target")
-			}
+		if cfg.Links, err = m.cleanLinks(cfg.Links, kindRelease); err != nil {
+			return w, false, err
+		}
+		if cfg.Path, err = m.checkTarget(ctx, u, cfg.Area, cfg.Path, cfg.Download || len(cfg.Links) > 0); err != nil {
+			return w, false, err
 		}
 		if old != nil && (old.Release == nil || !strings.EqualFold(old.Release.Repo, cfg.Repo) || old.Release.Prerelease != cfg.Prerelease) {
 			reset = true
@@ -62,6 +57,12 @@ func (m *Module) prepare(ctx context.Context, u auth.User, in watchInput, old *W
 		}
 		cfg := *in.Page
 		if err := cleanPage(&cfg); err != nil {
+			return w, false, err
+		}
+		if cfg.Links, err = m.cleanLinks(cfg.Links, kindPage); err != nil {
+			return w, false, err
+		}
+		if cfg.Path, err = m.checkTarget(ctx, u, cfg.Area, cfg.Path, len(cfg.Links) > 0); err != nil {
 			return w, false, err
 		}
 		if old != nil && (old.Page == nil || old.Page.URL != cfg.URL || old.Page.Selector != cfg.Selector) {
@@ -91,6 +92,15 @@ func (m *Module) prepare(ctx context.Context, u auth.User, in watchInput, old *W
 		w.IntervalMinutes = in.IntervalMinutes
 	}
 	return w, reset, nil
+}
+
+// checkTarget bereinigt den Zielordner und verlangt Schreibrecht, wenn etwas geladen werden soll.
+func (m *Module) checkTarget(ctx context.Context, u auth.User, area int64, dir string, needed bool) (string, error) {
+	dir = strings.Trim(strings.TrimSpace(dir), "/")
+	if needed && (area <= 0 || m.files == nil || m.files.CheckWritable(ctx, u, area, dir) != nil) {
+		return dir, badRequest("invalid_target")
+	}
+	return dir, nil
 }
 
 func (m *Module) handleList(w http.ResponseWriter, r *http.Request) {
@@ -168,10 +178,12 @@ func (m *Module) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	if old.Release != nil {
 		c := *old.Release
 		c.AssetPatterns = append([]string(nil), old.Release.AssetPatterns...)
+		c.Links = append([]string(nil), old.Release.Links...)
 		in.Release = &c
 	}
 	if old.Page != nil {
 		c := *old.Page
+		c.Links = append([]string(nil), old.Page.Links...)
 		in.Page = &c
 	}
 	if err := readBody(w, r, &in); err != nil {
@@ -193,7 +205,10 @@ func (m *Module) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, err)
 		return
 	}
-	if reset && wt.Enabled {
+	// Neue Links: ihren heutigen Stand gleich festhalten, nicht erst beim nächsten Termin.
+	oldLinks, _ := old.links()
+	newLinks, _ := wt.links()
+	if (reset || !slices.Equal(oldLinks, newLinks)) && wt.Enabled {
 		m.startCheck(id, checkOpts{})
 	}
 	out, err := m.getWatch(r.Context(), u.ID, id)

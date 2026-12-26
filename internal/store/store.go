@@ -1944,4 +1944,9 @@ ALTER TABLE mail_seen ADD COLUMN hash TEXT NOT NULL DEFAULT '';
 UPDATE contacts SET birthday = '--' || substr(birthday, 6) WHERE birthday LIKE '1604-%' AND vcard LIKE '%X-APPLE-OMIT-YEAR=1604%';
 UPDATE contacts SET anniversary = '--' || substr(anniversary, 6) WHERE anniversary LIKE '1604-%' AND vcard LIKE '%X-APPLE-OMIT-YEAR=1604%';
 `,
+
+	// 62: Beobachten, eigene Downloadlinks: je Link der zuletzt gesehene Stand der Datei als JSON.
+	`
+ALTER TABLE watches ADD COLUMN link_state TEXT NOT NULL DEFAULT '';
+`,
 }

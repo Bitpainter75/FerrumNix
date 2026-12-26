@@ -45,6 +45,7 @@
     watchBody,
     defaultInterval,
     sourceUrl,
+    watchTarget,
     openSource,
   } from '../../lib/watch.js'
 
@@ -230,7 +231,7 @@
   }
 
   async function remove(w) {
-    const msg = w.kind === 'release' && w.release?.download ? t('watch.deleteConfirmFiles', { name: w.name }) : t('watch.deleteConfirm', { name: w.name })
+    const msg = watchTarget(w) ? t('watch.deleteConfirmFiles', { name: w.name }) : t('watch.deleteConfirm', { name: w.name })
     if (!(await askConfirm(msg, { okLabel: t('watch.delete'), danger: true }))) return
     try {
       await deleteWatch(w.id)

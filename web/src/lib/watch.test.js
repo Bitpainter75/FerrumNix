@@ -152,7 +152,7 @@ describe('form', () => {
     const b = watchBody(f)
     expect(b.name).toBe('tool')
     expect(b.page).toBeNull()
-    expect(b.release).toEqual({ repo: 'owner/tool', prerelease: false, assetPatterns: ['*linux*'], download: true, area: 3, path: 'Programme', subfolderPerVersion: false })
+    expect(b.release).toEqual({ repo: 'owner/tool', prerelease: false, assetPatterns: ['*linux*'], download: true, area: 3, path: 'Programme', subfolderPerVersion: false, links: [] })
     expect(b.fetchLatest).toBe(true)
   })
 
@@ -163,7 +163,7 @@ describe('form', () => {
     f.name = 'Shop'
     const b = watchBody(f)
     expect(b).toMatchObject({ kind: 'page', name: 'Shop', intervalMinutes: 60, release: null })
-    expect(b.page).toEqual({ url: 'https://example.org/shop', selector: '#stock', keyword: '', keywordMode: 'any' })
+    expect(b.page).toEqual({ url: 'https://example.org/shop', selector: '#stock', keyword: '', keywordMode: 'any', links: [], area: 0, path: '', subfolderPerVersion: false })
   })
 
   it('finds invalid fields', () => {
@@ -182,6 +182,32 @@ describe('form', () => {
     expect(f.enabled).toBe(false)
     expect(f.page.keywordMode).toBe('appears')
     expect(f.release.repo).toBe('')
+  })
+})
+
+describe('own download links', () => {
+  it('checks links like the server', async () => {
+    const { validLink, splitLinks } = await import('./watch.js')
+    for (const l of ['https://a.example/f/app_{version}-*_amd64.deb', 'https://a.example/{tag}/app.zip', 'https://a.example/get?v={version}']) expect(validLink(l, 'release'), l).toBe(true)
+    for (const l of ['http://a.example/app.zip', 'https://{version}.example/app.zip', 'https://*.example/app.zip', 'https://a.example/*/app.zip', 'https://a.example/app*.zip?x=1', 'https://u:p@a.example/app.zip', 'https://a.example/{name}.zip', 'https://a.example/{version.zip', 'file:///etc/passwd', '*.zip'])
+      expect(validLink(l, 'release'), l).toBe(false)
+    for (const l of ['*linux*.zip', 'App-{version}.zip']) expect(validLink(l, 'page'), l).toBe(true)
+    for (const l of ['a/b.zip', '[.zip', '{tag}.zip']) expect(validLink(l, 'page'), l).toBe(false)
+    expect(splitLinks(' https://a/x,y \n\nhttps://a/x,y\n*.zip')).toEqual(['https://a/x,y', '*.zip'])
+  })
+
+  it('needs a folder and sends it for pages too', async () => {
+    const { watchTarget } = await import('./watch.js')
+    const f = emptyWatch('page')
+    f.page.url = 'https://a.example'
+    f.page.links = ['*.zip']
+    expect(watchErrors(f)).toEqual(['target'])
+    Object.assign(f.page, { area: 3, path: 'dl' })
+    expect(watchErrors(f)).toEqual([])
+    const b = watchBody(f)
+    expect(b.page).toMatchObject({ links: ['*.zip'], area: 3, path: 'dl' })
+    expect(watchTarget(b)).toEqual({ area: 3, path: 'dl' })
+    expect(watchTarget({ kind: 'release', release: { area: 3, links: [] } })).toBe(null)
   })
 })
 

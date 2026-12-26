@@ -25,6 +25,8 @@ export const listEvents = (id, limit = 50) => get(`${base}/watches/${id}/events?
 export const listSnapshots = (id) => get(`${base}/watches/${id}/snapshots`)
 export const getSnapshot = (id, sid) => get(`${base}/watches/${id}/snapshots/${sid}`)
 export const previewPage = (page) => api('POST', `${base}/preview`, { page })
+// previewLinks löst die eigenen Downloadlinks mit der heutigen Version auf: {tag, version, links}.
+export const previewLinks = (body) => api('POST', `${base}/links/preview`, { kind: body.kind, release: body.release, page: body.page })
 export const previewRelease = (repo, prerelease) => api('POST', `${base}/releases/preview`, { repo, prerelease: !!prerelease })
 // since (Unix-Sekunden): zusätzlich fresh, die danach neu gewordenen (lib/navseen.js).
 export const getSummary = (since) => leaving.then(() => get(sinceQuery(`${base}/summary`, since)))
@@ -173,6 +175,41 @@ export function splitPatterns(text) {
   return out
 }
 
+// --- Eigene Downloadlinks ---
+
+export const maxLinks = 10
+
+// splitLinks: ein Link je Zeile, ohne Leeres und Doppeltes.
+export const splitLinks = (text) => [...new Set(String(text || '').split('\n').map((l) => l.trim()).filter(Boolean))]
+
+// validLink prüft wie der Server (links.go): volle Adresse mit https, Platzhalter nie im Rechnernamen,
+// * nur im Dateinamen; bei Seiten auch ein Muster für die Links der Seite.
+export function validLink(link, kind) {
+  const l = String(link || '')
+  if (!l || /\s/.test(l)) return false
+  const names = kind === 'release' ? ['{version}', '{tag}'] : ['{version}']
+  if ((l.match(/\{[^{}]*\}/g) || []).some((v) => !names.includes(v))) return false
+  const plain = l.replace(/\{[^{}]*\}/g, '1')
+  if (/[{}]/.test(plain)) return false
+  if (!l.includes('://')) return kind === 'page' && !l.includes('/') && !!patternRegExp(plain)
+  const m = /^https:\/\/([^/]+)(?:\/(.*))?$/i.exec(l)
+  if (!m || /[{}*?#@]/.test(m[1])) return false
+  const rest = m[2] || ''
+  if (l.includes('*') && (rest.slice(0, rest.lastIndexOf('/') + 1).includes('*') || /[?#]/.test(rest))) return false
+  return isHttpUrl(plain)
+}
+
+const linkCodes = ['not_found', 'html', 'no_match', 'no_version', 'unchanged']
+
+// linkReason macht aus dem Grund eines Links einen Satz; andere Meldungen bleiben, wie sie sind.
+export const linkReason = (code, t) => (linkCodes.includes(code) ? t('watch.linkError.' + code) : code || '')
+
+// watchTarget: der Zielordner einer Beobachtung ({area, path}) oder null, wenn sie nichts lädt.
+export function watchTarget(w) {
+  const c = w?.kind === 'release' ? w.release : w?.page
+  return c?.area && (c.download || c.links?.length) ? { area: c.area, path: c.path || '' } : null
+}
+
 // --- Abstand ---
 
 export const intervals = [15, 30, 60, 180, 360, 720, 1440]
@@ -238,8 +275,8 @@ export function emptyWatch(kind = 'release', interval = defaultInterval) {
     name: '',
     enabled: true,
     intervalMinutes: interval,
-    release: { repo: '', prerelease: false, assetPatterns: [], download: false, area: 0, path: '', subfolderPerVersion: false },
-    page: { url: '', selector: '', keyword: '', keywordMode: 'any' },
+    release: { repo: '', prerelease: false, assetPatterns: [], download: false, area: 0, path: '', subfolderPerVersion: false, links: [] },
+    page: { url: '', selector: '', keyword: '', keywordMode: 'any', links: [], area: 0, path: '', subfolderPerVersion: false },
     fetchLatest: false,
   }
 }
@@ -273,9 +310,16 @@ export function watchForm(w, interval = defaultInterval) {
   f.name = w.name || ''
   f.enabled = w.enabled !== false
   f.intervalMinutes = w.intervalMinutes || interval
-  if (w.release) f.release = { ...f.release, ...w.release, assetPatterns: [...(w.release.assetPatterns || [])] }
-  if (w.page) f.page = { ...f.page, ...w.page }
+  if (w.release) f.release = { ...f.release, ...w.release, assetPatterns: [...(w.release.assetPatterns || [])], links: [...(w.release.links || [])] }
+  if (w.page) f.page = { ...f.page, ...w.page, links: [...(w.page.links || [])] }
   return f
+}
+
+// targetBody: eigene Links und Zielordner; ohne etwas zum Laden bleibt der Ordner leer.
+function targetBody(c, download) {
+  const links = splitLinks((c.links || []).join('\n'))
+  const on = download || links.length > 0
+  return { links, area: on ? Number(c.area) || 0 : 0, path: on ? c.path || '' : '', subfolderPerVersion: !!c.subfolderPerVersion }
 }
 
 // watchBody baut den Körper für POST und PUT: nur der Teil der gewählten Art.
@@ -295,9 +339,7 @@ export function watchBody(f) {
       prerelease: !!r.prerelease,
       assetPatterns: splitPatterns((r.assetPatterns || []).join('\n')),
       download: !!r.download,
-      area: r.download ? Number(r.area) || 0 : 0,
-      path: r.download ? r.path || '' : '',
-      subfolderPerVersion: !!r.subfolderPerVersion,
+      ...targetBody(r, r.download),
     }
     if (f.fetchLatest) body.fetchLatest = true
   } else {
@@ -307,6 +349,7 @@ export function watchBody(f) {
       selector: p.selector.trim(),
       keyword: p.keyword.trim(),
       keywordMode: p.keyword.trim() ? p.keywordMode : 'any',
+      ...targetBody(p, false),
     }
   }
   return body
@@ -321,12 +364,15 @@ export function watchErrors(f) {
     if (pats.length > maxPatterns || pats.some((p) => !patternRegExp(p))) bad.push('patterns')
     if (f.release.download) {
       if (!pats.length) bad.push('patterns')
-      if (!f.release.area) bad.push('target')
     }
   } else {
     if (!isHttpUrl(f.page.url)) bad.push('url')
     if (!keywordModes.includes(f.page.keywordMode)) bad.push('keywordMode')
   }
+  const part = f[f.kind]
+  const links = splitLinks((part.links || []).join('\n'))
+  if (links.length > maxLinks || links.some((l) => !validLink(l, f.kind))) bad.push('links')
+  if ((links.length || (f.kind === 'release' && part.download)) && !part.area) bad.push('target')
   const m = Number(f.intervalMinutes)
   if (!Number.isInteger(m) || m < 15 || m > 1440) bad.push('interval')
   return [...new Set(bad)]

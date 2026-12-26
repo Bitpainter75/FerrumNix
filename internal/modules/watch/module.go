@@ -130,6 +130,7 @@ func (m *Module) Routes() http.Handler {
 	mux.HandleFunc("GET /watches/{id}/snapshots/{sid}", m.handleSnapshot)
 	mux.HandleFunc("POST /preview", m.handlePreview)
 	mux.HandleFunc("POST /releases/preview", m.handleReleasePreview)
+	mux.HandleFunc("POST /links/preview", m.handleLinksPreview)
 	mux.HandleFunc("GET /summary", m.handleSummary)
 	return m.withUser(mux)
 }

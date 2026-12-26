@@ -105,8 +105,9 @@ func shortError(err error) string {
 
 // pageResult ist der sichtbare Text des gewählten Bereichs einer Seite.
 type pageResult struct {
-	Text string
-	Hash string
+	Text  string
+	Hash  string
+	Links []string // Ziele der Links der ganzen Seite, nur wenn die Beobachtung sie braucht
 }
 
 // fetchPage holt eine Seite und zieht den sichtbaren Text des Bereichs heraus.
@@ -142,13 +143,18 @@ func (m *Module) fetchPage(ctx context.Context, p PageConfig, admin bool) (pageR
 	ctype, params, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	charset := strings.ToLower(params["charset"])
 	var text string
+	var links []string
 	if ctype == "" || ctype == "text/html" || ctype == "application/xhtml+xml" {
 		if charset == "" {
 			charset = sniffCharset(body)
 		}
-		text, err = extractText(toUTF8(body, charset), sel)
+		doc := toUTF8(body, charset)
+		text, err = extractText(doc, sel)
 		if err != nil {
 			return pageResult{}, err
+		}
+		if slices.ContainsFunc(p.Links, isLinkPattern) {
+			links = pageLinks(doc, resp.Request.URL)
 		}
 	} else if strings.HasPrefix(ctype, "text/") || ctype == "application/json" || strings.HasSuffix(ctype, "+json") ||
 		strings.HasSuffix(ctype, "+xml") || ctype == "application/xml" {
@@ -166,7 +172,7 @@ func (m *Module) fetchPage(ctx context.Context, p PageConfig, admin bool) (pageR
 		text = strings.ToValidUTF8(text[:maxSnapshotText], "")
 	}
 	sum := sha256.Sum256([]byte(text))
-	return pageResult{Text: text, Hash: hex.EncodeToString(sum[:])}, nil
+	return pageResult{Text: text, Hash: hex.EncodeToString(sum[:]), Links: links}, nil
 }
 
 // Elemente, deren Inhalt nie sichtbarer Text ist.
@@ -427,11 +433,13 @@ func (s *sizeReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
+var errRefusedAddress = errors.New("download address must be https")
+
 // openDownload öffnet eine Release-Datei: nur https (in Tests auch http), nur öffentliche
 // Adressen, auch nach Weiterleitungen.
 func (m *Module) openDownload(ctx context.Context, rawURL string) (*http.Response, error) {
 	if !strings.HasPrefix(rawURL, "https://") && !(m.testAllowHTTP && strings.HasPrefix(rawURL, "http://")) {
-		return nil, errors.New("download address must be https")
+		return nil, errRefusedAddress
 	}
 	ctx = m.publicCtx(ctx)
 	if !m.testAllowHTTP {
@@ -442,14 +450,16 @@ func (m *Module) openDownload(ctx context.Context, rawURL string) (*http.Respons
 		return nil, err
 	}
 	req.Header.Set("User-Agent", userAgent)
-	req.Header.Set("Accept", "application/octet-stream")
+	req.Header.Set("Accept", "application/octet-stream, */*;q=0.8")
+	// Unverändert, wie die Datei auf dem Server liegt: sonst entpackte der Client gepackte Dateien.
+	req.Header.Set("Accept-Encoding", "identity")
 	resp, err := m.client.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		resp.Body.Close()
-		return nil, fmt.Errorf("http status %d", resp.StatusCode)
+		return nil, statusError(resp.StatusCode)
 	}
 	return resp, nil
 }

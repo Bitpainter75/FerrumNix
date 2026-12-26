@@ -9,16 +9,19 @@ import (
 
 const watchColumns = `id, user_id, kind, name, enabled, interval_minutes, config, etag, known_tag,
 	known_published, last_hash, current, last_check, next_check, last_change, last_error,
-	fail_count, fail_notified_at, unseen, created_at`
+	fail_count, fail_notified_at, unseen, created_at, link_state`
 
 func scanWatch(row interface{ Scan(...any) error }) (Watch, error) {
 	var w Watch
-	var cfg string
+	var cfg, links string
 	err := row.Scan(&w.ID, &w.userID, &w.Kind, &w.Name, &w.Enabled, &w.IntervalMinutes, &cfg, &w.etag,
 		&w.knownTag, &w.knownPublished, &w.lastHash, &w.Current, &w.LastCheck, &w.NextCheck,
-		&w.LastChange, &w.LastError, &w.failCount, &w.failNotifiedAt, &w.Unseen, &w.CreatedAt)
+		&w.LastChange, &w.LastError, &w.failCount, &w.failNotifiedAt, &w.Unseen, &w.CreatedAt, &links)
 	if err != nil {
 		return w, err
+	}
+	if links != "" {
+		json.Unmarshal([]byte(links), &w.linkState)
 	}
 	switch w.Kind {
 	case kindRelease:
@@ -27,9 +30,15 @@ func scanWatch(row interface{ Scan(...any) error }) (Watch, error) {
 		if w.Release.AssetPatterns == nil {
 			w.Release.AssetPatterns = []string{}
 		}
+		if w.Release.Links == nil {
+			w.Release.Links = []string{}
+		}
 	case kindPage:
 		w.Page = &PageConfig{}
 		json.Unmarshal([]byte(cfg), w.Page)
+		if w.Page.Links == nil {
+			w.Page.Links = []string{}
+		}
 	}
 	return w, nil
 }
@@ -105,7 +114,7 @@ func (m *Module) saveConfig(ctx context.Context, w Watch, reset bool) error {
 	args := []any{w.Name, w.Enabled, w.IntervalMinutes, configJSON(w), w.NextCheck}
 	if reset {
 		q += `, etag = '', known_tag = '', known_published = 0, last_hash = '', current = '',
-			last_error = '', fail_count = 0`
+			last_error = '', fail_count = 0, link_state = ''`
 	}
 	q += " WHERE id = ? AND user_id = ?"
 	args = append(args, w.ID, w.userID)
@@ -115,23 +124,23 @@ func (m *Module) saveConfig(ctx context.Context, w Watch, reset bool) error {
 
 // saveState schreibt den Stand nach einer Prüfung.
 func (m *Module) saveState(ctx context.Context, w Watch) error {
+	links := ""
+	if len(w.linkState) > 0 {
+		b, _ := json.Marshal(w.linkState)
+		links = string(b)
+	}
 	_, err := m.db.ExecContext(ctx, `UPDATE watches SET etag = ?, known_tag = ?, known_published = ?,
 		last_hash = ?, current = ?, last_check = ?, next_check = ?, last_change = ?, last_error = ?,
-		fail_count = ?, fail_notified_at = ?, unseen = MAX(unseen, ?) WHERE id = ?`,
+		fail_count = ?, fail_notified_at = ?, unseen = MAX(unseen, ?), link_state = ? WHERE id = ?`,
 		w.etag, w.knownTag, w.knownPublished, w.lastHash, w.Current, w.LastCheck, w.NextCheck,
-		w.LastChange, w.LastError, w.failCount, w.failNotifiedAt, w.news, w.ID)
+		w.LastChange, w.LastError, w.failCount, w.failNotifiedAt, w.news, links, w.ID)
 	return err
 }
 
 // addEvent hängt ein Ereignis an und hält höchstens maxEventsPerWatch.
 func (m *Module) addEvent(ctx context.Context, e Event) error {
-	var data string
-	if e.Release != nil {
-		b, _ := json.Marshal(e.Release)
-		data = string(b)
-	}
 	if _, err := m.db.ExecContext(ctx, "INSERT INTO watch_events(watch_id, at, kind, summary, data) VALUES(?, ?, ?, ?, ?)",
-		e.WatchID, e.At, e.Kind, e.Summary, data); err != nil {
+		e.WatchID, e.At, e.Kind, e.Summary, e.data()); err != nil {
 		return err
 	}
 	_, err := m.db.ExecContext(ctx, `DELETE FROM watch_events WHERE watch_id = ? AND id NOT IN
@@ -150,9 +159,12 @@ func scanEvent(row interface{ Scan(...any) error }, withName bool) (Event, error
 		return e, err
 	}
 	if data != "" {
-		e.Release = &ReleaseInfo{}
-		if json.Unmarshal([]byte(data), e.Release) != nil {
-			e.Release = nil
+		var d eventData
+		if e.Kind == eventRelease {
+			d.ReleaseInfo = &ReleaseInfo{}
+		}
+		if json.Unmarshal([]byte(data), &d) == nil {
+			e.Release, e.Links, e.Version = d.ReleaseInfo, d.Links, d.Version
 		}
 	}
 	return e, nil

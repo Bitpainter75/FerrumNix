@@ -29,6 +29,11 @@
     lastTarget,
     rememberTarget,
     patternFromName,
+    previewLinks,
+    splitLinks,
+    validLink,
+    linkReason,
+    maxLinks,
   } from '../../lib/watch.js'
 
   // watch: null für neu. areas: Bereiche der Ablage für die Zielwahl. interval: Vorgabe.
@@ -47,12 +52,13 @@
     // Neue Beobachtung: Zielordner wie beim letzten Mal.
     const last = watch ? null : lastTarget(areas)
     if (last) {
-      form.release.area = last.area
-      form.release.path = last.path
+      Object.assign(form.release, last)
+      Object.assign(form.page, last)
     }
     return form
   }))
   let patternText = $state(untrack(() => [...f.release.assetPatterns, ...(addPattern ? [addPattern] : [])].join('\n')))
+  let linkText = $state(untrack(() => ({ release: f.release.links.join('\n'), page: f.page.links.join('\n') })))
   let invalid = $state([])
   let error = $state('')
   let busy = $state(false)
@@ -60,13 +66,18 @@
 
   let relPreview = $state(null)
   let pagePreview = $state(null)
+  let linkPreview = $state(null)
   let previewing = $state(false)
 
   let lang = $derived(currentLanguage())
   let patterns = $derived(splitPatterns(patternText))
   let badPatterns = $derived(patterns.filter((p) => !patternRegExp(p)))
   let suggestion = $derived(suggestName(f.kind, f.kind === 'release' ? f.release.repo : f.page.url))
-  let targetArea = $derived(areas.find((a) => a.id === Number(f.release.area)))
+  let part = $derived(f[f.kind]) // die Angaben der gewählten Art
+  let links = $derived(splitLinks(linkText[f.kind]))
+  let badLinks = $derived(links.filter((l) => !validLink(l, f.kind)))
+  let loads = $derived(links.length > 0 || (f.kind === 'release' && f.release.download))
+  let targetArea = $derived(areas.find((a) => a.id === Number(part.area)))
   let ownArea = $derived(areas.find((a) => a.own) ?? areas[0])
   let matching = $derived(relPreview ? relPreview.assets.filter((a) => matchesAny(patterns, a.name)).length : 0)
 
@@ -74,6 +85,7 @@
 
   function setKind(kind) {
     f.kind = kind
+    linkPreview = null
     invalid = []
     error = ''
   }
@@ -117,6 +129,22 @@
     }
   }
 
+  // Zeigt die fertigen Adressen mit der heutigen Version und ob die Dateien da sind.
+  async function showLinkPreview() {
+    normalizeRepo()
+    f[f.kind].links = links
+    previewing = true
+    error = ''
+    try {
+      linkPreview = await previewLinks(watchBody(f))
+    } catch (err) {
+      linkPreview = null
+      error = errorText(err)
+    } finally {
+      previewing = false
+    }
+  }
+
   // Ein Klick auf eine Datei der Vorschau, die noch nicht passt, hängt eine Vorlage an.
   function usePattern(name) {
     const p = patternFromName(name, relPreview?.tag)
@@ -127,8 +155,8 @@
   if (untrack(() => (addPattern || showPreview) && f.kind === 'release' && f.release.repo)) showReleasePreview()
 
   function pickTarget(areaId, path) {
-    f.release.area = areaId
-    f.release.path = path
+    f[f.kind].area = areaId
+    f[f.kind].path = path
     picking = false
     invalid = invalid.filter((k) => k !== 'target')
   }
@@ -142,6 +170,7 @@
     e?.preventDefault()
     normalizeRepo()
     f.release.assetPatterns = patterns
+    f[f.kind].links = links
     invalid = watchErrors(f)
     if (invalid.length) {
       error = t('watch.formInvalid')
@@ -152,7 +181,7 @@
     try {
       const body = watchBody(f)
       const saved = editing ? await updateWatch(watch.id, body) : await createWatch(body)
-      if (f.kind === 'release' && f.release.download) rememberTarget(f.release.area, f.release.path)
+      if (loads) rememberTarget(part.area, part.path)
       onsaved?.(saved)
     } catch (err) {
       error = errorText(err)
@@ -161,6 +190,50 @@
     }
   }
 </script>
+
+{#snippet linkFields()}
+  <label for="w-links">{t('watch.links')}</label>
+  <textarea id="w-links" rows="3" wrap="off" spellcheck="false" class:bad={bad('links') || badLinks.length > 0} placeholder={f.kind === 'release' ? 'https://example.org/app-{version}-*.deb' : '*linux*.zip'} bind:value={linkText[f.kind]}></textarea>
+  <p class="dim small hint">
+    {t('watch.linksHint.' + f.kind)}
+    {#if badLinks.length}<span class="err">{t('watch.linkBroken', { p: badLinks.join(', ') })}</span>{/if}
+    {#if links.length > maxLinks}<span class="err">{t('watch.linksTooMany', { n: maxLinks })}</span>{/if}
+  </p>
+  {#if links.length}
+    <div class="row end">
+      <button type="button" onclick={showLinkPreview} disabled={previewing || badLinks.length > 0}><Icon name="search" size={16} /> {t('watch.linksCheck')}</button>
+    </div>
+    {#if linkPreview}
+      <div class="preview">
+        {#if linkPreview.version}<p class="dim small">{t('watch.linkVersion', { v: linkPreview.version })}</p>{/if}
+        <ul class="assets">
+          {#each linkPreview.links as l, i (i)}
+            <li class="linkrow">
+              <span class="mark" class:okmark={!l.error} class:badmark={!!l.error}><Icon name={l.error ? 'close' : 'check'} size={14} /></span>
+              {#if l.url}
+                <a class="lurl" href={l.url} target="_blank" rel="noopener noreferrer">{l.url}</a>
+              {:else}
+                <span class="lurl">{l.link}</span>
+              {/if}
+              <span class="dim small">{l.error ? '' : l.size ? formatBytes(l.size) : ''}</span>
+              {#if l.error}<span class="err small full">{linkReason(l.error, t)}</span>{/if}
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
+  {/if}
+  {#if loads}
+    <div class="target" class:bad={bad('target')}>
+      <Icon name="folder" size={18} />
+      <span class="tpath">
+        {#if targetArea}{areaLabel(targetArea)}{part.path ? ' / ' + part.path : ''}{:else}<span class="dim">{t('watch.noTarget')}</span>{/if}
+      </span>
+      <button type="button" onclick={() => (picking = true)} disabled={!areas.length}>{t('watch.chooseTarget')}</button>
+    </div>
+    <label class="check"><input type="checkbox" bind:checked={f[f.kind].subfolderPerVersion} /> {t('watch.subfolder')}</label>
+  {/if}
+{/snippet}
 
 <Dialog title={editing ? t('watch.edit') : t('watch.new')} {onclose} large>
   <form id="watch-form" onsubmit={save}>
@@ -225,18 +298,9 @@
       {/if}
 
       <label class="check"><input type="checkbox" bind:checked={f.release.download} /> {t('watch.download')}</label>
-      {#if f.release.download}
-        <div class="target" class:bad={bad('target')}>
-          <Icon name="folder" size={18} />
-          <span class="tpath">
-            {#if targetArea}{areaLabel(targetArea)}{f.release.path ? ' / ' + f.release.path : ''}{:else}<span class="dim">{t('watch.noTarget')}</span>{/if}
-          </span>
-          <button type="button" onclick={() => (picking = true)} disabled={!areas.length}>{t('watch.chooseTarget')}</button>
-        </div>
-        <label class="check"><input type="checkbox" bind:checked={f.release.subfolderPerVersion} /> {t('watch.subfolder')}</label>
-        {#if !editing}
-          <label class="check"><input type="checkbox" bind:checked={f.fetchLatest} /> {t('watch.fetchLatest')}</label>
-        {/if}
+      {@render linkFields()}
+      {#if !editing && loads}
+        <label class="check"><input type="checkbox" bind:checked={f.fetchLatest} /> {t('watch.fetchLatest')}</label>
       {/if}
     {:else}
       <label for="w-url">{t('watch.url')}</label>
@@ -275,6 +339,8 @@
       {/if}
     {/if}
 
+    {#if f.kind === 'page'}{@render linkFields()}{/if}
+
     <div class="grid2">
       <div>
         <label for="w-name">{t('watch.name')}</label>
@@ -302,7 +368,7 @@
   <MoveDialog
     {areas}
     startArea={(targetArea || ownArea).id}
-    startPath={targetArea ? f.release.path : ''}
+    startPath={targetArea ? part.path : ''}
     copy={false}
     count={1}
     title={t('watch.chooseTarget')}
@@ -472,6 +538,23 @@
     display: inline-flex;
   }
 
+  .okmark {
+    color: var(--ok);
+  }
+
+  .badmark {
+    color: var(--danger);
+  }
+
+  .lurl {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .full {
+    grid-column: 2 / -1;
+  }
+
   .aname {
     min-width: 0;
     overflow: hidden;
@@ -496,6 +579,7 @@
   }
 
   .target {
+    margin-top: 12px;
     display: flex;
     align-items: center;
     gap: 10px;

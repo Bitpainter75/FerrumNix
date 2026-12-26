@@ -14,6 +14,7 @@
 - Watch: leaving the page marks the entries you saw in the list as seen. What arrives after that is highlighted on the next visit.
 - Watch: new versions are noticed for projects that always publish the newest release under the same tag, such as "latest". The notification, the list and the folder per version then use the name of the release.
 - Watch: when a project replaces the files of a release with a new build, matching files with a new name are downloaded and reported.
+- Watch: your own download links. A watch can now download files from any public address when something changes, for projects that announce a version on GitHub but keep the files elsewhere, and for watched pages. `{version}` and `{tag}` are filled in, `*` in the file name finds the file in the server's directory, and for pages a pattern such as `*linux*.zip` downloads newly added links. "Check links" shows the finished addresses and whether the files are there. If a file is not there yet, or a fixed address still holds the old one, FerrumNix keeps trying for six hours.
 - Watch: taking over a file name as a pattern also replaces the build number behind the version, so "app-1.0.6-1-amd64.deb" becomes "app-*-amd64.deb" and fits the next build.
 - Updated components: text recognition (OCRmyPDF 17.16), notifications to other services, and the editor and comparison in the interface. The first text recognition after the update takes a few seconds longer, once.
 

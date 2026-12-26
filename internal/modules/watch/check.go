@@ -150,6 +150,11 @@ func (m *Module) checkOne(ctx context.Context, id int64, opts checkOpts) {
 	default:
 		err = errors.New("unknown kind")
 	}
+	if ctx.Err() == nil && (err == nil || w.news) {
+		if lerr := m.settleLinks(ctx, &w); err == nil {
+			err = lerr
+		}
+	}
 	if ctx.Err() != nil {
 		// Beim Beenden abgebrochen: kein Fehler, die nächste Prüfung holt es nach.
 		w.NextCheck = now.Unix()
@@ -272,7 +277,11 @@ func (m *Module) checkRelease(ctx context.Context, w *Watch, opts checkOpts) err
 		if r.Name != "" && r.Name != r.Tag {
 			summary = r.Tag + " " + r.Name
 		}
-		m.addEvent(ctx, Event{WatchID: w.ID, At: m.now().Unix(), Kind: eventRelease, Release: info, Summary: excerpt(summary, 300)})
+		e := Event{WatchID: w.ID, At: m.now().Unix(), Kind: eventRelease, Release: info, Summary: excerpt(summary, 300)}
+		if i == 0 {
+			e.Links = pendingLinks(cfg.Links)
+		}
+		m.addEvent(ctx, e)
 	}
 	w.LastChange = m.now().Unix()
 	w.Unseen, w.news = true, true
@@ -381,11 +390,8 @@ func (m *Module) lateAssets(ctx context.Context, w *Watch, r ghRelease) error {
 		}
 	}
 	m.checkSooner(w, info)
-	data, err := json.Marshal(info)
-	if err != nil {
-		return err
-	}
-	if _, err := m.db.ExecContext(context.WithoutCancel(ctx), "UPDATE watch_events SET data = ? WHERE id = ?", string(data), e.ID); err != nil {
+	e.Release = info
+	if err := m.saveEventData(context.WithoutCancel(ctx), e); err != nil {
 		return err
 	}
 	return dlErr
@@ -532,6 +538,7 @@ func (m *Module) checkPage(ctx context.Context, w *Watch) error {
 	if err != nil {
 		return err
 	}
+	w.page = &res
 	if res.Hash == w.lastHash {
 		return nil
 	}
@@ -555,7 +562,11 @@ func (m *Module) checkPage(ctx context.Context, w *Watch) error {
 	}
 	added, removed := lineDelta(oldText, res.Text)
 	summary := fmt.Sprintf("+%d -%d", added, removed)
-	m.addEvent(ctx, Event{WatchID: w.ID, At: now, Kind: eventChange, Summary: summary})
+	e := Event{WatchID: w.ID, At: now, Kind: eventChange, Summary: summary, Links: pendingLinks(w.Page.Links)}
+	if len(e.Links) > 0 {
+		e.Version = versionIn(addedLines(oldText, res.Text))
+	}
+	m.addEvent(ctx, e)
 	w.Unseen, w.news = true, true
 	m.notify(ctx, *w, "watch_change", "")
 	return nil

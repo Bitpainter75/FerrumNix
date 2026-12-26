@@ -33,6 +33,7 @@ type ReleaseConfig struct {
 	Area                int64    `json:"area"`
 	Path                string   `json:"path"`
 	SubfolderPerVersion bool     `json:"subfolderPerVersion"`
+	Links               []string `json:"links"` // eigene Downloadlinks, siehe links.go
 }
 
 // PageConfig sind die Angaben einer beobachteten Seite.
@@ -41,6 +42,11 @@ type PageConfig struct {
 	Selector    string `json:"selector"`
 	Keyword     string `json:"keyword"`
 	KeywordMode string `json:"keywordMode"`
+	// Eigene Downloadlinks (links.go) und ihr Zielordner.
+	Links               []string `json:"links"`
+	Area                int64    `json:"area"`
+	Path                string   `json:"path"`
+	SubfolderPerVersion bool     `json:"subfolderPerVersion"`
 }
 
 // Watch ist eine Beobachtung, so wie die API sie liefert.
@@ -70,6 +76,8 @@ type Watch struct {
 	lastHash       string
 	failCount      int
 	failNotifiedAt int64
+	linkState      map[string]linkState // Stand der eigenen Downloadlinks
+	page           *pageResult          // Ergebnis dieser Prüfung, nur im Speicher
 }
 
 // Asset ist eine Datei eines Releases samt Ergebnis des Downloads.
@@ -106,6 +114,8 @@ type Event struct {
 	Kind      string       `json:"kind"`
 	Release   *ReleaseInfo `json:"release"`
 	Summary   string       `json:"summary"`
+	Links     []LinkFile   `json:"links,omitempty"`   // eigene Downloadlinks
+	Version   string       `json:"version,omitempty"` // Versionsnummer im neuen Text einer Seite
 }
 
 // Snapshot ist ein gespeicherter Stand einer Seite (ohne Text).
