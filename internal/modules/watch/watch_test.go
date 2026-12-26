@@ -89,6 +89,8 @@ func (f *fakeFiles) files() map[string]string {
 // --- Ersatz für GitHub und Webseiten ---
 
 type fakeRelease struct {
+	name       string    // leer: "Release <tag>"
+	created    time.Time // Zeit des Hochladens der Dateien
 	tag        string
 	published  time.Time
 	prerelease bool
@@ -146,9 +148,14 @@ func newRemote(t *testing.T) *remote {
 					state = "starter"
 				}
 				assets = append(assets, map[string]any{"name": name, "size": size, "state": state,
+					"created_at":           rel.created.UTC().Format(time.RFC3339),
 					"browser_download_url": r.URL + "/dl/" + rel.tag + "/" + name})
 			}
-			list = append(list, map[string]any{"tag_name": rel.tag, "name": "Release " + rel.tag,
+			title := rel.name
+			if title == "" {
+				title = "Release " + rel.tag
+			}
+			list = append(list, map[string]any{"tag_name": rel.tag, "name": title,
 				"html_url": "https://github.com/acme/app/releases/tag/" + rel.tag, "draft": rel.draft,
 				"prerelease": rel.prerelease, "published_at": rel.published.UTC().Format(time.RFC3339), "assets": assets})
 		}

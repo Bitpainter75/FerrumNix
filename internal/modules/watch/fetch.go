@@ -292,6 +292,8 @@ type ghAsset struct {
 	URL  string `json:"browser_download_url"`
 	// State ist "uploaded", sobald die Datei ganz da ist.
 	State string `json:"state"`
+	// CreatedAt ist die Zeit des Hochladens.
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type ghRelease struct {
@@ -302,6 +304,15 @@ type ghRelease struct {
 	Prerelease  bool      `json:"prerelease"`
 	PublishedAt time.Time `json:"published_at"`
 	Assets      []ghAsset `json:"assets"`
+}
+
+// label nennt den Release für Menschen und Ordner: der Tag, außer er trägt keine Nummer ("latest",
+// "nightly") und der Release hat einen Namen.
+func (r ghRelease) label() string {
+	if !strings.ContainsAny(r.Tag, "0123456789") && strings.TrimSpace(r.Name) != "" {
+		return strings.TrimSpace(r.Name)
+	}
+	return r.Tag
 }
 
 // rateLimited meldet das Limit der GitHub-API; die nächste Prüfung wartet bis reset.

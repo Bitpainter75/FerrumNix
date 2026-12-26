@@ -65,6 +65,7 @@ type Watch struct {
 	etag           string
 	knownTag       string
 	knownPublished int64
+	prevCheck      int64 // letzte Prüfung vor der laufenden, nur im Speicher
 	lastHash       string
 	failCount      int
 	failNotifiedAt int64

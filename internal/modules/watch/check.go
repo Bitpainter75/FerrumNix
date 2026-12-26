@@ -140,7 +140,7 @@ func (m *Module) checkOne(ctx context.Context, id int64, opts checkOpts) {
 		return
 	}
 	now := m.now()
-	w.LastCheck = now.Unix()
+	w.prevCheck, w.LastCheck = w.LastCheck, now.Unix()
 	w.NextCheck = nextAfter(now, w.IntervalMinutes)
 	switch w.Kind {
 	case kindRelease:
@@ -233,12 +233,13 @@ func (m *Module) checkRelease(ctx context.Context, w *Watch, opts checkOpts) err
 	var fresh []ghRelease
 	if !first {
 		for _, r := range rels {
-			if r.PublishedAt.Unix() > w.knownPublished && r.Tag != w.knownTag {
+			// Nur das Datum zählt: manche Projekte führen den neuesten immer unter demselben Tag.
+			if r.PublishedAt.Unix() > w.knownPublished {
 				fresh = append(fresh, r)
 			}
 		}
 	}
-	w.knownTag, w.knownPublished, w.Current = newest.Tag, newest.PublishedAt.Unix(), excerpt(newest.Tag, maxCurrentLen)
+	w.knownTag, w.knownPublished, w.Current = newest.Tag, newest.PublishedAt.Unix(), excerpt(newest.label(), maxCurrentLen)
 	if first {
 		if !opts.fetchLatest {
 			return nil
@@ -246,7 +247,14 @@ func (m *Module) checkRelease(ctx context.Context, w *Watch, opts checkOpts) err
 		fresh = []ghRelease{newest}
 	}
 	if len(fresh) == 0 {
-		return m.lateAssets(ctx, w, newest)
+		rebuilt, err := m.rebuilt(ctx, *w, newest)
+		if err != nil {
+			return err
+		}
+		if !rebuilt {
+			return m.lateAssets(ctx, w, newest)
+		}
+		fresh = []ghRelease{newest}
 	}
 	// Ältere zuerst in den Verlauf, damit der neueste oben steht.
 	var dlErr error
@@ -277,9 +285,9 @@ func (m *Module) checkRelease(ctx context.Context, w *Watch, opts checkOpts) err
 			for _, a := range newest.Assets {
 				names = append(names, a.Name)
 			}
-			m.notify(ctx, *w, "watch_no_match", noMatchBody(newest.Tag, names))
+			m.notify(ctx, *w, "watch_no_match", noMatchBody(newest.label(), names))
 		} else {
-			m.notify(ctx, *w, "watch_release", newest.Tag)
+			m.notify(ctx, *w, "watch_release", excerpt(newest.label(), maxCurrentLen))
 		}
 	}
 	return dlErr
@@ -293,7 +301,34 @@ const (
 	lateEvery  = 30 * time.Minute
 )
 
-// openRelease liefert den Eintrag im Verlauf zum bekannten Release, solange er offen ist.
+// rebuilt sagt, ob der schon bekannte Release neu gebaut wurde: gleicher Tag, gleiches Datum, aber
+// eine passende Datei mit neuem Namen, hochgeladen nach dem Eintrag im Verlauf (ohne Eintrag: nach
+// der vorigen Prüfung). Gleiche Namen zählen nicht, sonst sammelten sich Kopien. Solange der Release
+// offen ist, trägt lateAssets nach.
+func (m *Module) rebuilt(ctx context.Context, w Watch, r ghRelease) (bool, error) {
+	if !w.Release.Download || len(w.Release.AssetPatterns) == 0 {
+		return false, nil
+	}
+	e, open, err := m.openRelease(ctx, w)
+	if err != nil || open {
+		return false, err
+	}
+	since, known := w.prevCheck, map[string]bool{}
+	if e.Release != nil && e.Release.Tag == r.Tag && e.Release.PublishedAt == r.PublishedAt.Unix() {
+		since = e.At
+		for _, a := range e.Release.Assets {
+			known[a.Name] = true
+		}
+	}
+	for _, a := range r.Assets {
+		if since > 0 && a.CreatedAt.Unix() > since && !known[a.Name] && matchAsset(w.Release.AssetPatterns, a.Name) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// openRelease liefert den letzten Eintrag im Verlauf und ob er der bekannte Release und noch offen ist.
 func (m *Module) openRelease(ctx context.Context, w Watch) (Event, bool, error) {
 	if !w.Release.Download || len(w.Release.AssetPatterns) == 0 {
 		return Event{}, false, nil
@@ -407,7 +442,7 @@ func (m *Module) downloadAssets(ctx context.Context, w Watch, r ghRelease, info 
 		a := r.Assets[i]
 		name := files.SafeFileName(a.Name, "download")
 		if cfg.SubfolderPerVersion {
-			name = files.SafeFileName(r.Tag, "release") + "/" + name
+			name = files.SafeFileName(r.label(), "release") + "/" + name
 		}
 		p, err := m.downloadOne(ctx, u, cfg, a, name, limit)
 		if err != nil {

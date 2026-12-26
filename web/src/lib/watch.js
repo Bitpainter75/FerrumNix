@@ -146,7 +146,8 @@ export function patternFromName(name, tag = '') {
   const t = String(tag || '').trim()
   const variants = [...new Set([t, t.replace(/^v/i, '')])].filter((v) => v.length > 0).sort((a, b) => b.length - a.length)
   for (const v of variants) s = s.replace(new RegExp(escapeRe(v), 'gi'), mark)
-  s = s.replace(/\d+(?:\.\d+)+/g, mark)
+  // Die Nummer des Baus dahinter gehört dazu (1.0.6-1), eine Angabe wie -32 oder -64 nicht.
+  s = s.replace(/\d+(?:\.\d+)+(?:-(?!(?:32|64)(?![A-Za-z0-9]))\d+(?![A-Za-z0-9]|\.\d))?/g, mark)
   s = s.replace(/[[\]*?\\]/g, '\\$&').replace(/,/g, '?')
   return s.replace(new RegExp(mark + '+', 'g'), '*').replace(/\*{2,}/g, '*')
 }
