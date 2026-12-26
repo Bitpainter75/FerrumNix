@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.26
 
 - Music: whole lists can be played, in order or shuffled. "Play" and "Shuffle" now stand above every list of tracks: all tracks, an artist, a genre, a year or decade, your favorites and the other lists under Discover. In "Tracks" the search word, the filters and the chosen sorting count. Both are also in the context menu (right click, long press) of artists, genres, years and decades. Up to 5000 tracks go into the queue; with more, "Shuffle" picks from all of them anew each time.
 - Music: a long queue opens quickly, because only the visible part is drawn.
