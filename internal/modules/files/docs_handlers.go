@@ -1452,8 +1452,11 @@ func (m *Module) validateRule(ctx context.Context, v *Viewer, rl *Rule, shared b
 	}
 	for _, id := range rl.TagIDs {
 		t, err := m.tagByID(ctx, id)
-		if err != nil || !visible[id] || (shared && t.Private) {
+		if err != nil || !visible[id] {
 			return errInvalidTag
+		}
+		if shared && t.Private {
+			return errRulePrivate
 		}
 	}
 	rl.TagIDs = filterIDs(rl.TagIDs, visible)
@@ -1563,11 +1566,16 @@ func (m *Module) ruleForChange(r *http.Request, v *Viewer) (Rule, error) {
 }
 
 func (m *Module) handleRuleUpdate(w http.ResponseWriter, r *http.Request) {
-	var req Rule
-	if err := readBody(w, r, &req); err != nil {
+	// shared fehlt: bleibt, wie es ist.
+	var in struct {
+		Rule
+		Shared *bool `json:"shared"`
+	}
+	if err := readBody(w, r, &in); err != nil {
 		m.fail(w, err)
 		return
 	}
+	req := in.Rule
 	v, err := m.viewer(r)
 	if err != nil {
 		m.fail(w, err)
@@ -1578,19 +1586,33 @@ func (m *Module) handleRuleUpdate(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, err)
 		return
 	}
-	// Ob eine Regel gemeinsam oder eigen ist, ändert sich beim Bearbeiten nicht.
-	if err := m.validateRule(r.Context(), v, &req, cur.Shared); err != nil {
+	// Zwischen eigen und gemeinsam wechseln nur Administratoren (Issue 47). Wird eine gemeinsame Regel
+	// eigen, gehört sie dem, der sie ändert.
+	shared := cur.Shared
+	owner := nullID(cur.ownerID)
+	if in.Shared != nil && *in.Shared != cur.Shared {
+		if !v.User.IsAdmin {
+			m.fail(w, errForbidden)
+			return
+		}
+		shared = *in.Shared
+		owner = sql.NullInt64{}
+		if !shared {
+			owner = nullID(v.User.ID)
+		}
+	}
+	if err := m.validateRule(r.Context(), v, &req, shared); err != nil {
 		m.fail(w, err)
 		return
 	}
 	if _, err := m.db.ExecContext(r.Context(), `UPDATE rules SET name = ?, enabled = ?, position = ?, match_mode = ?,
 		content_contains = ?, filename_contains = ?, correspondent_id = ?, tag_ids = ?, target_area_id = ?,
 		target_path_template = ?, title_template = ?, content_mode = ?, filename_mode = ?, sender_is = ?, storage_path_id = ?,
-		doc_type_id = ?
+		doc_type_id = ?, owner_id = ?
 		WHERE id = ?`,
 		req.Name, req.Enabled, req.Position, req.Match, req.ContentContains, req.FilenameContains, nullID(req.CorrespondentID),
 		joinIDs(req.TagIDs), req.TargetAreaID, req.TargetPathTemplate, req.TitleTemplate, req.ContentMode, req.FilenameMode,
-		req.SenderIs, nullID(req.StoragePathID), nullID(req.DocTypeID), cur.ID); err != nil {
+		req.SenderIs, nullID(req.StoragePathID), nullID(req.DocTypeID), owner, cur.ID); err != nil {
 		m.fail(w, err)
 		return
 	}
@@ -1627,7 +1649,8 @@ type ruleTestReq struct {
 }
 
 // handleRuleTest probiert eine Regel an einer Datei aus, ohne etwas zu speichern. Die Regel
-// gilt dabei als eingeschaltet.
+// gilt dabei als eingeschaltet. ignoredBy nennt den Eingang des Dokuments, wenn er diese Regel nicht
+// anwendet: eigene Regeln wirken nur in den Eingängen ihres Besitzers (Issue 47).
 func (m *Module) handleRuleTest(w http.ResponseWriter, r *http.Request) {
 	var req ruleTestReq
 	if err := readBody(w, r, &req); err != nil {
@@ -1655,10 +1678,15 @@ func (m *Module) handleRuleTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	added := m.now()
-	sender := ""
+	sender, ignoredBy := "", ""
 	if d, err := m.docAt(r.Context(), t.area.ID, t.path); err == nil {
 		added = timeUnix(d.AddedAt)
 		sender = d.Sender
+		if d.Status == "inbox" && d.InboxID != 0 && !rl.Shared {
+			if in, err := m.inboxByID(r.Context(), d.InboxID); err == nil && in.ownerID != v.User.ID {
+				ignoredBy = in.Name
+			}
+		}
 	}
 	sug := suggest([]Rule{rl}, text, lastSegment(t.path), sender, detectDate(text, m.now(), m.dateOptions(r.Context(), v.User.ID)), added, t.area.ID,
 		func(id int64) string { return m.correspondentName(r.Context(), id) })
@@ -1668,7 +1696,7 @@ func (m *Module) handleRuleTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sug.TagIDs = filterIDs(sug.TagIDs, visible)
-	writeJSON(w, http.StatusOK, map[string]any{"matches": len(sug.RuleIDs) > 0, "suggestion": sug})
+	writeJSON(w, http.StatusOK, map[string]any{"matches": len(sug.RuleIDs) > 0, "suggestion": sug, "ignoredBy": ignoredBy})
 }
 
 // indexedText holt den Text einer Datei aus dem Suchindex.

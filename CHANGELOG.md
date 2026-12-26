@@ -9,6 +9,8 @@
 - Calendar and contacts on phones and other devices: requests and calendar files nested absurdly deep are refused, and searches that exclude a word return the right events.
 - Files: the two-pane view no longer loads the same folder over and over in the background. This kept the browser and the server busy as long as the view was open.
 - Files: moving or filing files while a folder is being read in no longer makes them disappear from the search until the next pass.
+- Documents: administrators can turn an existing rule of their own into a shared one and back. Until now the checkbox was shown while editing, but not saved.
+- Documents: testing a rule says when the inbox of the document does not use it. In shared inboxes only shared rules apply; the page "Inboxes" and the rule form now say so.
 - Watch: leaving the page marks the entries you saw in the list as seen. What arrives after that is highlighted on the next visit.
 - Watch: new versions are noticed for projects that always publish the newest release under the same tag, such as "latest". The notification, the list and the folder per version then use the name of the release.
 - Watch: when a project replaces the files of a release with a new build, matching files with a new name are downloaded and reported.

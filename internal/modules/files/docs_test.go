@@ -572,7 +572,11 @@ func TestRulesRights(t *testing.T) {
 		t.Fatalf("anna edits shared rule: %d", r.code)
 	}
 	own.Name = "Meine 2"
-	own.Shared = true // wird ignoriert
+	own.Shared = true
+	if r := e.do(e.anna, "PUT", fmt.Sprintf("/docs/rules/%d", own.ID), own); r.code != 403 {
+		t.Fatalf("anna shares her rule: %d", r.code)
+	}
+	own.Shared = false
 	if r := e.do(e.anna, "PUT", fmt.Sprintf("/docs/rules/%d", own.ID), own); r.code != 200 {
 		t.Fatalf("anna edits her rule: %d", r.code)
 	}

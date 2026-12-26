@@ -66,6 +66,9 @@
     }
   })
 
+  // Gemeinsame Regeln setzen nur gemeinsame Schlagworte; der Server weist private ab.
+  let privateTags = $derived(editing?.shared ? docData.tags.filter((x) => x.private && editing.tagIds?.includes(x.id)) : [])
+
   function openStoragePaths(e) {
     e.preventDefault()
     navigate(manageRoute('storagepaths'))
@@ -271,8 +274,13 @@
 
       <div class="flags">
         <label class="radio"><input type="checkbox" bind:checked={editing.enabled} />{t('docs.enabled')}</label>
-        {#if me.isAdmin}<label class="radio"><input type="checkbox" bind:checked={editing.shared} />{t('docs.sharedRule')}</label>{/if}
+        {#if me.isAdmin}<label class="radio"><input type="checkbox" bind:checked={editing.shared} onchange={() => (result = null)} />{t('docs.sharedRule')}</label>{/if}
       </div>
+      {#if privateTags.length}
+        <p class="error small">{t('error.rule_private_tag')} {privateTags.map((x) => x.name).join(', ')}</p>
+      {:else if !editing.shared}
+        <p class="dim small">{t('docs.ownRuleHint')}</p>
+      {/if}
 
       <fieldset>
         <legend>{t('docs.test')}</legend>
@@ -284,8 +292,11 @@
           <button type="button" disabled={!sampleKey} onclick={runTest}>{t('docs.runTest')}</button>
         </div>
         {#if result}
-          <div class="result" class:hit={result.matches}>
+          <div class="result" class:hit={result.matches && !result.ignoredBy} class:warn={result.matches && result.ignoredBy}>
             <strong>{result.matches ? t('docs.testMatches') : t('docs.testNoMatch')}</strong>
+            {#if result.matches && result.ignoredBy}
+              <p class="ignored">{t('docs.testIgnored', { inbox: result.ignoredBy })} {t(me.isAdmin ? 'docs.testIgnoredShare' : 'docs.testIgnoredAdmin')}</p>
+            {/if}
             {#if result.matches && result.suggestion}
               <div class="dim small">
                 {[result.suggestion.title, correspondentName[result.suggestion.correspondentId], typeName[result.suggestion.docTypeId], formatDocDate(result.suggestion.date), result.suggestion.targetPath].filter(Boolean).join(', ')}
@@ -463,6 +474,14 @@
     padding: 8px 10px;
     border-radius: 8px;
     background: var(--surface-2);
+  }
+
+  .result.warn {
+    background: color-mix(in srgb, var(--accent) 15%, transparent);
+  }
+
+  .ignored {
+    margin: 4px 0;
   }
 
   .result.hit {

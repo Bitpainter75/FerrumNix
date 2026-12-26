@@ -22,6 +22,7 @@ var (
 	errInvalidDate   = apiError{400, "invalid_date"}
 	errNoteTooLong   = apiError{400, "note_too_long"}
 	errInvalidTag    = apiError{400, "invalid_tag"}
+	errRulePrivate   = apiError{400, "rule_private_tag"}
 	errInvalidCorr   = apiError{400, "invalid_correspondent"}
 	errInboxExists   = apiError{409, "inbox_exists"}
 	errNotADocument  = apiError{404, "not_found"}
@@ -63,17 +64,19 @@ type Correspondent struct {
 
 // Inbox ist ein als Eingang markierter Ordner.
 type Inbox struct {
-	ID        int64  `json:"id"`
-	AreaID    int64  `json:"areaId"`
-	AreaName  string `json:"areaName"`
-	Path      string `json:"path"`
-	Name      string `json:"name"`
-	Shared    bool   `json:"shared"`
+	ID       int64  `json:"id"`
+	AreaID   int64  `json:"areaId"`
+	AreaName string `json:"areaName"`
+	Path     string `json:"path"`
+	Name     string `json:"name"`
+	Shared   bool   `json:"shared"`
 	// Own: gehört dem fragenden Konto; der älteste davon ist sein persönlicher Eingang.
-	Own       bool   `json:"own"`
-	Count     int    `json:"count"`
-	CanManage bool   `json:"canManage"`
-	ownerID   int64
+	Own bool `json:"own"`
+	// SharedRulesOnly: ohne Besitzer wirken nur gemeinsame Regeln (processDoc, rulesFor).
+	SharedRulesOnly bool `json:"sharedRulesOnly"`
+	Count           int  `json:"count"`
+	CanManage       bool `json:"canManage"`
+	ownerID         int64
 }
 
 // docRow ist eine Zeile der Tabelle documents.
@@ -233,6 +236,7 @@ func scanInbox(row interface{ Scan(...any) error }) (Inbox, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return Inbox{}, errNotFound
 	}
+	in.SharedRulesOnly = in.ownerID == 0
 	return in, err
 }
 

@@ -69,6 +69,7 @@
       <div class="info">
         <span>{inbox.name}</span>
         <span class="dim small">{inbox.areaName} / {inbox.path}</span>
+        {#if inbox.sharedRulesOnly}<span class="dim small">{t('docs.inboxSharedRules')}</span>{/if}
       </div>
       {#if inbox.canManage}<button class="plain" title={t('files.remove')} onclick={() => remove(inbox)}><Icon name="close" size={16} /></button>{/if}
     </div>
