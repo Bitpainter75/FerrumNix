@@ -10,10 +10,10 @@
   import ProductInfo from './ProductInfo.svelte'
   import { t, errorText, currentLanguage } from '../../lib/i18n.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
-  import { get } from '../../lib/api.js'
+  import { api, get } from '../../lib/api.js'
   import { offline } from '../../lib/offlinestore.svelte.js'
   import { change, putImage, reloadShopping } from '../../lib/shoppingstore.svelte.js'
-  import { formatDay, formatPrice, marketPrices, parsePrice, priceInput } from '../../lib/shopping.js'
+  import { foundImageUrl, formatDay, formatPrice, marketPrices, parsePrice, priceInput } from '../../lib/shopping.js'
   import { normalizeBarcode } from '../../lib/gtin.js'
 
   // initial: Vorbelegung eines neuen Artikels (Name, Abteilung, Barcode). onsaved(product) nach dem Speichern.
@@ -31,6 +31,7 @@
   let prices = $state.raw([])
   let saved = $state.raw(untrack(() => product))
 
+  let picture = $derived(fund?.imageToken && fund.code === code && !from.image && !blob && !removed ? foundImageUrl(fund.imageToken) : '')
   let badCode = $derived(!!f.barcode.trim() && !normalizeBarcode(f.barcode))
   let markets = $derived(marketPrices(prices))
   const marketName = (id) => stand.markets.find((m) => m.id === id)?.name || t('shopping.noMarket')
@@ -40,9 +41,50 @@
     if (product && !offline.active) prices = await get(`/m/shopping/products/${product.id}/prices`).catch(() => [])
   })
 
+  // Angaben aus dem Netz zum eingetragenen Barcode: {code, info, source, imageToken}. Gespeichert werden
+  // sie vom Server aus seinem eigenen Zwischenspeicher.
+  let fund = $state.raw(null)
+  let looking = $state(false)
+  let hint = $state('')
+  let code = $derived(normalizeBarcode(f.barcode) || '')
+  let info = $derived(fund?.code === code ? fund : product && code === product.barcode ? product : null)
+  let canSearch = $derived(stand.lookup && !offline.active && !!code && !info?.info)
+
+  async function search() {
+    const asked = code
+    if (!canSearch || looking) return
+    looking = true
+    hint = ''
+    try {
+      if (product && asked === product.barcode) {
+        const p = await change('POST', `/products/${product.id}/lookup`)
+        fill(p)
+        fund = { code: asked, info: p.info, source: p.source, image: p.image }
+      } else {
+        const r = await api('POST', '/m/shopping/lookup', { barcode: asked })
+        if (r.product) hint = t('error.barcode_taken')
+        else {
+          fill(r.found)
+          fund = { ...r.found, code: asked }
+        }
+      }
+      if (fund && !fund.info) hint = t('shopping.noInfoFound')
+    } catch (err) {
+      hint = err.code === 'product_unknown' ? t('shopping.noInfoFound') : errorText(err)
+    } finally {
+      looking = false
+    }
+  }
+
+  // Nur Lücken füllen, Eigenes bleibt.
+  function fill(p) {
+    for (const k of ['name', 'brand', 'size', 'department']) if (!f[k].trim()) f[k] = p[k] || ''
+  }
+
   // setBarcode: aus dem Scanner zurück.
-  export function setBarcode(code) {
-    f.barcode = code
+  export function setBarcode(value) {
+    f.barcode = value
+    search()
   }
 
   async function save() {
@@ -53,6 +95,7 @@
     error = ''
     try {
       const body = { ...f, name }
+      if (picture) body.imageToken = fund.imageToken
       if (price !== first.price || market !== first.market) Object.assign(body, { priceCents: cents, marketId: cents ? market : 0 })
       // saved: ein neuer Artikel ist schon angelegt, nur sein Foto ging nicht durch.
       saved = saved ? await change('PUT', '/products/' + saved.id, body) : await change('POST', '/products', body)
@@ -82,7 +125,7 @@
 <Dialog title={product ? product.name : t('shopping.newProduct')} {onclose} wide>
   <form class="grid" onsubmit={(e) => (e.preventDefault(), save())}>
     <div>
-      <PhotoField image={from.image} department={f.department} bind:blob bind:removed />
+      <PhotoField image={from.image || (fund?.code === code && fund?.image) || ''} src={picture} department={f.department} bind:blob bind:removed />
       <label>{t('mail.name')}<input type="text" bind:value={f.name} maxlength="200" required /></label>
       <div class="two">
         <label>{t('shopping.brand')}<input type="text" bind:value={f.brand} maxlength="100" /></label>
@@ -90,10 +133,14 @@
       </div>
       <DepartmentSelect bind:value={f.department} departments={stand.departments} />
       <div class="code">
-        <label>{t('shopping.barcode')}<input type="text" inputmode="numeric" bind:value={f.barcode} maxlength="20" aria-invalid={badCode} /></label>
+        <label>{t('shopping.barcode')}<input type="text" inputmode="numeric" bind:value={f.barcode} maxlength="20" aria-invalid={badCode} onchange={search} /></label>
         {#if onscan}<button type="button" onclick={onscan} title={t('shopping.scan')} aria-label={t('shopping.scan')}><Icon name="barcode" size={22} /></button>{/if}
       </div>
       {#if badCode}<p class="error">{t('error.invalid_barcode')}</p>{/if}
+      {#if looking}<p class="dim">{t('shopping.lookingUp')}</p>
+      {:else if canSearch}<button type="button" class="find" onclick={search}><Icon name="search" size={18} /> {t('shopping.searchInfo')}</button>
+      {:else if stand.lookup && !code && !badCode}<p class="dim">{t('shopping.infoNeedsCode')}</p>{/if}
+      {#if hint}<p class="dim" role="status">{hint}</p>{/if}
       <label>{t('contacts.note')}<textarea bind:value={f.note} rows="2" maxlength="1000"></textarea></label>
     </div>
     <div>
@@ -114,7 +161,7 @@
           </details>
         {/if}
       {/if}
-      {#if product}<ProductInfo info={product.info} source={product.source} barcode={product.barcode} />{/if}
+      {#if info}<ProductInfo info={info.info} source={info.source} barcode={code} />{/if}
     </div>
     <input type="submit" hidden />
   </form>
@@ -155,6 +202,10 @@
     height: var(--field-h);
     margin-bottom: 12px;
     padding: 0 14px;
+  }
+
+  .find {
+    margin-bottom: 12px;
   }
 
   h3 {

@@ -1,6 +1,7 @@
 package shopping
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"database/sql"
@@ -461,6 +462,85 @@ func (m *Module) fetchProduct(ctx context.Context, code, lang string) error {
 	return err
 }
 
+// find liefert die Angaben zu einem Barcode, aus dem Zwischenspeicher oder aus dem Netz.
+func (m *Module) find(ctx context.Context, code, lang string) (found, error) {
+	f, ok, known, err := m.cached(ctx, m.db, "barcode", code)
+	if err == nil && !known {
+		if err = m.net.once(ctx, "product:"+code, func(ctx context.Context) error { return m.fetchProduct(ctx, code, lang) }); err == nil {
+			f, ok, _, err = m.cached(ctx, m.db, "barcode", code)
+		}
+	}
+	if err == nil && !ok {
+		err = errUnknownProduct
+	}
+	return f, err
+}
+
+// handleProductLookup holt die Angaben zu einem vorhandenen Artikel über seinen Barcode nach. Eigene
+// Angaben bleiben, nur Lücken (Marke, Größe, Abteilung, Bild) füllt der Fund.
+func (m *Module) handleProductLookup(w http.ResponseWriter, r *http.Request) {
+	u, ctx, id := userOf(r), r.Context(), pathID(r)
+	var p Product
+	allowed := false
+	err := m.snapshot(ctx, u, func(tx *sql.Tx, hid int64) error {
+		var err error
+		if p, err = oneProduct(ctx, tx, hid, id); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, "SELECT lookup FROM shop_households WHERE id = ?", hid).Scan(&allowed)
+	})
+	if err == nil && p.Barcode == "" {
+		err = badRequest("invalid_barcode")
+	}
+	if err == nil && (!allowed || !m.installLookup(ctx)) {
+		err = errUnknownProduct
+	}
+	if err != nil {
+		m.writeErr(w, err)
+		return
+	}
+	lang := naming.Lang(ctx, m.db, u.Language)
+	f, err := m.find(ctx, p.Barcode, lang)
+	if err != nil {
+		m.writeErr(w, err)
+		return
+	}
+	var picture []byte
+	if p.Image == "" && f.token != "" {
+		if picture, err = m.lookupImage(ctx, u, f.token); err != nil {
+			m.log.Info("shopping: found image not available", "user", u.ID)
+			picture = nil
+		}
+	}
+	m.fileMu.Lock()
+	defer m.fileMu.Unlock()
+	code, written := p.Barcode, ""
+	err = m.withHousehold(ctx, u, func(tx *sql.Tx, hid int64) error {
+		var err error
+		if p, err = oneProduct(ctx, tx, hid, id); err != nil {
+			return err
+		}
+		if p.Barcode != code {
+			return nil // inzwischen geändert, der Fund gehört nicht mehr dazu
+		}
+		if picture != nil && p.Image == "" {
+			if p.Image, written, err = m.writeImage(hid, picture); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE shop_products SET brand = ?, size = ?, department = ?, image = ?, info = ?, source = ? WHERE id = ?",
+			cmp.Or(p.Brand, f.Brand), cmp.Or(p.Size, f.Size), cmp.Or(p.Department, f.Department), p.Image, string(f.info(lang)), f.Source, id); err != nil {
+			return err
+		}
+		p, err = oneProduct(ctx, tx, hid, id)
+		return err
+	})
+	if err != nil {
+		removeFile(written)
+	}
+	m.reply(w, http.StatusOK, p, err)
+}
+
 func (m *Module) handleLookup(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Barcode string `json:"barcode"`
@@ -497,15 +577,7 @@ func (m *Module) handleLookup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lang := naming.Lang(ctx, m.db, u.Language)
-	f, ok, known, err := m.cached(ctx, m.db, "barcode", code)
-	if err == nil && !known {
-		if err = m.net.once(ctx, "product:"+code, func(ctx context.Context) error { return m.fetchProduct(ctx, code, lang) }); err == nil {
-			f, ok, _, err = m.cached(ctx, m.db, "barcode", code)
-		}
-	}
-	if err == nil && !ok {
-		err = errUnknownProduct
-	}
+	f, err := m.find(ctx, code, lang)
 	if err != nil {
 		m.writeErr(w, err)
 		return

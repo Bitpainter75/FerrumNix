@@ -1,7 +1,8 @@
 <script>
   // Eine Liste: oben das Feld zum Eintragen, darunter das Offene nach Abteilung als Zeilen oder Kacheln, am
-  // Ende das zuletzt Gekaufte. Ein Tipp hakt ab. Der Eintrag bleibt kurz an seinem Platz stehen, damit ein
-  // falscher Tipp sofort zurückzunehmen ist und beim schnellen Abhaken nichts unter dem Finger wegrutscht.
+  // Ende das zuletzt Gekaufte. Abgehakt wird nur mit dem Kreis, ein Tipp auf den Rest öffnet den
+  // Eintrag. Er bleibt kurz an seinem Platz stehen, damit ein falscher Tipp sofort zurückzunehmen ist und
+  // beim schnellen Abhaken nichts unter dem Finger wegrutscht.
   import { onDestroy, untrack } from 'svelte'
   import Icon from '../Icon.svelte'
   import AddField from './AddField.svelte'
@@ -91,11 +92,13 @@
 
 {#snippet entry(it)}
   <div class="entry" class:checked={it.checked} class:flash={flash === it.id} data-shop={it.id}>
-    <button class="main" aria-pressed={it.checked} onclick={() => tap(it)} oncontextmenu={(e) => onmenu(e, it)} use:longpress={() => onedit(it)}>
+    <button class="tick" role="checkbox" aria-checked={it.checked} onclick={() => tap(it)} title={t('shopping.check')} aria-label={t('shopping.check') + ': ' + it.name}>
+      <span class="ring">{#if it.checked}<Icon name="check-bold" size={16} />{/if}</span>
+    </button>
+    <button class="main" onclick={() => onedit(it)} oncontextmenu={(e) => onmenu(e, it)} use:longpress={() => onmenu(null, it)}>
       {#if tiles}
         <Picture image={it.image} department={it.department} size={0} icon={44} />
       {:else}
-        <span class="ring">{#if it.checked}<Icon name="check-bold" size={16} />{/if}</span>
         <Picture image={it.image} department={it.department} size={44} />
       {/if}
       <span class="txt">
@@ -103,9 +106,7 @@
         {#if sub(it) && !tiles}<span class="sub">{sub(it)}</span>{/if}
       </span>
       {#if it.quantity}<span class="qty">{it.quantity}</span>{/if}
-      {#if tiles && it.checked}<span class="mark"><Icon name="check-bold" size={30} /></span>{/if}
     </button>
-    <button class="edit" onclick={() => onedit(it)} title={t('shopping.editItem')} aria-label={t('shopping.editItem') + ': ' + it.name}><Icon name="more" size={20} /></button>
   </div>
 {/snippet}
 
@@ -217,7 +218,7 @@
     min-width: 0;
     align-items: center;
     gap: 10px;
-    padding: 7px 0 7px 12px;
+    padding: 7px 14px 7px 0;
     border: none;
     border-radius: inherit;
     background: none;
@@ -234,6 +235,19 @@
     min-height: 60px;
   }
 
+  /* Die ganze linke Seite gehört zum Kreis, im Laden trifft man ihn sonst schlecht. */
+  .tick {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 56px;
+    padding: 0;
+    border: none;
+    border-radius: inherit;
+    background: none;
+    touch-action: manipulation;
+  }
+
   .ring {
     display: grid;
     flex: none;
@@ -244,7 +258,7 @@
     border-radius: 50%;
   }
 
-  .checked .ring {
+  .entry.checked .ring {
     border-color: var(--ok);
     background: var(--ok);
     color: #fff;
@@ -289,17 +303,6 @@
     white-space: nowrap;
   }
 
-  .edit {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 48px;
-    padding: 0;
-    border: none;
-    background: none;
-    color: var(--text-dim);
-  }
-
   .tiles .main {
     flex-direction: column;
     align-items: stretch;
@@ -327,31 +330,23 @@
     text-align: center;
   }
 
-  .tiles .edit {
+  .tiles .tick {
     position: absolute;
-    top: 2px;
-    right: 2px;
-    width: 40px;
-    height: 40px;
+    z-index: 1;
+    top: 0;
+    right: 0;
+    width: 52px;
+    height: 52px;
   }
 
-  .tiles .edit :global(svg) {
-    box-sizing: content-box;
-    padding: 2px;
-    border-radius: 50%;
+  .tiles .ring {
+    width: 32px;
+    height: 32px;
     background: var(--surface);
-    box-shadow: 0 0 0 1px var(--border);
   }
 
-  .mark {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    padding-bottom: 30px;
-    border-radius: inherit;
-    color: var(--ok);
-    background: color-mix(in srgb, var(--surface) 55%, transparent);
+  .tiles .checked :global(.pic) {
+    opacity: 0.45;
   }
 
   .sum {

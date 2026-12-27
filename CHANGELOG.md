@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Shopping list: only the circle ticks an entry off. A tap on the name or picture opens the entry instead. On tiles the circle is in the top right corner.
+- Shopping list: nutrition facts, allergens and ingredients are shown right in the entry. Products created by hand can get them too: scan or type the barcode at the product, or use "Look up details online". Your own details stay, only gaps are filled.
+
 ## 0.9.27
 
 - Shopping list: a new section for shared shopping lists. Everyone in a household sees the same lists and ticks off what is in the basket; a list can also be private or shared with single accounts outside the household, who then see only that list. Works without a connection in the shop, and changes are synchronized afterwards.

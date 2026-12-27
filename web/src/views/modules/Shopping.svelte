@@ -158,10 +158,10 @@
   // --- Einträge und Artikel ---
 
   function itemMenu(e, it) {
-    e.preventDefault()
+    e?.preventDefault()
     const product = it.productId && stand.products.find((p) => p.id === it.productId)
     ctx = {
-      x: e.clientX, y: e.clientY, title: '',
+      x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : it.name,
       items: [
         { icon: 'edit', label: t('shopping.editItem'), action: () => (editItem = it) },
         ...(product ? [{ icon: 'info', label: t('shopping.productDetails'), action: () => (editProduct = { product }) }] : []),
@@ -314,10 +314,11 @@
 </AppFrame>
 
 {#if editItem && list}
-  <ItemDialog state={stand} {list} item={editItem} onclose={() => (editItem = null)} onproduct={(product, f) => {
+  <ItemDialog state={stand} {list} item={editItem} onclose={() => (editItem = null)} onproduct={(product, f, scan) => {
     const item = editItem
     editItem = null
     editProduct = product ? { product } : { item: { ...item, quantity: f.quantity, note: f.note }, initial: { name: f.name, department: f.department } }
+    if (scan) scanning = 'pick'
   }} />
 {/if}
 {#if editProduct}

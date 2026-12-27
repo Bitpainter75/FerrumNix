@@ -292,6 +292,19 @@ func TestLookup(t *testing.T) {
 	if p.Image == "" || p.Source != "openfoodfacts" || !strings.Contains(string(p.Info), "Zucker") || f.images.Load() != 1 {
 		t.Fatalf("%+v, %d images", p, f.images.Load())
 	}
+	// Von Hand angelegt: Nachholen füllt nur Lücken; ohne Barcode und für Fremde geht es nicht.
+	own := e.newProduct("ben", M{"name": "Meine Bärchen", "brand": "Eigene"})
+	path := fmt.Sprintf("/products/%d/lookup", own.ID)
+	e.wantErr("ben", "POST", path, nil, 400, "invalid_barcode")
+	e.wantErr("anna", "POST", path, nil, 404, "not_found")
+	if _, err := e.m.db.Exec("UPDATE shop_products SET barcode = '4006381333931' WHERE id = ?", own.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.do("ben", "POST", path, nil, 200, &own)
+	if own.Name != "Meine Bärchen" || own.Brand != "Eigene" || own.Size != "200 g" || own.Image == "" || own.Source != "openfoodfacts" ||
+		!strings.Contains(string(own.Info), "Zucker") || f.products.Load() != n {
+		t.Fatalf("%+v", own)
+	}
 	// Unbekannt: gemerkt, aber nur einen Tag.
 	for range 2 {
 		e.wantErr("anna", "POST", "/lookup", M{"barcode": "4000000000006"}, 404, "product_unknown")
@@ -316,6 +329,8 @@ func TestLookup(t *testing.T) {
 	// Abgeschaltet: keine Abfrage, auch nichts aus dem Zwischenspeicher.
 	n = f.products.Load()
 	e.do("ben", "PUT", "/household", M{"lookup": false}, 200, nil)
+	e.wantErr("ben", "POST", path, nil, 404, "product_unknown")
+	e.do("ben", "DELETE", fmt.Sprintf("/products/%d", own.ID), nil, 200, nil)
 	e.wantErr("ben", "POST", "/lookup", M{"barcode": "4006381333931"}, 404, "product_unknown")
 	e.wantErr("ben", "GET", "/lookup/images/"+g.ImageToken, nil, 404, "not_found")
 	e.wantErr("anna", "POST", "/lookup", M{"barcode": "4006381333932"}, 400, "invalid_barcode")

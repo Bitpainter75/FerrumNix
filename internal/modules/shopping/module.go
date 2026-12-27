@@ -120,6 +120,7 @@ func (m *Module) Routes() http.Handler {
 	mux.HandleFunc("POST /products", m.handleProductCreate)
 	mux.HandleFunc("PUT /products/{id}", m.handleProductUpdate)
 	mux.HandleFunc("DELETE /products/{id}", m.handleProductDelete)
+	mux.HandleFunc("POST /products/{id}/lookup", m.handleProductLookup)
 	mux.HandleFunc("GET /products/{id}/prices", m.handlePrices)
 	mux.HandleFunc("PUT /products/{id}/price", m.handlePricePut)
 	mux.HandleFunc("PUT /products/{id}/image", m.handleImagePut)
