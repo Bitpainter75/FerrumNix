@@ -34,6 +34,7 @@ import (
 	"github.com/Bitpainter75/FerrumNix/internal/modules/mail"
 	"github.com/Bitpainter75/FerrumNix/internal/modules/music"
 	"github.com/Bitpainter75/FerrumNix/internal/modules/settingspage"
+	"github.com/Bitpainter75/FerrumNix/internal/modules/shopping"
 	"github.com/Bitpainter75/FerrumNix/internal/modules/system"
 	"github.com/Bitpainter75/FerrumNix/internal/modules/vault"
 	"github.com/Bitpainter75/FerrumNix/internal/modules/watch"
@@ -366,6 +367,21 @@ func run() error {
 		}
 	}
 	if err := reg.Add(calendarModule); err != nil {
+		return err
+	}
+
+	// Einkaufsliste: Haushalte, Listen und Artikel, Bilder unter data/shopping. Barcodes schlägt nur
+	// der Server nach, abschaltbar für die Installation und je Haushalt.
+	shoppingModule := shopping.New(db, cfg.DataDir, log)
+	shoppingModule.SetNotifier(notifications)
+	shoppingModule.SetVersion(version)
+	shoppingModule.SetLookup(func(ctx context.Context) bool { return installSettings.BoolValue(ctx, settings.ShoppingLookup) })
+	for _, j := range shoppingModule.Jobs() {
+		if err := sched.Add(j); err != nil {
+			return err
+		}
+	}
+	if err := reg.Add(shoppingModule); err != nil {
 		return err
 	}
 

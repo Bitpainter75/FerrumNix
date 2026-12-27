@@ -36,7 +36,7 @@ func newSectionsEnv(t *testing.T) (*testEnv, *auth.AppPasswords) {
 	t.Cleanup(func() { db.Close() })
 	env := &testEnv{t: t, users: auth.NewUsers(db), now: time.Unix(1_800_000_000, 0)}
 	reg := modules.NewRegistry()
-	for _, id := range []string{"files", "music", "lyrion", "mail", "calendar", "contacts", "bookmarks", "watch", "vault", "widgets", "system"} {
+	for _, id := range []string{"files", "music", "lyrion", "mail", "calendar", "contacts", "bookmarks", "watch", "shopping", "vault", "widgets", "system"} {
 		reg.Add(anyModule{id})
 	}
 	apps := auth.NewAppPasswords(db)
@@ -147,12 +147,13 @@ func TestSectionsGuardModuleRoutes(t *testing.T) {
 	e.expect("GET", "/api/m/mail/accounts/1/messages", 200, "")
 
 	// Je Modul eine Stichprobe.
-	e.disable("bookmarks", "watch", "contacts", "calendar", "vault", "music")
+	e.disable("bookmarks", "watch", "contacts", "calendar", "shopping", "vault", "music")
 	e.expect("GET", "/api/m/bookmarks/bookmarks", 403, "bookmarks")
 	e.expect("GET", "/api/m/watch/watches", 403, "watch")
 	e.expect("GET", "/api/m/contacts/contacts", 403, "contacts")
 	e.expect("GET", "/api/m/calendar/events", 403, "calendar")
 	e.expect("GET", "/api/m/vault/state", 403, "vault")
+	e.expect("POST", "/api/m/shopping/ops", 403, "shopping")
 	e.expect("PUT", "/api/m/music/state", 403, "music")
 	e.expect("GET", "/api/m/lyrion/servers", 403, "music")
 	e.expect("POST", "/api/m/mail/accounts/1/invite", 403, "calendar")
@@ -168,7 +169,7 @@ func TestSectionsGuardModuleRoutes(t *testing.T) {
 	n, _ := res.Body.Read(b)
 	buf.Write(b[:n])
 	res.Body.Close()
-	for _, id := range []string{`"bookmarks"`, `"watch"`, `"vault"`, `"music"`, `"lyrion"`} {
+	for _, id := range []string{`"bookmarks"`, `"watch"`, `"shopping"`, `"vault"`, `"music"`, `"lyrion"`} {
 		if strings.Contains(buf.String(), id) {
 			t.Errorf("modules still list %s: %s", id, buf.String())
 		}

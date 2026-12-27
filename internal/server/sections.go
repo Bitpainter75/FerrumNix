@@ -75,6 +75,8 @@ func sectionRule(module, path string, isAdmin bool) auth.SectionRule {
 		return all(auth.SectionWatch)
 	case "contacts":
 		return all(auth.SectionContacts)
+	case "shopping":
+		return all(auth.SectionShopping)
 	case "vault":
 		return all(auth.SectionVault)
 	case "widgets":

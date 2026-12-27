@@ -29,6 +29,7 @@ var Kinds = []string{
 	"music_convert_done", "music_convert_failed",
 	"lyrion_mirror",
 	"calendar_reminder", "calendar_birthday",
+	"shopping_invite", "shopping_going", "shopping_done",
 	"diag_hang",
 	"recovery_code_used",
 	"vault_reset",

@@ -27,13 +27,14 @@ const (
 	SectionMail      = "mail"
 	SectionContacts  = "contacts"
 	SectionCalendar  = "calendar"
+	SectionShopping  = "shopping"
 	SectionVault     = "vault"
 )
 
 // Sections ist die Reihenfolge der Bereiche (wie in der Symbolleiste).
 var Sections = []string{
 	SectionOverview, SectionFiles, SectionDocs, SectionWiki, SectionBooks, SectionPhotos, SectionMusic,
-	SectionBookmarks, SectionWatch, SectionMail, SectionContacts, SectionCalendar, SectionVault,
+	SectionBookmarks, SectionWatch, SectionMail, SectionContacts, SectionCalendar, SectionShopping, SectionVault,
 }
 
 // SectionNeeds nennt Bereiche, die ohne einen anderen nicht gehen: Dokumente, Wiki, Bücher und Fotos

@@ -131,6 +131,11 @@ Data from online services (fetched by the server, not included in the program):
   Open-Meteo (https://open-meteo.com)       weather data under CC BY 4.0
     (https://creativecommons.org/licenses/by/4.0/); the weather tile of the overview names
     the source with "Weather data: Open-Meteo.com" and a link.
+  Open Food Facts (https://world.openfoodfacts.org), Open Beauty Facts, Open Pet Food Facts and
+    Open Products Facts    product data under the Open Database License (ODbL)
+    (https://opendatacommons.org/licenses/odbl/1-0/), contents under the Database Contents
+    License, product images under CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/);
+    the shopping list names the source on each product taken from there.
 
 ================================================================================
 github.com/dustin/go-humanize

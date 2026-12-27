@@ -157,6 +157,18 @@ func MessageFor(lang, kind, title, body, link string) Message {
 				m.Body = strconv.Itoa(age) + pick(" years", " Jahre")
 			}
 		}
+	case "shopping_invite":
+		// title: Haushalt, body: wer einlädt.
+		m.Title = pick("Invitation to a household: ", "Einladung in einen Haushalt: ") + title
+		m.Body = body + pick(" would like to share shopping lists with you.", " möchte Einkaufslisten mit dir teilen.")
+	case "shopping_going":
+		// title: Liste, body: wer einkaufen geht.
+		m.Title = body + pick(" is going shopping", " geht einkaufen")
+		m.Body = pick("List: ", "Liste: ") + title
+	case "shopping_done":
+		// title: Liste, body: wer es meldet.
+		m.Title = pick("The list is ready: ", "Die Liste ist fertig: ") + title
+		m.Body = pick("Reported by ", "Gemeldet von ") + body + "."
 	case "plugin":
 		// Hinweis eines Plugins (internal/plugins): title ist die ID des Plugins, body ein JSON
 		// mit Überschrift und Satz je Sprache. Gewählt wird die Sprache des Kontos, sonst Englisch.

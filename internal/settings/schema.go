@@ -52,12 +52,13 @@ const (
 	SectionBackup    = "backup"
 	SectionBookmarks = "bookmarks"
 	SectionWatch     = "watch"
+	SectionShopping  = "shopping"
 	SectionDiag      = "diag"
 	SectionAccounts  = "accounts"
 )
 
 // Sections ist die Reihenfolge der Abschnitte.
-var Sections = []string{SectionGeneral, SectionLimits, SectionDocuments, SectionSecurity, SectionAccounts, SectionBackup, SectionBookmarks, SectionWatch, SectionDiag}
+var Sections = []string{SectionGeneral, SectionLimits, SectionDocuments, SectionSecurity, SectionAccounts, SectionBackup, SectionBookmarks, SectionWatch, SectionShopping, SectionDiag}
 
 // Schlüssel. Für die Datenbank-Schnappschüsse stimmen sie mit dbsnapshot.go überein.
 const (
@@ -95,6 +96,8 @@ const (
 	WatchMinutes     = Prefix + "watch.defaultMinutes"
 	WatchMaxMB       = Prefix + "watch.maxDownloadMB"
 	WatchPrivate     = Prefix + "watch.fetchPrivate"
+	// ShoppingLookup: gescannte Barcodes im Netz nachschlagen (Open Food Facts).
+	ShoppingLookup   = Prefix + "shopping.lookup"
 	DiagEnabled      = Prefix + "diag.enabled"
 	DiagLevel        = Prefix + "diag.level"
 	DiagKeepDays     = Prefix + "diag.keepDays"
@@ -219,6 +222,9 @@ var Schema = []Def{
 	{Key: WatchMinutes, Section: SectionWatch, Type: TypeInt, Default: "60", Min: 15, Max: 1440},
 	{Key: WatchMaxMB, Section: SectionWatch, Type: TypeInt, Default: "2048", Min: 0, Max: 100000},
 	{Key: WatchPrivate, Section: SectionWatch, Type: TypeBool, Default: "true"},
+
+	// Einkaufsliste: der Server fragt mit dem Barcode bei Open Food Facts; je Haushalt abschaltbar.
+	{Key: ShoppingLookup, Section: SectionShopping, Type: TypeBool, Default: "true"},
 
 	// Diagnose: Ereignisse in data/logs mitschreiben (internal/diag). Der Hänger-Wächter läuft
 	// unabhängig davon immer.

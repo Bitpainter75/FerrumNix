@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Shopping list: a new section for shared shopping lists. Everyone in a household sees the same lists and ticks off what is in the basket; a list can also be private or shared with single accounts outside the household, who then see only that list. Works without a connection in the shop, and changes are synchronized afterwards.
+- Shopping list: your household's own products with photo, brand, size, note and price. Scan a barcode to find a product again; unknown ones are looked up in the free databases of Open Food Facts (name, brand, size, picture, nutrition facts and allergens). Only the server asks and only the barcode is sent. This can be switched off per household and in the settings.
+- Shopping list: prices are kept per product and store, with their history.
+- Shopping list: tell the others that you are going shopping or that the list is ready. Administrators can switch the section on and off per account like all others.
+
 ## 0.9.26
 
 - Music: whole lists can be played, in order or shuffled. "Play" and "Shuffle" now stand above every list of tracks: all tracks, an artist, a genre, a year or decade, your favorites and the other lists under Discover. In "Tracks" the search word, the filters and the chosen sorting count. Both are also in the context menu (right click, long press) of artists, genres, years and decades. Up to 5000 tracks go into the queue; with more, "Shuffle" picks from all of them anew each time.

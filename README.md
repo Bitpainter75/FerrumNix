@@ -36,6 +36,8 @@ To be transparent: yes, I use AI to support my development workflow. AI also hel
 
 <p align="center"><img src="https://ferrumpix.app/cloud/en/images/music-album.png" alt="An album in the music library" width="900"></p>
 
+**Shopping lists.** Shared by the whole household, with your own products, photos and prices, barcode scanning, and usable in the shop without a connection.
+
 **The little things.** Bookmarks for every browser and your phone, kept in sync. A watch on GitHub projects that fetches new releases into a folder for you, and on web pages that tells you when something changes. Notifications on your phone. Files, wikis and your mail inbox available offline on the train.
 
 <p align="center"><img src="https://ferrumpix.app/cloud/en/images/phone-overview.png" alt="Overview on the phone" width="250">&nbsp;&nbsp;<img src="https://ferrumpix.app/cloud/en/images/phone-files.png" alt="Files on the phone" width="250">&nbsp;&nbsp;<img src="https://ferrumpix.app/cloud/en/images/phone-mail.png" alt="Mail on the phone" width="250"></p>

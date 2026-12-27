@@ -379,6 +379,7 @@ var moduleSection = map[string]string{
 	"watch":     auth.SectionWatch,
 	"contacts":  auth.SectionContacts,
 	"calendar":  auth.SectionCalendar,
+	"shopping":  auth.SectionShopping,
 	"vault":     auth.SectionVault,
 	"widgets":   auth.SectionOverview,
 }

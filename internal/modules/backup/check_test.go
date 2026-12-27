@@ -303,6 +303,13 @@ func TestSelfBackupKeepsVault(t *testing.T) {
 			t.Fatalf("Muster %q trifft den Tresor", ex)
 		}
 	}
+	// Ebenso die Bilder der Einkaufsliste.
+	shop := filepath.Join(data, "shopping", "1", "x.jpg")
+	for _, ex := range e.m.selfExcludes() {
+		if p := strings.TrimPrefix(ex, "pp:"); p != ex && strings.HasPrefix(shop, p+string(filepath.Separator)) {
+			t.Fatalf("Ausschluss %q trifft die Einkaufsliste", ex)
+		}
+	}
 	tmp := filepath.Join(data, "tmp", "vault", "x")
 	hit := false
 	for _, ex := range e.m.selfExcludes() {

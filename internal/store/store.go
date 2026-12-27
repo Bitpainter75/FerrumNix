@@ -1949,4 +1949,200 @@ UPDATE contacts SET anniversary = '--' || substr(anniversary, 6) WHERE anniversa
 	`
 ALTER TABLE watches ADD COLUMN link_state TEXT NOT NULL DEFAULT '';
 `,
+
+	// 63: Einkaufsliste (internal/modules/shopping). Ein Konto gehört genau einem Haushalt; Listen,
+	// Artikel, Märkte und Preise gehören dem Haushalt. shop_items.id kommt vom Browser; *_at ist je
+	// Feld der Zeitpunkt der letzten Änderung (der spätere gewinnt), removed bleibt als Merker stehen,
+	// damit Entferntes entfernt bleibt. shop_item_aliases: zusammengelegte Einträge unter ihrer
+	// früheren Kennung. shop_pending: Vorgänge, die vor ihrem Eintrag ankamen. shop_changes zählt
+	// jede Änderung an allem, was in einem Stand (GET state) stehen kann.
+	`
+CREATE TABLE shop_households (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	name       TEXT    NOT NULL,
+	owner_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+	lookup     INTEGER NOT NULL DEFAULT 1,
+	currency   TEXT    NOT NULL DEFAULT 'EUR',
+	created_at INTEGER NOT NULL
+);
+CREATE INDEX shop_households_owner ON shop_households(owner_id);
+CREATE TABLE shop_members (
+	user_id      INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+	household_id INTEGER NOT NULL REFERENCES shop_households(id) ON DELETE CASCADE,
+	joined_at    INTEGER NOT NULL
+);
+CREATE INDEX shop_members_household ON shop_members(household_id);
+CREATE TABLE shop_invites (
+	id           INTEGER PRIMARY KEY AUTOINCREMENT,
+	household_id INTEGER NOT NULL REFERENCES shop_households(id) ON DELETE CASCADE,
+	user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	from_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	created_at   INTEGER NOT NULL,
+	UNIQUE (household_id, user_id)
+);
+CREATE INDEX shop_invites_user ON shop_invites(user_id);
+CREATE INDEX shop_invites_from ON shop_invites(from_id);
+CREATE TABLE shop_lists (
+	id           INTEGER PRIMARY KEY AUTOINCREMENT,
+	household_id INTEGER NOT NULL REFERENCES shop_households(id) ON DELETE CASCADE,
+	owner_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+	name         TEXT    NOT NULL,
+	icon         TEXT    NOT NULL DEFAULT '',
+	color        TEXT    NOT NULL DEFAULT '',
+	private      INTEGER NOT NULL DEFAULT 0,
+	created_at   INTEGER NOT NULL
+);
+CREATE INDEX shop_lists_household ON shop_lists(household_id);
+CREATE INDEX shop_lists_owner ON shop_lists(owner_id);
+CREATE TABLE shop_list_shares (
+	list_id INTEGER NOT NULL REFERENCES shop_lists(id) ON DELETE CASCADE,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	PRIMARY KEY (list_id, user_id)
+) WITHOUT ROWID;
+CREATE INDEX shop_list_shares_user ON shop_list_shares(user_id);
+CREATE TABLE shop_list_order (
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	list_id INTEGER NOT NULL REFERENCES shop_lists(id) ON DELETE CASCADE,
+	pos     INTEGER NOT NULL,
+	PRIMARY KEY (user_id, list_id)
+) WITHOUT ROWID;
+CREATE INDEX shop_list_order_list ON shop_list_order(list_id);
+CREATE TABLE shop_markets (
+	id           INTEGER PRIMARY KEY AUTOINCREMENT,
+	household_id INTEGER NOT NULL REFERENCES shop_households(id) ON DELETE CASCADE,
+	name         TEXT    NOT NULL COLLATE NOCASE,
+	UNIQUE (household_id, name)
+);
+CREATE TABLE shop_products (
+	id           INTEGER PRIMARY KEY AUTOINCREMENT,
+	household_id INTEGER NOT NULL REFERENCES shop_households(id) ON DELETE CASCADE,
+	name         TEXT    NOT NULL,
+	brand        TEXT    NOT NULL DEFAULT '',
+	barcode      TEXT    NOT NULL DEFAULT '',
+	size         TEXT    NOT NULL DEFAULT '',
+	department   TEXT    NOT NULL DEFAULT '',
+	note         TEXT    NOT NULL DEFAULT '',
+	image        TEXT    NOT NULL DEFAULT '',
+	price_cents  INTEGER NOT NULL DEFAULT 0,
+	market_id    INTEGER REFERENCES shop_markets(id) ON DELETE SET NULL,
+	price_at     INTEGER NOT NULL DEFAULT 0,
+	info         TEXT    NOT NULL DEFAULT '',
+	source       TEXT    NOT NULL DEFAULT '',
+	uses         INTEGER NOT NULL DEFAULT 0,
+	last_used    INTEGER NOT NULL DEFAULT 0,
+	created_at   INTEGER NOT NULL
+);
+CREATE INDEX shop_products_household ON shop_products(household_id);
+CREATE UNIQUE INDEX shop_products_barcode ON shop_products(household_id, barcode) WHERE barcode <> '';
+CREATE INDEX shop_products_market ON shop_products(market_id);
+CREATE INDEX shop_products_image ON shop_products(image) WHERE image <> '';
+CREATE TABLE shop_prices (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	product_id INTEGER NOT NULL REFERENCES shop_products(id) ON DELETE CASCADE,
+	market_id  INTEGER REFERENCES shop_markets(id) ON DELETE SET NULL,
+	cents      INTEGER NOT NULL,
+	at         INTEGER NOT NULL
+);
+CREATE INDEX shop_prices_product ON shop_prices(product_id, at);
+CREATE INDEX shop_prices_market ON shop_prices(market_id);
+CREATE TABLE shop_items (
+	id            TEXT    PRIMARY KEY,
+	list_id       INTEGER NOT NULL REFERENCES shop_lists(id) ON DELETE CASCADE,
+	product_id    INTEGER REFERENCES shop_products(id) ON DELETE SET NULL,
+	name          TEXT    NOT NULL DEFAULT '',
+	quantity      TEXT    NOT NULL DEFAULT '',
+	note          TEXT    NOT NULL DEFAULT '',
+	department    TEXT    NOT NULL DEFAULT '',
+	image         TEXT    NOT NULL DEFAULT '',
+	name_at       INTEGER NOT NULL,
+	quantity_at   INTEGER NOT NULL,
+	note_at       INTEGER NOT NULL,
+	department_at INTEGER NOT NULL,
+	checked       INTEGER NOT NULL DEFAULT 0,
+	check_at      INTEGER NOT NULL,
+	checked_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+	added_at      INTEGER NOT NULL,
+	added_by      INTEGER REFERENCES users(id) ON DELETE SET NULL,
+	removed       INTEGER NOT NULL DEFAULT 0,
+	removed_at    INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX shop_items_list ON shop_items(list_id, removed, checked);
+CREATE INDEX shop_items_product ON shop_items(product_id);
+CREATE INDEX shop_items_image ON shop_items(image) WHERE image <> '';
+CREATE INDEX shop_items_checked_by ON shop_items(checked_by);
+CREATE INDEX shop_items_added_by ON shop_items(added_by);
+CREATE TABLE shop_item_aliases (
+	id         TEXT    PRIMARY KEY,
+	item_id    TEXT    NOT NULL REFERENCES shop_items(id) ON DELETE CASCADE,
+	created_at INTEGER NOT NULL
+);
+CREATE INDEX shop_item_aliases_item ON shop_item_aliases(item_id);
+CREATE TABLE shop_applied_ops (
+	user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	id         TEXT    NOT NULL,
+	item       TEXT    NOT NULL DEFAULT '',
+	applied_at INTEGER NOT NULL,
+	PRIMARY KEY (user_id, id)
+) WITHOUT ROWID;
+CREATE INDEX shop_applied_ops_at ON shop_applied_ops(applied_at);
+CREATE TABLE shop_pending (
+	user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	id         TEXT    NOT NULL,
+	item       TEXT    NOT NULL,
+	op         TEXT    NOT NULL,
+	at         INTEGER NOT NULL,
+	created_at INTEGER NOT NULL,
+	PRIMARY KEY (user_id, id)
+) WITHOUT ROWID;
+CREATE INDEX shop_pending_item ON shop_pending(user_id, item);
+CREATE TABLE shop_lookups (
+	barcode    TEXT    PRIMARY KEY,
+	found      INTEGER NOT NULL,
+	data       TEXT    NOT NULL DEFAULT '',
+	token      TEXT    NOT NULL DEFAULT '',
+	fetched_at INTEGER NOT NULL
+);
+CREATE INDEX shop_lookups_token ON shop_lookups(token) WHERE token <> '';
+
+-- Konto gelöscht: seine privaten Listen gehen mit; ein leerer Haushalt geht ganz, sonst rückt das
+-- dienstälteste Mitglied als Besitzer nach.
+CREATE TRIGGER shop_user_delete BEFORE DELETE ON users BEGIN
+	DELETE FROM shop_lists WHERE owner_id = old.id AND private = 1;
+	DELETE FROM shop_members WHERE user_id = old.id;
+	DELETE FROM shop_households WHERE NOT EXISTS (SELECT 1 FROM shop_members m WHERE m.household_id = shop_households.id);
+	UPDATE shop_households SET owner_id = (SELECT m.user_id FROM shop_members m WHERE m.household_id = shop_households.id
+		ORDER BY m.joined_at, m.user_id LIMIT 1) WHERE owner_id = old.id;
+END;
+
+CREATE TABLE shop_changes (id INTEGER PRIMARY KEY CHECK (id = 1), n INTEGER NOT NULL);
+INSERT INTO shop_changes(id, n) VALUES(1, 1);
+CREATE TRIGGER shop_change_users AFTER UPDATE OF username ON users BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_households_i AFTER INSERT ON shop_households BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_households_u AFTER UPDATE ON shop_households BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_households_d AFTER DELETE ON shop_households BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_members_i AFTER INSERT ON shop_members BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_members_u AFTER UPDATE ON shop_members BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_members_d AFTER DELETE ON shop_members BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_invites_i AFTER INSERT ON shop_invites BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_invites_u AFTER UPDATE ON shop_invites BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_invites_d AFTER DELETE ON shop_invites BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_lists_i AFTER INSERT ON shop_lists BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_lists_u AFTER UPDATE ON shop_lists BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_lists_d AFTER DELETE ON shop_lists BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_list_shares_i AFTER INSERT ON shop_list_shares BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_list_shares_u AFTER UPDATE ON shop_list_shares BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_list_shares_d AFTER DELETE ON shop_list_shares BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_list_order_i AFTER INSERT ON shop_list_order BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_list_order_u AFTER UPDATE ON shop_list_order BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_list_order_d AFTER DELETE ON shop_list_order BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_markets_i AFTER INSERT ON shop_markets BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_markets_u AFTER UPDATE ON shop_markets BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_markets_d AFTER DELETE ON shop_markets BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_products_i AFTER INSERT ON shop_products BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_products_u AFTER UPDATE ON shop_products BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_products_d AFTER DELETE ON shop_products BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_items_i AFTER INSERT ON shop_items BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_items_u AFTER UPDATE ON shop_items BEGIN UPDATE shop_changes SET n = n + 1; END;
+CREATE TRIGGER shop_change_items_d AFTER DELETE ON shop_items BEGIN UPDATE shop_changes SET n = n + 1; END;
+`,
 }
