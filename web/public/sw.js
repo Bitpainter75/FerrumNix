@@ -163,8 +163,12 @@ async function handleNavigate(request) {
     return await withTimeout(request, NAV_TIMEOUT)
   } catch (err) {
     const cache = await caches.open(name)
-    const hit = (await cache.match('/index.html')) || (await cache.match('/'))
-    if (hit) return hit
+    // Der Server leitet /index.html auf / um; eine umgeleitete Antwort nimmt der Browser für einen
+    // Seitenaufruf nicht an (Netzwerkfehler statt Seite).
+    for (const u of ['/', '/index.html']) {
+      const hit = await cache.match(u)
+      if (hit && !hit.redirected) return hit
+    }
     throw err
   }
 }
