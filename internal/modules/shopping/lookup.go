@@ -296,7 +296,9 @@ func parseFound(raw map[string]json.RawMessage, project, lang string) found {
 	f.Ingredient = limitText(str("ingredients_text"), 4000)
 	brand, _, _ := strings.Cut(str("brands"), ",")
 	f.Brand = limitText(brand, maxShortLen)
-	f.Size = limitText(str("quantity"), maxShortLen)
+	// Das Schätzzeichen der Packung gehört nicht zur Menge.
+	size := strings.TrimSpace(strings.TrimSuffix(str("quantity"), "\u212e"))
+	f.Size = limitText(strings.TrimSuffix(size, " e"), maxShortLen)
 	f.Department = departmentOf(str("product_type"), list("categories_tags"))
 	if g := str("nutriscore_grade"); len(g) == 1 && g >= "a" && g <= "e" {
 		f.Nutriscore = g

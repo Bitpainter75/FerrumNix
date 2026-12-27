@@ -228,7 +228,7 @@ func (e *env) fakeFacts(t *testing.T) *fakeFacts {
 			http.Redirect(w, r, lookupPath+"0036000291452?product_type=all", http.StatusFound)
 		case "0036000291452":
 			json.NewEncoder(w).Encode(M{"result": M{"id": "product_found"}, "product": M{"product_name": "Gummy bears", "product_name_de": "Goldbären",
-				"brands": "Marke, Andere", "quantity": "200 g", "product_type": "food", "categories_tags": []string{"en:snacks"},
+				"brands": "Marke, Andere", "quantity": "200 g e", "product_type": "food", "categories_tags": []string{"en:snacks"},
 				"image_front_url": f.srv.URL + "/front.png", "nutriscore_grade": "d", "allergens_tags": []string{"en:milk"},
 				"nutriments":          M{"energy-kcal_100g": 343, "fat_100g": "0.5", "fat_serving": 9, "nova-group_100g": 4},
 				"ingredients_text_de": "Zucker"}})
