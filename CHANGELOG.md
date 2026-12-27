@@ -6,6 +6,7 @@
 - Shopping list: your household's own products with photo, brand, size, note and price. Scan a barcode to find a product again; unknown ones are looked up in the free databases of Open Food Facts (name, brand, size, picture, nutrition facts and allergens). Only the server asks and only the barcode is sent. This can be switched off per household and in the settings.
 - Shopping list: prices are kept per product and store, with their history.
 - Shopping list: tell the others that you are going shopping or that the list is ready. Administrators can switch the section on and off per account like all others.
+- Offline: opening or reloading the app while the server cannot be reached shows the stored app again instead of a network error of the browser.
 
 ## 0.9.26
 
