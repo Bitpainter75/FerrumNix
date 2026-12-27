@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.27
 
 - Shopping list: a new section for shared shopping lists. Everyone in a household sees the same lists and ticks off what is in the basket; a list can also be private or shared with single accounts outside the household, who then see only that list. Works without a connection in the shop, and changes are synchronized afterwards.
 - Shopping list: your household's own products with photo, brand, size, note and price. Scan a barcode to find a product again; unknown ones are looked up in the free databases of Open Food Facts (name, brand, size, picture, nutrition facts and allergens). Only the server asks and only the barcode is sent. This can be switched off per household and in the settings.
