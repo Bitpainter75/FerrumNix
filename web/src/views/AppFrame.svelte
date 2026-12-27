@@ -563,6 +563,9 @@
 
     .frame {
       padding-bottom: calc(var(--player-space, 0px) + var(--bottom-nav, 0px));
+      /* Ragt doch einmal etwas über den Rand, wird sonst die ganze Seite breiter als der Schirm, und
+         Player-Leiste und untere Leiste mit ihr. clip statt hidden: position: sticky bleibt. */
+      overflow-x: clip;
     }
 
     .drawer-grid {

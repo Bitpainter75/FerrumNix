@@ -241,27 +241,77 @@
     margin-top: 10px;
   }
 
-  /* Schmal: Album, Jahr und Wiedergaben weg. */
-  @media (max-width: 900px) {
-    .head,
-    .row {
-      grid-template-columns: minmax(120px, 2fr) minmax(80px, 1fr) 56px 120px 28px;
-    }
-
-    .album,
-    .year,
-    .plays {
-      display: none;
-    }
-  }
-
   .compact .head,
   .compact .row {
     grid-template-columns: minmax(140px, 2fr) minmax(90px, 1.3fr) 56px 44px 132px 28px;
   }
 
-  .compact .album,
-  .compact .year {
+  /* .table davor, sonst gewinnt .head .c und der Kopf behält die Spalten. */
+  .table.compact .album,
+  .table.compact .year {
     display: none;
+  }
+
+  /* Schmal: Album, Jahr und Wiedergaben weg. */
+  @media (max-width: 900px) {
+    .table .head,
+    .table .row {
+      grid-template-columns: minmax(120px, 2fr) minmax(80px, 1fr) 56px 120px 28px;
+    }
+
+    .table .album,
+    .table .year,
+    .table .plays {
+      display: none;
+    }
+  }
+
+  /* Handy: zwei Zeilen je Titel, der Kopf mit derselben Aufteilung. Nebeneinander wäre die Liste breiter
+     als der Schirm, und mit ihr die ganze Seite samt Player-Leiste. */
+  @media (max-width: 600px) {
+    .table .head,
+    .table .row {
+      grid-template-columns: minmax(0, 1fr) auto 28px;
+      grid-template-areas: 'title duration act' 'artist rating act';
+      gap: 0 8px;
+    }
+
+    .title {
+      grid-area: title;
+    }
+
+    .artist {
+      grid-area: artist;
+    }
+
+    .duration {
+      grid-area: duration;
+    }
+
+    .rating {
+      grid-area: rating;
+      justify-self: end;
+    }
+
+    .act {
+      grid-area: act;
+    }
+
+    .row {
+      padding: 4px 8px;
+    }
+
+    .row .title {
+      padding: 4px 0;
+    }
+
+    .row .artist {
+      color: var(--text-dim);
+      font-size: 0.88rem;
+    }
+
+    .head .c {
+      padding: 4px 0;
+    }
   }
 </style>
