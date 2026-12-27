@@ -15,6 +15,7 @@ describe('help', () => {
     expect(helpChapter('books')).toBe('08-books.html')
     expect(helpChapter('watch')).toBe('11-bookmarks-watch.html')
     expect(helpChapter('bookmarks')).toBe('11-bookmarks-watch.html')
+    expect(helpChapter('shopping')).toBe('19-shopping.html')
     expect(helpChapter('admin')).toBe('14-administration.html')
     expect(helpChapter('')).toBe('')
     expect(helpChapter('unknown')).toBe('')
