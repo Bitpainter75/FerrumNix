@@ -197,8 +197,25 @@ func TestProductsMarketsPrices(t *testing.T) {
 		t.Fatalf("%+v", list)
 	}
 	e.do("anna", "PUT", price, M{"cents": 0}, 200, &p)
-	if p.PriceCents != 0 || p.PriceAt != 0 {
+	if p.PriceCents != 0 || p.PriceAt != 0 || p.MarketID != 0 {
 		t.Fatalf("%+v", p)
+	}
+	// Der Markt gilt auch ohne Preis und kommt nicht in den Verlauf.
+	e.do("anna", "PUT", price, M{"cents": 0, "marketId": a.ID}, 200, &p)
+	if p.PriceCents != 0 || p.PriceAt != 0 || p.MarketID != a.ID {
+		t.Fatalf("market alone: %+v", p)
+	}
+	only := e.newProduct("anna", M{"name": "Nur Markt", "priceCents": 0, "marketId": a.ID})
+	if only.MarketID != a.ID {
+		t.Fatalf("new product: %+v", only)
+	}
+	e.do("anna", "PUT", fmt.Sprintf("/products/%d", only.ID), M{"name": "Nur Markt", "priceCents": 0, "marketId": 0}, 200, &only)
+	if only.MarketID != 0 {
+		t.Fatalf("market removed: %+v", only)
+	}
+	e.do("anna", "GET", fmt.Sprintf("/products/%d/prices", p.ID), nil, 200, &list)
+	if len(list) != 2 {
+		t.Fatalf("%+v", list)
 	}
 }
 

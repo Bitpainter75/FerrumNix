@@ -96,7 +96,7 @@
     try {
       const body = { ...f, name }
       if (picture) body.imageToken = fund.imageToken
-      if (price !== first.price || market !== first.market) Object.assign(body, { priceCents: cents, marketId: cents ? market : 0 })
+      if (price !== first.price || market !== first.market) Object.assign(body, { priceCents: cents, marketId: market })
       // saved: ein neuer Artikel ist schon angelegt, nur sein Foto ging nicht durch.
       saved = saved ? await change('PUT', '/products/' + saved.id, body) : await change('POST', '/products', body)
       if (blob) saved = await putImage(saved.id, blob)

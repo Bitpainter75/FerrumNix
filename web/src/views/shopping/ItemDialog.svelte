@@ -40,7 +40,7 @@
     if (product && (f.price !== first.price || f.market !== first.market) && !offline.active) {
       busy = true
       try {
-        await change('PUT', `/products/${product.id}/price`, { cents, marketId: cents ? f.market : 0 })
+        await change('PUT', `/products/${product.id}/price`, { cents, marketId: f.market })
       } catch (err) {
         error = errorText(err)
         busy = false

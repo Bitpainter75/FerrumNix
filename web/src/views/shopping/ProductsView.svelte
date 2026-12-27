@@ -23,7 +23,7 @@
           <button class="main" onclick={() => onopen(p)} oncontextmenu={(e) => onmenu(e, p)} use:longpress={() => onmenu(null, p)}>
             <Picture image={p.image} department={p.department} size={52} />
             <span class="txt"><span class="nm">{p.name}</span>{#if sub(p)}<span class="dim">{sub(p)}</span>{/if}</span>
-            {#if p.priceCents}<span class="price"><strong>{formatPrice(p.priceCents, stand.currency, currentLanguage())}</strong><span class="dim">{market(p.marketId)}</span></span>{/if}
+            {#if p.priceCents || p.marketId}<span class="price">{#if p.priceCents}<strong>{formatPrice(p.priceCents, stand.currency, currentLanguage())}</strong>{/if}<span class="dim">{market(p.marketId)}</span></span>{/if}
           </button>
           {#if list && !list.foreign}
             {@const on = !!findOpen(list, p.id, p.name)}

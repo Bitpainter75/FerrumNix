@@ -178,7 +178,7 @@ func (m *Module) saveProduct(w http.ResponseWriter, r *http.Request, id int64) {
 			WHERE id = ?`, p.Name, p.Brand, p.Barcode, p.Size, p.Department, p.Note, p.Image, string(p.Info), p.Source, id); err != nil {
 			return err
 		}
-		if req.PriceCents != nil && (*req.PriceCents != p.PriceCents || (*req.PriceCents > 0 && req.MarketID != p.MarketID)) {
+		if req.PriceCents != nil && (*req.PriceCents != p.PriceCents || req.MarketID != p.MarketID) {
 			if err := m.setPrice(ctx, tx, hid, p.ID, *req.PriceCents, req.MarketID); err != nil {
 				return err
 			}
@@ -261,7 +261,7 @@ func (m *Module) handlePricePut(w http.ResponseWriter, r *http.Request) {
 }
 
 // setPrice hält einen Preis als letzten und im Verlauf fest; 0 nimmt den letzten Preis weg, der
-// Verlauf bleibt.
+// Verlauf bleibt. Der Markt gilt auch ohne Preis: wo man den Artikel kauft.
 func (m *Module) setPrice(ctx context.Context, tx *sql.Tx, hid, product, cents, market int64) error {
 	if market != 0 {
 		n, err := count(ctx, tx, "SELECT COUNT(*) FROM shop_markets WHERE id = ? AND household_id = ?", market, hid)
@@ -274,7 +274,7 @@ func (m *Module) setPrice(ctx context.Context, tx *sql.Tx, hid, product, cents, 
 	}
 	now := m.now().UnixMilli()
 	if cents == 0 {
-		_, err := tx.ExecContext(ctx, "UPDATE shop_products SET price_cents = 0, market_id = NULL, price_at = 0 WHERE id = ?", product)
+		_, err := tx.ExecContext(ctx, "UPDATE shop_products SET price_cents = 0, market_id = ?, price_at = 0 WHERE id = ?", nullID(market), product)
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE shop_products SET price_cents = ?, market_id = ?, price_at = ? WHERE id = ?",

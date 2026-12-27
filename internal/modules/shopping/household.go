@@ -448,7 +448,8 @@ func (mv *mover) mergeProduct(id, target int64) error {
 			info = CASE WHEN shop_products.source <> '' THEN shop_products.info ELSE o.info END,
 			source = CASE WHEN shop_products.source <> '' THEN shop_products.source ELSE o.source END,
 			price_cents = CASE WHEN shop_products.price_at >= o.price_at THEN shop_products.price_cents ELSE o.price_cents END,
-			market_id = CASE WHEN shop_products.price_at >= o.price_at THEN shop_products.market_id ELSE o.market_id END,
+			market_id = CASE WHEN shop_products.price_at = 0 AND o.price_at = 0 THEN COALESCE(shop_products.market_id, o.market_id)
+				WHEN shop_products.price_at >= o.price_at THEN shop_products.market_id ELSE o.market_id END,
 			price_at = MAX(shop_products.price_at, o.price_at),
 			uses = shop_products.uses + o.uses, last_used = MAX(shop_products.last_used, o.last_used)
 			FROM shop_products o WHERE o.id = ?2 AND shop_products.id = ?1`,
