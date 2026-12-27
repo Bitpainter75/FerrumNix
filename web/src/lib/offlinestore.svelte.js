@@ -25,6 +25,8 @@ import {
   setMailOfflineFolders,
   cancelOffline,
   setOfflineHooks as setLoadHooks,
+  shoppingOfflineOff,
+  setShoppingOfflineOff,
 } from './offline.js'
 
 export const offline = $state({
@@ -220,6 +222,25 @@ export async function mark(item) {
   } finally {
     job.end()
   }
+}
+
+// ensureShopping hält die Einkaufsliste offline, still und ohne Markieren, außer sie wurde auf diesem
+// Gerät entfernt. force: auch auffrischen, wenn es den Eintrag schon gibt (neue Bilder).
+export async function ensureShopping(name, force = false) {
+  if (!offline.supported || offline.active || shoppingOfflineOff()) return
+  if (!force && isMarked({ kind: 'shopping' })) return
+  try {
+    await makeOffline({ kind: 'shopping', name })
+    await reloadItems()
+  } catch {
+    // beim nächsten Öffnen erneut
+  }
+}
+
+export async function setShoppingOffline(on, name) {
+  setShoppingOfflineOff(!on)
+  if (on) return mark({ kind: 'shopping', name })
+  return unmark({ kind: 'shopping' })
 }
 
 export async function unmark(item) {

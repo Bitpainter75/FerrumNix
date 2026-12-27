@@ -413,6 +413,12 @@ export function notificationText(n, tr) {
         body: years ? tr('calendar.turns', { n: years }) : '',
       }
     }
+    case 'shopping_invite':
+      return { title: tr('notify.shoppingInviteTitle', { name: n.title }), body: tr('notify.shoppingInviteBody', { user: n.body }) }
+    case 'shopping_going':
+      return { title: tr('notify.shoppingGoingTitle', { user: n.body }), body: tr('notify.shoppingList', { name: n.title }) }
+    case 'shopping_done':
+      return { title: tr('notify.shoppingDoneTitle', { name: n.title }), body: tr('notify.shoppingDoneBody', { user: n.body }) }
     case 'recovery_code_used':
       return { title: tr('notify.recoveryUsedTitle'), body: tr('notify.recoveryUsedBody', { n: Number(n.body) || 0 }) }
     case 'backup_success':

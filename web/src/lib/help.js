@@ -16,6 +16,7 @@ const chapters = {
   mail: '05-mail.html',
   contacts: '06-contacts-calendar.html',
   calendar: '06-contacts-calendar.html',
+  shopping: '18-shopping.html',
   music: '10-music.html',
   books: '08-books.html',
   photos: '09-photos.html',

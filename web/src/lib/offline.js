@@ -13,6 +13,8 @@
 //       { kind: 'doc', area, path, name, docId } ein Dokument (Datei über die Nummer, Angaben)
 //       { kind: 'view', viewId, name }          eine gespeicherte Ansicht der Dokumente
 //       { kind: 'bookmarks' }                   die Lesezeichen (durchsuchbar)
+//       { kind: 'shopping' }                    die Einkaufsliste samt Bildern offener Einträge; legt
+//                                               ensureShopping (offlinestore) beim ersten Öffnen an
 //       { kind: 'mail', accountId, name, folders } gewählte Ordner eines Postfachs (je Ordner die
 //                                               neuesten 200 Mails samt Anhängen bis 5 MB); legt
 //                                               ensureMailOffline automatisch an
@@ -42,6 +44,7 @@ import {
   INDEX_KEY,
   MAIL_DEFAULT_FOLDERS,
   MAIL_LIMITS,
+  SHOPPING_LIMITS,
   META_CACHE,
   USER_KEY,
   VIEW_KEY_PREFIX,
@@ -66,6 +69,7 @@ import { stateOf } from './docviews.js'
 import { docFileUrl, docThumbUrl, docInfoUrl, docUrls } from './docs.js'
 import { streamUrl, opusSupported, coverUrl } from './music.js'
 import { messagesPath, messagePath, attachmentUrl } from './mailclient.js'
+import { OPS_PATH, STATE_URL, mergeOps, offlineImages } from './shopping.js'
 import { inParallel, withTimeout, retryBusy, MAIL_PARALLEL } from './offlinerun.js'
 
 // Obergrenzen für Ordner und Ansichten.
@@ -73,6 +77,7 @@ export const LIMITS = { folderFiles: 1000, folderBytes: 1024 * 1024 * 1024, view
 
 const QUEUE_PREFIX = 'fnx-queue-'
 const MAIL_FOLDERS_PREFIX = 'fnx-mail-offline-'
+const SHOPPING_OFF_PREFIX = 'fnx-shopping-offline-'
 const PARALLEL = 4
 
 let userId = ''
@@ -96,7 +101,15 @@ async function dataCache() {
 
 // setOfflineUser merkt das angemeldete Konto für den Service Worker. Meldet sich auf demselben
 // Gerät ein anderes Konto an, gehören die bisherigen Offline-Daten nicht ihm: weg damit.
-export async function setOfflineUser(id) {
+export function setOfflineUser(id) {
+  return (userReady = switchUser(id))
+}
+
+// offlineUserReady wartet, bis das Konto feststeht: erst dann gibt es Speicher und Warteschlange.
+let userReady = Promise.resolve()
+export const offlineUserReady = () => userReady
+
+async function switchUser(id) {
   const next = String(id || '')
   // Ohne Service Worker (http im Heimnetz) gibt es keine Offline-Daten, aber die Warteschlange.
   if (!offlineSupported()) {
@@ -312,6 +325,14 @@ export async function plan(item, signal) {
       out.lists.push('/api/m/bookmarks/folders', '/api/m/bookmarks/tags')
       break
     }
+    case 'shopping': {
+      const state = await fetchJson(STATE_URL, signal)
+      out.json[STATE_URL] = state
+      // Bildnamen sind je Bild neu, ein vorhandenes gilt also für immer (mtime 1).
+      for (const u of offlineImages(state, SHOPPING_LIMITS.images)) out.files.push({ urls: [u], mtime: 1, size: 0 })
+      out.maxBytes = SHOPPING_LIMITS.bytes
+      break
+    }
     default:
       throw new Error('offline: unknown kind ' + item.kind)
   }
@@ -344,6 +365,10 @@ async function apply(item, p, previous, onProgress, signal) {
   for (const f of p.files) {
     for (const u of f.urls) {
       tasks.push(async () => {
+        if (p.maxBytes && size >= p.maxBytes) {
+          p.skipped++
+          return tick()
+        }
         const old = previous?.mtimes?.[u]
         const have = old !== undefined && f.mtime && old === f.mtime && (await cache.match(key(u)))
         try {
@@ -550,6 +575,14 @@ export async function readStored(k) {
   } catch {
     return null
   }
+}
+
+// updateStored ersetzt eine Antwort, die schon offline gespeichert ist (Stand der Einkaufsliste mit
+// angenommenen, aber noch nicht wieder geladenen Vorgängen).
+export async function updateStored(url, data) {
+  if (!offlineSupported() || !userId) return
+  const cache = await dataCache()
+  if (await cache.match(key(url))) await cache.put(key(url), jsonResponse(data))
 }
 
 export const offlineBookmarks = () => readStored(BOOKMARKS_KEY)
@@ -761,6 +794,26 @@ export async function syncMailFromPage(accountId, folder, page, pageSize = 50) {
 
 export const offlineMailList = (accountId, folder) => readStored(mailFolderKey(accountId, folder))
 
+// --- Einkaufsliste ---
+
+// Von Hand entfernt heißt: auf diesem Gerät nicht wieder von selbst anlegen.
+export function shoppingOfflineOff(storage = globalThis.localStorage) {
+  try {
+    return storage.getItem(SHOPPING_OFF_PREFIX + userId) === 'off'
+  } catch {
+    return false
+  }
+}
+
+export function setShoppingOfflineOff(off, storage = globalThis.localStorage) {
+  try {
+    if (off) storage.setItem(SHOPPING_OFF_PREFIX + userId, 'off')
+    else storage.removeItem(SHOPPING_OFF_PREFIX + userId)
+  } catch {
+    // ohne Speicher gilt die Vorgabe
+  }
+}
+
 // --- Warteschlange ---
 
 function queueKey() {
@@ -798,6 +851,16 @@ export function queueWrite(method, path, body, storage = globalThis.localStorage
   return list.length
 }
 
+// queueOps legt Vorgänge der Einkaufsliste in die Warteschlange, schnell aufeinander folgende in einen
+// Eintrag. Falsch heißt: der Browser hat keinen Speicher dafür.
+export function queueOps(ops, storage = globalThis.localStorage) {
+  if (!userId) return false
+  const list = readQueue(storage)
+  const next = mergeOps(list, ops, !flushing) || [...list, queueEntry('POST', OPS_PATH, { ops })]
+  writeQueue(next, storage)
+  return JSON.stringify(readQueue(storage)) === JSON.stringify(next)
+}
+
 // pendingBody liefert den Inhalt eines noch wartenden PUT auf dasselbe Ziel (area, path), sonst null.
 export function pendingBody(path, body, storage = globalThis.localStorage) {
   const target = writeTarget({ method: 'PUT', path, body })
@@ -811,7 +874,16 @@ async function sendEntry(e) {
     init.body = JSON.stringify(e.body)
   }
   const res = await fetch('/api' + e.path, init)
+  const listener = queueListeners.get(e.path)
+  if (listener && queueOutcome(res.status) !== 'retry') listener(e, res.status, await res.json().catch(() => null))
   return res.status
+}
+
+// onQueueAnswer meldet, was der Server auf Vorgänge aus der Warteschlange geantwortet hat (Einkaufsliste:
+// Ergebnis je Vorgang). listener(entry, status, data) läuft, bevor der Eintrag die Schlange verlässt.
+const queueListeners = new Map()
+export function onQueueAnswer(path, listener) {
+  queueListeners.set(path, listener)
 }
 
 // sessionAccount: das Konto, dem die Sitzung gerade gehört ('' ohne Netz, ohne Anmeldung oder solange

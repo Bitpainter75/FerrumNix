@@ -6,8 +6,9 @@
 // Grundsätze:
 // - Nichts wird allgemein zwischengespeichert. Nur ausdrücklich offline markierte Inhalte und die
 //   wenigen Antworten, die die Oberfläche zum Starten braucht, landen im Datenspeicher des Kontos.
-//   Einzige Ausnahme: die Mail-Ordner, die je Postfach und Gerät gewählt sind (Vorgabe der
-//   Posteingang), werden automatisch offline gehalten (siehe "Mail" unten).
+//   Ausnahmen: die Mail-Ordner, die je Postfach und Gerät gewählt sind (Vorgabe der
+//   Posteingang), werden automatisch offline gehalten (siehe "Mail" unten), ebenso die
+//   Einkaufsliste, sobald sie auf dem Gerät einmal geöffnet wurde.
 // - Öffentliche Wege (Freigabelinks, veröffentlichte Seiten) werden nie gespeichert.
 // - Jedes Konto hat seinen eigenen Speicher; Abmelden oder 401 löscht alles.
 
@@ -120,6 +121,17 @@ export function docFileStorable(u) {
   return paramsAllowed(DOC_FILE_STORABLE, u)
 }
 
+// --- Einkaufsliste ---
+
+// Grenzen für die Bilder offener Einträge.
+export const SHOPPING_LIMITS = { images: 300, bytes: 50 * 1024 * 1024 }
+const SHOPPING_BASE = '/api/m/shopping/'
+// Nur der Stand und die Bilder; Personen, Preisverlauf und Nachschlagen nie.
+const SHOPPING_STORABLE = [
+  [/^\/api\/m\/shopping\/state$/, []],
+  [/^\/api\/m\/shopping\/images\/[A-Za-z0-9_-]+\.jpg$/, []],
+]
+
 function paramsAllowed(rules, u) {
   const rule = rules.find(([re]) => re.test(u.pathname))
   if (!rule) return false
@@ -138,6 +150,7 @@ export function isStorableUrl(method, url, origin = 'http://localhost') {
   if (!isStorableApi(method, u.pathname)) return false
   if (u.pathname.startsWith(MAIL_BASE) || u.pathname === '/api/m/mail') return mailStorable(u)
   if (DOC_FILE_RE.test(u.pathname)) return docFileStorable(u)
+  if (u.pathname.startsWith(SHOPPING_BASE)) return paramsAllowed(SHOPPING_STORABLE, u)
   return true
 }
 
@@ -338,7 +351,8 @@ export function itemId(item) {
     case 'view':
       return `view:${item.viewId}`
     case 'bookmarks':
-      return 'bookmarks'
+    case 'shopping':
+      return item.kind
     case 'mail':
       return `mail:${Number(item.accountId)}`
     default:

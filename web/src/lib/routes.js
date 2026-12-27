@@ -7,10 +7,12 @@
 //   "/contacts"   ergibt { view: 'contacts' } (Kontakte)
 //   "/mail"       ergibt { view: 'mail' } (Mail-Client)
 //   "/calendar"   ergibt { view: 'calendar', query } (Kalender; die Abfrage wählt Tag und Termin)
+//   "/shopping"   ergibt { view: 'shopping', query } (Einkaufsliste; die Abfrage wählt die Liste)
 //   "/m/<id>/..." ergibt { view: 'module', id, rest }
 //   "/account/<seite>" ergibt { view: 'account', page } (Konto: Erscheinungsbild, Geräte usw.)
 //   Unterseiten eines Abschnitts (statt Dialogen aus dessen Leiste oder Menü) tragen sub:
-//   "/overview/customize", "/mail/accounts", "/contacts/books", "/calendar/setup"; andere
+//   "/overview/customize", "/mail/accounts", "/contacts/books", "/calendar/setup",
+//   "/shopping/products", "/shopping/household"; andere
 //   Namen ergeben notfound
 //   "/wiki/<n>/<pfad>" ergibt { view: 'wiki', id: n, page: pfad } (Wiki-Ansicht); "?tab=publish"
 //                 bzw. "?tab=broken" zeigt statt der Seite Veröffentlichen bzw. defekte Links (tab)
@@ -27,8 +29,9 @@ const subPages = {
   contacts: ['books'],
   mail: ['accounts'],
   calendar: ['setup'],
+  shopping: ['products', 'household'],
 }
-const withQuery = ['mail', 'calendar']
+const withQuery = ['mail', 'calendar', 'shopping']
 
 // Unterseiten der Wiki-Ansicht (?tab=).
 export const wikiTabs = ['publish', 'broken']

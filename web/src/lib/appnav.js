@@ -25,6 +25,7 @@ export function activeNav(route) {
     case 'contacts':
     case 'mail':
     case 'calendar':
+    case 'shopping':
     case 'account':
       return route.view
     case 'wiki':
@@ -74,6 +75,7 @@ export function railEntries(mods, wikis = [], enabled = null, plugins = null, la
   if (has('mail')) out.push({ id: 'mail', icon: 'mail', label: 'mailclient.title', path: mailPath, badge: 'mail' })
   if (has('calendar')) out.push({ id: 'calendar', icon: 'calendar', label: 'calendar.title', path: calendarPath })
   if (has('contacts')) out.push({ id: 'contacts', icon: 'contacts', label: 'contacts.title', path: '/contacts' })
+  if (has('shopping')) out.push({ id: 'shopping', icon: 'shopping-cart', label: 'shopping.title', path: '/shopping' })
   const list = on('wiki') ? wikis || [] : []
   if (list.length) {
     out.push({

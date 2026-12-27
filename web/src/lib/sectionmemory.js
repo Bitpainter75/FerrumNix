@@ -63,6 +63,7 @@ export const memorySections = {
   music: { base: '/music', section: 'music', fields: { q: text, lyrionQ: text, lyrionFav: flag, lyrionArtist: text } },
   bookmarks: { base: '/m/bookmarks', section: 'bookmarks', fields: { q: text, tags: listOf((v) => typeof v === 'string' && v.length <= 200) } },
   watch: { base: '/m/watch', section: 'watch', fields: { q: text, filter: oneOf('all', 'release', 'page', 'error') } },
+  shopping: { base: '/shopping', section: 'shopping', fields: { q: text, department: text } },
   contacts: { base: '/contacts', section: 'contacts', fields: { q: text, book: id, group: text } },
 }
 

@@ -226,7 +226,7 @@
       </div>
       <div class="right">
         {#if offline.active}
-          <button class="offline-chip" title={t('offline.readOnlyHint')} onclick={() => go(accountPath('offline'))}>{t('offline.readOnly')}</button>
+          <button class="offline-chip" title={t(railHere === 'shopping' ? 'shopping.offlineHint' : 'offline.readOnlyHint')} onclick={() => go(accountPath('offline'))}>{t(railHere === 'shopping' ? 'shopping.offline' : 'offline.readOnly')}</button>
         {/if}
         {#if jobVisible(offline.job)}
           <button class="offline-job" title={t('offline.downloading')} onclick={() => go(accountPath('offline'))}>

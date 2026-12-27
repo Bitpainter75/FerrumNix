@@ -122,6 +122,7 @@ export const toolProjects = [
 // Lizenz der Daten; die Kachel nennt die Quelle zusätzlich selbst.
 export const serviceProjects = [
   { id: 'open-meteo', name: 'Open-Meteo', license: 'CC-BY-4.0', licenseName: 'CC BY 4.0 (Daten)', url: 'https://open-meteo.com', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' },
+  { id: 'open-food-facts', name: 'Open Food Facts', license: 'ODbL-1.0', licenseName: 'ODbL 1.0 (Daten), CC BY-SA 3.0 (Bilder)', url: 'https://world.openfoodfacts.org', licenseUrl: 'https://opendatacommons.org/licenses/odbl/1-0/' },
 ]
 
 // withVersions ergänzt Versionen und Links: Go-Module aus der Antwort des Servers, Pakete der

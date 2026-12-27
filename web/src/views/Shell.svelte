@@ -31,6 +31,7 @@
   import Contacts from './modules/Contacts.svelte'
   import Mail from './modules/Mail.svelte'
   import Calendar from './modules/Calendar.svelte'
+  import Shopping from './modules/Shopping.svelte'
   import Music from './modules/Music.svelte'
   import Account from './modules/Account.svelte'
   import PlayerHost from './music/PlayerHost.svelte'
@@ -87,7 +88,7 @@
     if (next) history.replaceState(history.state, '', next + location.search)
   })
   // Backup hat einen eigenen Abschnitt mit Unterseiten statt eines Eintrags unter Verwaltung.
-  let adminModules = $derived(modules.filter((m) => m.id !== 'files' && m.id !== 'backup' && m.id !== 'bookmarks' && m.id !== 'watch' && m.id !== 'contacts' && m.id !== 'calendar' && m.id !== 'mail' && m.id !== 'music' && m.id !== 'lyrion' && m.id !== 'widgets' && m.id !== 'vault'))
+  let adminModules = $derived(modules.filter((m) => m.id !== 'files' && m.id !== 'backup' && m.id !== 'bookmarks' && m.id !== 'watch' && m.id !== 'contacts' && m.id !== 'calendar' && m.id !== 'mail' && m.id !== 'music' && m.id !== 'lyrion' && m.id !== 'widgets' && m.id !== 'vault' && m.id !== 'shopping'))
   let backupPage = $derived(active?.id === 'backup' ? pageOf(current.rest).page : null)
   // "Verbindungen" (SFTP für die Zwei-Fenster-Ansicht) ist eine Unterseite des Moduls deploy
   // mit eigenem Eintrag in der Leiste.
@@ -160,6 +161,8 @@
   <Music {me} {onLogout} query={current.query} />
 {:else if current.view === 'calendar'}
   <Calendar {me} {onLogout} query={current.query} sub={current.sub || ''} />
+{:else if current.view === 'shopping'}
+  <Shopping {me} {onLogout} query={current.query} sub={current.sub || ''} />
 {:else if current.view === 'wiki'}
   {#key current.id}<WikiPage {me} {onLogout} id={current.id} page={current.page} subpage={current.tab || ''} />{/key}
 {:else if isFiles}

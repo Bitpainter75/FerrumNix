@@ -183,6 +183,28 @@ export const iconMap = {
   'width-wide': 'arrows-out-line-horizontal',
   'zoom-in': 'magnifying-glass-plus',
   'zoom-out': 'magnifying-glass-minus',
+  // Einkaufsliste
+  baby: 'baby',
+  barcode: 'barcode',
+  basket: 'basket',
+  bottle: 'beer-bottle',
+  bread: 'bread',
+  carrot: 'carrot',
+  cheese: 'cheese',
+  cookie: 'cookie',
+  fish: 'fish',
+  flashlight: 'flashlight',
+  gift: 'gift',
+  jar: 'jar',
+  megaphone: 'megaphone',
+  minus: 'minus',
+  paw: 'paw-print',
+  plant: 'plant',
+  plug: 'plug',
+  rows: 'rows',
+  'shopping-cart': 'shopping-cart',
+  store: 'storefront',
+  'user-plus': 'user-plus',
 }
 
 // phosphorFile zerlegt einen Eintrag in Gewicht und Dateiname.

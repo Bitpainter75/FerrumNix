@@ -11,13 +11,14 @@
   import { t } from '../../lib/i18n.js'
   import { askConfirm } from '../../lib/ask.svelte.js'
   import { formatBytes, formatDateTime } from '../../lib/format.js'
+  import { hasSection } from '../../lib/navstate.svelte.js'
   import { storageUsage } from '../../lib/offline.js'
-  import { offline, reloadItems, isMarked, isLoading, toggleMark, unmark, refreshAll, forgetAll, setMailFolders } from '../../lib/offlinestore.svelte.js'
+  import { offline, reloadItems, isMarked, isLoading, toggleMark, unmark, refreshAll, forgetAll, setMailFolders, setShoppingOffline } from '../../lib/offlinestore.svelte.js'
 
   let usage = $state({ used: 0, quota: 0 })
   const secure = typeof window !== 'undefined' && window.isSecureContext
 
-  const icons = { file: 'file', book: 'book', folder: 'folder', wiki: 'book', doc: 'file', view: 'filter', bookmarks: 'bookmark', mail: 'mail' }
+  const icons = { file: 'file', book: 'book', folder: 'folder', wiki: 'book', doc: 'file', view: 'filter', bookmarks: 'bookmark', mail: 'mail', shopping: 'shopping-cart' }
 
   async function loadUsage() {
     usage = await storageUsage()
@@ -36,16 +37,23 @@
     await loadUsage()
   }
 
+  let shoppingOn = $derived(isMarked({ kind: 'shopping' }))
+  async function toggleShopping() {
+    await setShoppingOffline(!shoppingOn, t('shopping.title'))
+    await loadUsage()
+  }
+
   async function remove(it) {
     if (it.kind === 'mail') await setMailFolders(it.accountId, it.name, [])
+    else if (it.kind === 'shopping') await setShoppingOffline(false)
     else await unmark(it.id)
     await loadUsage()
   }
 
   async function removeAll() {
     if (!(await askConfirm(t('offline.confirmRemoveAll')))) return
-    // Sonst holte die App die Mails nach dem Neuladen gleich wieder.
-    for (const it of offline.items) if (it.kind === 'mail') await setMailFolders(it.accountId, it.name, [])
+    // Sonst holte die App Mails und Einkaufsliste nach dem Neuladen gleich wieder.
+    for (const it of [...offline.items]) if (it.kind === 'mail' || it.kind === 'shopping') await remove(it)
     await forgetAll()
     // Das Konto bleibt angemeldet; neu markierte Einträge brauchen den Speicher wieder.
     location.reload()
@@ -84,6 +92,12 @@
       <input type="checkbox" checked={bookmarksOn} disabled={isLoading({ kind: 'bookmarks' }) || offline.active} onchange={toggleBookmarks} />
       {t('offline.bookmarksSwitch')}
     </label>
+    {#if hasSection('shopping')}
+      <label class="switch">
+        <input type="checkbox" checked={shoppingOn} disabled={isLoading({ kind: 'shopping' }) || offline.active} onchange={toggleShopping} />
+        {t('offline.shoppingSwitch')}
+      </label>
+    {/if}
 
     {#if offline.job}
       <div class="job">

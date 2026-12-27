@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { queueWrite, readQueue, flushQueue, offlineSupported, mailOfflineFolders, setMailOfflineFolders, writeOrQueue, pendingBody, _setUserForTests } from './offline.js'
+import { queueWrite, readQueue, flushQueue, offlineSupported, mailOfflineFolders, setMailOfflineFolders, writeOrQueue, pendingBody, _setUserForTests, queueOps, onQueueAnswer, shoppingOfflineOff, setShoppingOfflineOff } from './offline.js'
 
 function memoryStorage() {
   const m = new Map()
@@ -161,5 +161,61 @@ describe('offline mail folders per device', () => {
     const broken = { getItem: () => { throw new Error('no') }, setItem: () => { throw new Error('no') } }
     expect(mailOfflineFolders(3, broken)).toEqual(['INBOX'])
     expect(() => setMailOfflineFolders(3, ['x'], broken)).not.toThrow()
+  })
+})
+
+describe('shopping operations', () => {
+  const op = (id) => ({ id, type: 'item.check', at: 1, item: 'i' })
+  let store
+  beforeEach(() => {
+    store = memoryStorage()
+    _setUserForTests(7)
+  })
+
+  it('collects operations in one entry, but not behind a foreign one', () => {
+    expect(queueOps([op('a')], store)).toBe(true)
+    queueOps([op('b')], store)
+    expect(readQueue(store).map((e) => e.body.ops.map((o) => o.id))).toEqual([['a', 'b']])
+    queueWrite('PUT', '/m/books/progress', { cfi: 'x' }, store)
+    queueOps([op('c')], store)
+    expect(readQueue(store).length).toBe(3)
+  })
+
+  it('keeps what is added while the entry is on its way', async () => {
+    queueOps([op('a')], store)
+    const sent = []
+    await flushQueue(store, async (e) => {
+      sent.push(e.body.ops.map((o) => o.id))
+      if (sent.length === 1) queueOps([op('b')], store)
+      return 200
+    }, me)
+    expect(sent).toEqual([['a'], ['b']])
+    expect(readQueue(store)).toEqual([])
+  })
+
+  it('says so when the browser keeps nothing', () => {
+    expect(queueOps([op('a')], { getItem: () => null, setItem: () => { throw new Error('full') }, removeItem() {} })).toBe(false)
+  })
+
+  it('hands the answer over before the entry leaves the queue', async () => {
+    queueOps([op('a')], store)
+    const seen = []
+    onQueueAnswer('/m/shopping/ops', (e, status, data) => seen.push([e.body.ops[0].id, status, data.results.length, readQueue(store).length]))
+    const real = globalThis.fetch
+    globalThis.fetch = async () => ({ status: 200, json: async () => ({ results: [{ id: 'a', ok: true }] }) })
+    try {
+      await flushQueue(store, undefined, me)
+    } finally {
+      globalThis.fetch = real
+    }
+    expect(seen).toEqual([['a', 200, 1, 1]])
+    expect(readQueue(store)).toEqual([])
+  })
+
+  it('remembers per account that the device keeps no list', () => {
+    setShoppingOfflineOff(true, store)
+    expect(shoppingOfflineOff(store)).toBe(true)
+    _setUserForTests(8)
+    expect(shoppingOfflineOff(store)).toBe(false)
   })
 })

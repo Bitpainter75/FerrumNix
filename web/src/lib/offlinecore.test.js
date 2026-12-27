@@ -302,3 +302,12 @@ describe('document files offline', () => {
     expect(ok('/api/m/files/docs?type=3')).toBe(true)
   })
 })
+
+describe('shopping list offline', () => {
+  it('stores the state and the pictures, nothing else', () => {
+    for (const u of ['/api/m/shopping/state', '/api/m/shopping/images/abc_DEF-1.jpg']) expect(isStorableUrl('GET', u)).toBe(true)
+    for (const u of ['/api/m/shopping/rev', '/api/m/shopping/people', '/api/m/shopping/products/3/prices', '/api/m/shopping/lookup/images/x', '/api/m/shopping/state?x=1']) expect(isStorableUrl('GET', u)).toBe(false)
+    expect(isStorableUrl('POST', '/api/m/shopping/ops')).toBe(false)
+    expect(itemId({ kind: 'shopping' })).toBe('shopping')
+  })
+})

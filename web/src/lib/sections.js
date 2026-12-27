@@ -5,7 +5,7 @@
 // keine Bereiche und bleiben immer.
 
 // sections in der Reihenfolge der Symbolleiste.
-export const sections = ['overview', 'files', 'docs', 'wiki', 'books', 'photos', 'music', 'bookmarks', 'watch', 'mail', 'contacts', 'calendar', 'vault']
+export const sections = ['overview', 'files', 'docs', 'wiki', 'books', 'photos', 'music', 'bookmarks', 'watch', 'mail', 'contacts', 'calendar', 'shopping', 'vault']
 
 // sectionNeeds: Dokumente, Wiki, Bücher und Fotos sind Sichten auf die Ablage.
 export const sectionNeeds = { docs: ['files'], wiki: ['files'], books: ['files'], photos: ['files'] }
@@ -24,6 +24,7 @@ export const sectionIcons = {
   mail: 'mail',
   contacts: 'contacts',
   calendar: 'calendar',
+  shopping: 'shopping-cart',
   vault: 'key',
 }
 
@@ -69,6 +70,7 @@ export function routeSection(route) {
     case 'contacts':
     case 'mail':
     case 'calendar':
+    case 'shopping':
     case 'wiki':
       return route.view
     case 'module': {
@@ -88,7 +90,7 @@ export function routeSection(route) {
 
 // offlineKindSection: zu welchem Bereich ein Offline-Eintrag (lib/offline.js) gehört. Abgeschaltete
 // Bereiche werden nicht neu offline gespeichert und nicht aufgefrischt; Gespeichertes bleibt.
-const offlineKinds = { file: 'files', folder: 'files', book: 'books', doc: 'docs', view: 'docs', wiki: 'wiki', album: 'music', bookmarks: 'bookmarks', mail: 'mail' }
+const offlineKinds = { file: 'files', folder: 'files', book: 'books', doc: 'docs', view: 'docs', wiki: 'wiki', album: 'music', bookmarks: 'bookmarks', mail: 'mail', shopping: 'shopping' }
 export function offlineKindSection(kind) {
   return offlineKinds[kind] || ''
 }
