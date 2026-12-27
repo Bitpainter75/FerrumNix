@@ -2,7 +2,7 @@
 # Erzeugt die eingebauten Symbole für Startbildschirm und Browser aus branding/FerrumNix_Icon.svg.
 # Bemessen wird der sichtbare Inhalt (Pixel mit Deckung, ohne den durchsichtigen Rand der
 # Zeichenfläche), Anteile wie beim eigenen Logo (internal/server/appicon.go): "any" durchsichtig
-# und fast randlos, "maskable" so groß, wie es ein runder Startbildschirm auf Android ganz zeigt,
+# und fast randlos, "maskable" so groß, dass auf Android nur ein schmaler Rand bleibt (rund fehlen die äußersten Ecken),
 # "apple" knapp bis an die gerundeten Ecken, beide deckend auf dem Grund der App. Nach einer
 # Änderung die Nummer hinter ?v= in manifest.webmanifest, index.html und office.html erhöhen.
 # Braucht rsvg-convert und ImageMagick.
@@ -11,6 +11,7 @@ cd "$(dirname "$0")/.."
 SRC=branding/FerrumNix_Icon.svg
 OUT=web/public
 BG='#0B0E11'
+RIM='#272C34' # Farbe vom äußeren Rand des Logos, sonst stünde es auf Android in einem schwarzen Rahmen
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
@@ -29,6 +30,6 @@ icon() { # Größe, Anteil in Prozent, Grund, Zieldatei
 icon 192 97 none "PNG32:$OUT/icon-192.png"
 icon 512 97 none "PNG32:$OUT/icon-512.png"
 icon 180 94 "$BG" "PNG24:$OUT/apple-touch-icon.png"
-icon 192 76 "$BG" "PNG24:$OUT/icon-maskable-192.png"
-icon 512 76 "$BG" "PNG24:$OUT/icon-maskable-512.png"
+icon 192 82 "$RIM" "PNG24:$OUT/icon-maskable-192.png"
+icon 512 82 "$RIM" "PNG24:$OUT/icon-maskable-512.png"
 echo "Symbole geschrieben nach $OUT"

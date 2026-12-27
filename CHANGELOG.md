@@ -6,6 +6,7 @@
 - Shopping list: nutrition facts, allergens and ingredients are shown right in the entry. Products created by hand can get them too: scan or type the barcode at the product, or use "Look up details online". Your own details stay, only gaps are filled.
 - Shopping list: the source below the nutrition facts is now one short line. The advice to trust the packaging with allergies appears only where allergens or ingredients are listed.
 - Overview: a "Shopping list" tile shows all lists with open entries. Tick them off with the circle, tap a name to open the entry, and add what is missing right there, also without a connection. Switch it on under "Customize".
+- Installed app on Android: the logo is larger, and the area behind it takes the color of the logo's own edge instead of black. This also applies to your own logo.
 
 ## 0.9.27
 

@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -41,19 +42,22 @@ const (
 
 	// Fassung der Darstellung, Teil der Version in der Adresse: erhöhen, wenn render andere Bilder
 	// liefert, sonst behalten Browser und installierte Apps die alten.
-	iconRevision = "-2"
+	iconRevision = "-3"
 
-	// Was sicher sichtbar bleibt, als Radius im Verhältnis zur Kante. Android: der Standard
-	// verspricht nur 0.4, Chrome rechnet das Symbol aber so um, dass ein runder Startbildschirm bis
-	// 0.436 zeigt; mit 0.4 blieb ringsum ein breiter Rand. iPhone: die Ecken sind mit gut 22 Prozent
-	// der Kante gerundet, bis zur Diagonale sind es 0.61.
-	maskableRadius = 0.43
+	// Wie groß das Logo wird, als Radius im Verhältnis zur Kante. Android: Chrome rechnet das Symbol
+	// so um, dass der Startbildschirm bis 0.436 von der Mitte zeigt, je nach Gerät rund oder als
+	// abgerundetes Quadrat. Ganz im Kreis bliebe auf dem Quadrat ringsum ein breiter Rand; mit 0.465
+	// ist er schmal, und auf dem Kreis fehlen nur die äußersten Ecken eckiger Logos. Nach oben, unten
+	// und zu den Seiten gilt maskableSide, sonst wären runde Logos ringsum beschnitten.
+	// iPhone: die Ecken sind mit gut 22 Prozent der Kante gerundet, bis zur Diagonale sind es 0.61.
+	maskableRadius = 0.465
+	maskableSide   = 0.43
 	appleRadius    = 0.6
 )
 
 const ()
 
-// Grund hinter Logos mit durchsichtigen Stellen: der der App, für dunkle Logos weiß.
+// Grund hinter frei stehenden Logos mit durchsichtigen Stellen: der der App, für dunkle Logos weiß.
 var (
 	iconDark  = color.NRGBA{0x0B, 0x0E, 0x11, 0xFF}
 	iconLight = color.NRGBA{0xFF, 0xFF, 0xFF, 0xFF}
@@ -68,6 +72,7 @@ type iconSource struct {
 	full  bool // deckendes, etwa quadratisches Bild ohne einheitlichen Rand: füllt die Fläche
 	// Kleinster Kreis um alles, was sich sichtbar vom Grund abhebt.
 	cx, cy, radius float64
+	side           float64 // weiteste Ausdehnung von cx, cy waagerecht oder senkrecht
 }
 
 // appIcons hält das aufbereitete Logo und die fertigen Symbole der aktuellen Version.
@@ -200,6 +205,19 @@ func (s *iconSource) analyze() {
 		}
 	}
 
+	// stands: es hebt sich genug von dieser Farbe ab, das Logo verschwindet nicht in ihr.
+	stands := func(bg color.NRGBA) bool {
+		differs := 0.0
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				if c := at(x, y); c.A > 128 && !near(c, bg) {
+					differs++
+				}
+			}
+		}
+		return differs/opaque >= 0.03
+	}
+
 	// Einheitliche Farbe in der Mitte aller vier Kanten: das Logo bringt seinen Grund mit (auch
 	// rund oder mit runden Ecken). Es muss sich aber etwas davon abheben, sonst wäre das Symbol
 	// nach dem Füllen eine leere Fläche.
@@ -209,15 +227,7 @@ func (s *iconSource) analyze() {
 		uniform = uniform && c.A > 240 && near(c, e[0])
 	}
 	if uniform {
-		differs := 0.0
-		for y := 0; y < h; y++ {
-			for x := 0; x < w; x++ {
-				if c := at(x, y); c.A > 128 && !near(c, e[0]) {
-					differs++
-				}
-			}
-		}
-		if differs/opaque >= 0.03 {
+		if stands(e[0]) {
 			s.bg, s.blend = color.NRGBA{e[0].R, e[0].G, e[0].B, 0xFF}, true
 		}
 	}
@@ -225,17 +235,67 @@ func (s *iconSource) analyze() {
 		if opaque > 0 && light/opaque < 90 {
 			s.bg = iconLight
 		}
+		// Eine Kachel mit eigenem Rand (Verlauf, Rahmen, Schatten): die Fläche dahinter bekommt dessen
+		// Farbe, sonst stünde das Logo auf Android in einem schwarzen oder weißen Rahmen.
+		if c, ok := s.edgeColor(); ok && opaque/area >= 0.6 && stands(c) {
+			s.bg = c
+		}
 		ratio := float64(w) / float64(h)
 		s.full = opaque/area >= 0.98 && ratio > 0.9 && ratio < 1.11
 	}
 
-	s.cx, s.cy, s.radius = s.circle()
+	s.cx, s.cy, s.radius, s.side = s.circle()
+}
+
+// edgeColor ist die Farbe, die der Rand der deckenden Fläche ringsum überwiegend hat (Median je Kanal);
+// ok ist false, wenn er zu bunt für eine Farbe ist.
+func (s *iconSource) edgeColor() (color.NRGBA, bool) {
+	const rays = 360
+	w, h := float64(s.img.Bounds().Dx()), float64(s.img.Bounds().Dy())
+	inset := 0.015 * min(w, h) // hinter die geglättete Kante
+	var seen []color.NRGBA
+	for i := 0; i < rays; i++ {
+		sin, cos := math.Sincos(2 * math.Pi * float64(i) / rays)
+		for d := math.Hypot(w, h) / 2; d > inset; d-- {
+			x, y := int(w/2+cos*d), int(h/2+sin*d)
+			if !image.Pt(x, y).In(s.img.Bounds()) || s.img.NRGBAAt(x, y).A <= 240 {
+				continue
+			}
+			if c := s.img.NRGBAAt(int(w/2+cos*(d-inset)), int(h/2+sin*(d-inset))); c.A > 240 {
+				seen = append(seen, c)
+			}
+			break
+		}
+	}
+	if len(seen) < rays*3/4 {
+		return color.NRGBA{}, false
+	}
+	median := func(ch func(color.NRGBA) uint8) uint8 {
+		v := make([]uint8, len(seen))
+		for i, c := range seen {
+			v[i] = ch(c)
+		}
+		slices.Sort(v)
+		return v[len(v)/2]
+	}
+	m := color.NRGBA{
+		median(func(c color.NRGBA) uint8 { return c.R }),
+		median(func(c color.NRGBA) uint8 { return c.G }),
+		median(func(c color.NRGBA) uint8 { return c.B }), 0xFF,
+	}
+	alike := 0
+	for _, c := range seen {
+		if max(c.R, m.R)-min(c.R, m.R) <= 70 && max(c.G, m.G)-min(c.G, m.G) <= 70 && max(c.B, m.B)-min(c.B, m.B) <= 70 {
+			alike++
+		}
+	}
+	return m, alike*10 >= len(seen)*6
 }
 
 // circle sucht den kleinsten Kreis um die Punkte, die sich vom Grund abheben. Ein Rand fast in der
 // Farbe des Grunds zählt nicht: ihn zu beschneiden fällt nicht auf. Je Zeile genügen die äußersten
 // Punkte.
-func (s *iconSource) circle() (cx, cy, radius float64) {
+func (s *iconSource) circle() (cx, cy, radius, side float64) {
 	w, h := s.img.Bounds().Dx(), s.img.Bounds().Dy()
 	shows := func(c color.NRGBA) bool {
 		if s.blend {
@@ -265,7 +325,7 @@ func (s *iconSource) circle() (cx, cy, radius float64) {
 	}
 	cx, cy = float64(w-1)/2, float64(h-1)/2
 	if len(pts) == 0 {
-		return cx, cy, math.Hypot(cx, cy) + 1
+		return cx, cy, math.Hypot(cx, cy) + 1, max(cx, cy) + 1
 	}
 	farthest := func() (f point, d float64) {
 		for _, p := range pts {
@@ -282,7 +342,10 @@ func (s *iconSource) circle() (cx, cy, radius float64) {
 		cy += (f.y - cy) / float64(i+1)
 	}
 	_, radius = farthest()
-	return cx, cy, radius + math.Sqrt2/2 // bis zur Ecke des Bildpunkts, nicht nur zu seiner Mitte
+	for _, p := range pts {
+		side = max(side, math.Abs(p.x-cx), math.Abs(p.y-cy))
+	}
+	return cx, cy, radius + math.Sqrt2/2, side + 0.5 // bis zur Ecke des Bildpunkts, nicht nur zu seiner Mitte
 }
 
 // render setzt das Logo auf eine quadratische Fläche. purpose: "any" behält durchsichtige Stellen,
@@ -300,7 +363,7 @@ func (s *iconSource) render(size int, purpose string) image.Image {
 		case s.full:
 			scale = n / min(w, h)
 		case purpose == "maskable":
-			scale = min(scale, maskableRadius*n/s.radius)
+			scale = min(scale, maskableRadius*n/s.radius, maskableSide*n/s.side)
 			mx, my = s.cx+0.5, s.cy+0.5
 		case !s.blend:
 			scale = min(scale*0.94, appleRadius*n/s.radius)

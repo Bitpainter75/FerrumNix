@@ -53,7 +53,8 @@ func TestIconSource(t *testing.T) {
 		t.Fatalf("blend colours: %v %v", at(m, 0, 0), at(m, 96, 96))
 	}
 
-	// Dunkles Zeichen mit durchsichtigem, schiefem Rand: weißer Grund, mittig, im sicheren Kreis.
+	// Dunkles Zeichen mit durchsichtigem, schiefem Rand: weißer Grund, mittig, höchstens die Ecken außerhalb
+	// des sichtbaren Kreises.
 	s, err = decodeIcon(pngOf(t, 200, 100, func(x, y int) color.NRGBA {
 		if in(x, y, 10, 50) && !in(x, y, 10, 25) { // Winkel, Ecke oben links fehlt
 			return black
@@ -71,8 +72,8 @@ func TestIconSource(t *testing.T) {
 			if c.A != 255 {
 				t.Fatalf("maskable not opaque at %d,%d", x, y)
 			}
-			if dx*dx+dy*dy > 223*223 && !near(c, iconLight) {
-				t.Fatalf("outside the safe circle at %d,%d: %v", x, y, c)
+			if dx*dx+dy*dy > 239*239 && !near(c, iconLight) {
+				t.Fatalf("too far out at %d,%d: %v", x, y, c)
 			}
 		}
 	}
@@ -90,6 +91,45 @@ func TestIconSource(t *testing.T) {
 	}
 	if far < 214 {
 		t.Fatalf("logo too small: %v", far)
+	}
+	// Kachel mit Verlauf und durchsichtigen Ecken: die Fläche bekommt ihre Farbe, nicht Schwarz.
+	s, err = decodeIcon(pngOf(t, 200, 200, func(x, y int) color.NRGBA {
+		if (x < 20 || x >= 180) && (y < 20 || y >= 180) {
+			return color.NRGBA{}
+		}
+		if in(x, y, 80, 120) {
+			return color.NRGBA{0xFF, 0xFF, 0xFF, 0xFF}
+		}
+		return color.NRGBA{0x30, 0x60, uint8(120 + y/2), 0xFF}
+	}))
+	if err != nil || s.blend || !near(s.bg, color.NRGBA{0x30, 0x60, 170, 0xFF}) {
+		t.Fatalf("gradient tile: %v %+v", err, s.bg)
+	}
+	// Halb orange, halb grau umrandet: keine der Farben überwiegt, es bleibt beim Grund der App.
+	s, err = decodeIcon(pngOf(t, 200, 200, func(x, y int) color.NRGBA {
+		if x < 100 {
+			return color.NRGBA{0xD0, 0xD0, 0xE0, 0xFF}
+		}
+		return orange
+	}))
+	if err != nil || s.blend || s.bg != iconDark {
+		t.Fatalf("two colours: %v %+v", err, s.bg)
+	}
+	// Runde Kachel: ringsum nichts Sichtbares abgeschnitten.
+	s, err = decodeIcon(pngOf(t, 200, 200, func(x, y int) color.NRGBA {
+		if math.Hypot(float64(x)-99.5, float64(y)-99.5) > 99 {
+			return color.NRGBA{}
+		}
+		if x < 100 {
+			return color.NRGBA{0xD0, 0xD0, 0xE0, 0xFF}
+		}
+		return orange
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m = s.render(512, "maskable"); !near(at(m, 256-224, 256), s.bg) || near(at(m, 256-216, 256), s.bg) {
+		t.Fatalf("round logo: %v %v", at(m, 256-224, 256), at(m, 256-216, 256))
 	}
 	// Einfarbige Fläche: darf nicht in gleichfarbigem Grund verschwinden.
 	s, err = decodeIcon(pngOf(t, 50, 50, func(x, y int) color.NRGBA { return orange }))
