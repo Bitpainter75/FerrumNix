@@ -1,6 +1,7 @@
 <script>
   // Angaben aus dem Netz zu einem Artikel (Nährwerte je 100 g bzw. ml, Allergene, Zutaten) und woher
-  // sie sind: die Lizenzen der Daten und Bilder verlangen die Nennung.
+  // sie sind: die Lizenzen der Daten und Bilder verlangen die Nennung dort,
+  // wo man sie sieht. Ausführlich stehen sie unter "Über FerrumNix".
   import { t, currentLanguage } from '../../lib/i18n.js'
 
   let { info = null, source = '', barcode = '' } = $props()
@@ -32,12 +33,12 @@
     {/if}
     {#if info?.allergens?.length}<p><strong>{t('shopping.allergens')}:</strong> {info.allergens.map(allergen).join(', ')}</p>{/if}
     {#if info?.ingredients}<p><strong>{t('shopping.ingredients')}:</strong> {info.ingredients}</p>{/if}
+    {#if info?.allergens?.length || info?.ingredients}<p class="dim source">{t('shopping.sourceCheck')}</p>{/if}
   </div>
 {/if}
 {#if site}
   <p class="dim source">
-    {t('shopping.source')}: {#if site[1]}<a href={`https://${site[1]}/${barcode ? 'product/' + barcode : ''}`} target="_blank" rel="noopener noreferrer">{site[0]}</a>{:else}{site[0]}{/if}.
-    {t('shopping.sourceLicense')} {t('shopping.sourceCheck')}
+    {t('shopping.source')}: {#if site[1]}<a href={`https://${site[1]}/${barcode ? 'product/' + barcode : ''}`} target="_blank" rel="noopener noreferrer">{site[0]}</a>{:else}{site[0]}{/if} ({t('shopping.sourceLicense')})
   </p>
 {/if}
 
