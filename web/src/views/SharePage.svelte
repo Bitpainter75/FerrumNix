@@ -1,14 +1,16 @@
 <script>
   // Öffentliche Seite eines Freigabelinks, ohne Anmeldung. Zeigt genau das Geteilte: eine Datei
   // mit Vorschau oder einen Ordner mit Unterordnern, dazu Ansehen und, wenn erlaubt,
-  // Herunterladen. Mit Kennwort erst nach Eingabe.
+  // Herunterladen. Mit Kennwort erst nach Eingabe. Erlaubt der Link das Hochladen, nimmt der gezeigte
+  // Ordner neue Dateien an, eine nach der anderen; Ordner werden dabei flach abgelegt.
   import { onMount, untrack } from 'svelte'
   import Icon from './Icon.svelte'
   import Viewer from './files/Viewer.svelte'
   import ItemGrid from './files/ItemGrid.svelte'
-  import { t } from '../lib/i18n.js'
+  import { t, errorText } from '../lib/i18n.js'
   import { ApiError } from '../lib/api.js'
-  import { publicUrls, shareLabel } from '../lib/shares.js'
+  import { uploadFile, filesFromDrop } from '../lib/upload.js'
+  import { publicUrls, shareLabel, uploadProblem, limitLabel } from '../lib/shares.js'
   import { instance, logoUrl } from '../lib/instance.svelte.js'
   import { formatBytes, formatDateTime } from '../lib/format.js'
   import { joinPath, crumbs, hasThumb, sortEntries } from '../lib/files.js'
@@ -83,6 +85,90 @@
   let fileItems = $derived(items.filter((i) => !i.isDir))
   let viewerUrls = $derived({ file: urls.file, preview: urls.preview, download: info?.allowDownload ? urls.download : null })
 
+  // Hochladen: je Datei {id, name, dir, file, size, progress, state queued|running|done|error, error}.
+  let ups = $state([])
+  let running = false
+  let dragging = $state(false)
+  let picker = $state()
+  let seq = 0
+  let abort = null
+  let canUpload = $derived(!!info?.allowUpload)
+  let upActive = $derived(ups.some((u) => u.state === 'queued' || u.state === 'running'))
+  let upDone = $derived(ups.filter((u) => u.state === 'done').length)
+  let upFailed = $derived(ups.filter((u) => u.state === 'error').length)
+
+  function addFiles(files) {
+    if (!canUpload || !files.length) return
+    // Eine neue Wahl räumt weg, was fertig ist.
+    if (!upActive) ups = []
+    ups.push(...files.map((file) => ({ id: ++seq, name: file.name, dir, file, size: file.size, progress: 0, state: 'queued', error: '' })))
+    runUploads()
+  }
+
+  async function runUploads() {
+    if (running) return
+    running = true
+    abort = new AbortController()
+    const { signal } = abort
+    for (let u; !signal.aborted && (u = ups.find((x) => x.state === 'queued')); ) {
+      const problem = uploadProblem(u.size, info.uploadLeft, info.uploadMaxFile)
+      if (problem) {
+        fail(u, new ApiError(413, problem))
+        continue
+      }
+      u.state = 'running'
+      try {
+        await send(u, signal)
+        u.state = 'done'
+        info.uploadLeft -= u.size
+      } catch (err) {
+        if (!signal.aborted) fail(u, err)
+      }
+    }
+    running = false
+    if (signal.aborted) ups = []
+    // Stand des Servers: andere laden vielleicht zugleich hoch.
+    try {
+      info = await call(urls.info)
+      await openDir(dir)
+    } catch {
+      // Die Liste bleibt, wie sie war; der nächste Klick meldet den Fehler.
+    }
+  }
+
+  // Sind über den Link gerade alle Plätze belegt, wartet die Datei eine Weile, statt zu scheitern.
+  async function send(u, signal) {
+    for (let tries = 0; ; tries++) {
+      try {
+        return await uploadFile({ url: urls.upload, dir: u.dir, name: u.name, file: u.file, signal, onProgress: (p) => (u.progress = p) })
+      } catch (err) {
+        if (err.code !== 'too_many_uploads' || tries >= 30 || signal.aborted) throw err
+        await new Promise((r) => setTimeout(r, 10000))
+      }
+    }
+  }
+
+  function fail(u, err) {
+    u.state = 'error'
+    u.error = errorText(err)
+  }
+
+  async function drop(e) {
+    e.preventDefault()
+    dragging = false
+    addFiles(await filesFromDrop(e.dataTransfer))
+  }
+
+  function dragover(e) {
+    if (!canUpload || !e.dataTransfer?.types?.includes('Files')) return
+    e.preventDefault()
+    dragging = true
+  }
+
+  function leaving(e) {
+    if (upActive) e.preventDefault()
+  }
+
   function open(it) {
     if (it.isDir) openDir(it.path)
     else viewer = { items: fileItems, index: fileItems.findIndex((f) => f.key === it.key) }
@@ -95,6 +181,8 @@
 
   const when = (s) => formatDateTime(new Date(s * 1000).toISOString())
 </script>
+
+<svelte:window onbeforeunload={leaving} />
 
 <div class="page">
   <header>
@@ -141,7 +229,8 @@
       </div>
     </div>
   {:else if info}
-    <div class="folder">
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="folder" ondragover={dragover} ondragleave={(e) => !e.currentTarget.contains(e.relatedTarget) && (dragging = false)} ondrop={canUpload ? drop : null}>
       <div class="bar card">
         <Icon name={info.set ? 'image' : 'folder'} size={18} />
         <button class="crumb" disabled={dir === ''} onclick={() => openDir('')}>{shareLabel(info, t)}</button>
@@ -149,17 +238,41 @@
           <Icon name="chevron-right" size={14} />
           <button class="crumb" disabled={c.path === dir} onclick={() => openDir(c.path)}>{c.name}</button>
         {/each}
-        <span class="spacer"></span>
+        <span class="bar-actions">
+        {#if canUpload}
+          <button class="button accent" onclick={() => picker.click()}><Icon name="upload" size={18} /> {t('files.upload')}</button>
+          <input type="file" multiple hidden bind:this={picker} onchange={(e) => { addFiles([...e.currentTarget.files]); e.currentTarget.value = '' }} />
+        {/if}
         {#if info.allowDownload}<a class="button" href={urls.zip(dir)}><Icon name="archive" size={18} /> <span class="lbl">{t('files.downloadZip')}</span></a>{/if}
+        </span>
       </div>
-      <div class="pane card">
+      {#if ups.length}
+        <div class="ups card" aria-live="polite">
+          <div class="ups-head">
+            <strong>{t(upActive ? 'files.uploading' : 'files.uploaded', { done: upDone, n: ups.length })}</strong>
+            {#if upFailed}<span class="error">{t('files.uploadFailed', { n: upFailed })}</span>{/if}
+            <span class="spacer"></span>
+            {#if upActive}<button onclick={() => abort?.abort()}>{t('files.cancel')}</button>
+            {:else}<button class="icon" title={t('files.close')} aria-label={t('files.close')} onclick={() => (ups = [])}><Icon name="close" size={16} /></button>{/if}
+          </div>
+          {#each ups.filter((u) => u.state === 'running' || u.state === 'error') as u (u.id)}
+            <div class="up">
+              <span class="up-name">{u.name}</span>
+              {#if u.state === 'error'}<span class="error">{u.error}</span>
+              {:else}<progress max="1" value={u.progress}></progress>{/if}
+            </div>
+          {/each}
+        </div>
+      {/if}
+      <div class="pane card" class:dragging>
         {#if items.length === 0}
-          <p class="dim centered">{t('files.empty')}</p>
+          <p class="dim centered">{t(canUpload ? 'share.uploadEmpty' : 'files.empty')}</p>
         {:else}
           <ItemGrid {items} {selected} onclick={click} ondblclick={open} oncontext={(e) => e.preventDefault()} onlongpress={open} thumbFor={(it, size) => urls.thumb(it.path, size, it.name)} />
         {/if}
       </div>
-      {#if info.expiresAt}<p class="dim small">{t('share.until', { date: when(info.expiresAt) })}</p>{/if}
+      {#if canUpload}<p class="dim small foot">{t('share.uploadRoom', { size: limitLabel(info.uploadLeft) })}</p>{/if}
+      {#if info.expiresAt}<p class="dim small foot">{t('share.until', { date: when(info.expiresAt) })}</p>{/if}
     </div>
   {/if}
 </div>
@@ -302,6 +415,12 @@
     padding: 8px 12px;
   }
 
+  .bar-actions {
+    display: flex;
+    gap: 6px;
+    margin-left: auto;
+  }
+
   .crumb {
     border: none;
     background: none;
@@ -322,6 +441,49 @@
     padding: 6px 18px 18px;
   }
 
+  .pane.dragging {
+    outline: 2px dashed var(--accent);
+    outline-offset: -4px;
+  }
+
+  .foot {
+    margin: 0;
+  }
+
+  .ups {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 14px;
+  }
+
+  .ups-head,
+  .up {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+
+  .ups .error {
+    margin: 0;
+    font-size: 0.88rem;
+  }
+
+  .up-name {
+    flex: 1 1 160px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .up progress {
+    flex: 1 1 160px;
+    height: 8px;
+    accent-color: var(--accent);
+  }
+
   .small {
     font-size: 0.82rem;
   }
@@ -329,6 +491,10 @@
   @media (max-width: 720px) {
     .lbl {
       display: none;
+    }
+
+    .bar .button {
+      padding: 9px 11px;
     }
 
     .pane {

@@ -93,6 +93,11 @@ func MessageFor(lang, kind, title, body, link string) Message {
 		done, _, _ := strings.Cut(body, "|")
 		m.Title = pick("Conversion stopped with an error: ", "Konvertierung mit Fehler: ") + title
 		m.Body = strings.TrimSpace(done) + pick(" converted, then an error.", " konvertiert, danach Fehler.")
+	case "share_upload":
+		// title: Name des geteilten Ordners, body: Zahl neuer Dateien.
+		n, _ := strconv.Atoi(strings.TrimSpace(body))
+		m.Title = pick("New files via share link: ", "Neue Dateien über Freigabelink: ") + title
+		m.Body = pick("Files uploaded: ", "Hochgeladene Dateien: ") + strconv.Itoa(n)
 	case "docs_refiled":
 		// title: Zahl verschobener Dokumente, body: Zahl derer, die nicht gingen.
 		moved, _ := strconv.Atoi(strings.TrimSpace(title))

@@ -44,7 +44,8 @@ type Module struct {
 	trashMu   sync.Mutex
 	trashTold sync.Map
 
-	shareZips zipCounter // laufende ZIP-Dateien über Freigabelinks
+	shareZips    zipCounter // laufende ZIP-Dateien über Freigabelinks
+	shareUploads zipCounter // laufendes Hochladen über Freigabelinks
 
 	// Vorschaubilder: Zwischenspeicher, Grenze für gleichzeitiges Dekodieren, pdftoppm.
 	cacheDir string
@@ -207,6 +208,13 @@ func (m *Module) Info() modules.Info {
 // Jobs sind die wiederkehrenden Aufgaben des Moduls; main.go meldet sie am Scheduler an.
 func (m *Module) Jobs() []jobs.Job {
 	return append([]jobs.Job{
+		{
+			// Hinweis an den Besitzer eines Freigabelinks, über den Dateien ankamen (shares_upload.go).
+			Name:     "share-uploads",
+			Interval: time.Minute,
+			Quiet:    true,
+			Run:      m.noteShareUploads,
+		},
 		{
 			// Stimmige Kopie der Datenbank für die Sicherung des Servers (dbsnapshot.go).
 			Name:     "db-snapshot",

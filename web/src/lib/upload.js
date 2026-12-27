@@ -2,17 +2,19 @@
 // deshalb XMLHttpRequest. Eine Datei je Anfrage, der Körper ist der Inhalt.
 import { ApiError } from './api.js'
 
-// conflict und newName stammen aus dem Konfliktdialog (lib/conflicts.js uploadParams).
-export function uploadFile({ area, dir, name, file, overwrite = false, conflict = '', newName = '', signal, onProgress }) {
+// conflict und newName stammen aus dem Konfliktdialog (lib/conflicts.js uploadParams). url ist der Weg
+// eines Freigabelinks (publicUrls().upload), dann ohne Bereich.
+export function uploadFile({ url = '/api/m/files/upload', area = 0, dir, name, file, overwrite = false, conflict = '', newName = '', signal, onProgress }) {
   return new Promise((resolve, reject) => {
-    const q = new URLSearchParams({ area: String(area), path: dir, name })
+    const q = new URLSearchParams({ path: dir, name })
+    if (area) q.set('area', String(area))
     // Änderungszeit auf dem Gerät: im Eingang das Datum, wenn im Dokument keins steht.
     if (file?.lastModified > 0) q.set('modified', String(Math.floor(file.lastModified / 1000)))
     if (overwrite) q.set('overwrite', '1')
     if (conflict) q.set('conflict', conflict)
     if (newName) q.set('newName', newName)
     const xhr = new XMLHttpRequest()
-    xhr.open('PUT', `/api/m/files/upload?${q}`)
+    xhr.open('PUT', `${url}?${q}`)
     xhr.setRequestHeader('X-FerrumNix', '1')
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total)

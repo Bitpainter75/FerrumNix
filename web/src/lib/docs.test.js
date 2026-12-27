@@ -77,6 +77,7 @@ describe('notificationText', () => {
     expect(notificationText({ kind: 'login_new', title: '', body: '203.0.113.9|Firefox' }, tr).body).toBe('notify.loginNewBody{"from":"203.0.113.9, Firefox"}')
     expect(notificationText({ kind: 'login_locked', title: '', body: '203.0.113.9' }, tr).title).toBe('notify.loginLockedTitle')
     expect(notificationText({ kind: 'disk_low', title: '', body: '1073741824|107374182400' }, tr).title).toBe('notify.diskLowTitle{"name":"notify.diskLowData"}')
+    expect(notificationText({ kind: 'share_upload', title: 'Fest', body: '3' }, tr)).toEqual({ title: 'notify.shareUploadTitle{"name":"Fest"}', body: 'notify.shareUploadBody{"n":3}' })
     expect(notificationText({ kind: 'docs_refiled', title: '4', body: '1' }, tr)).toEqual({ title: 'notify.refiledTitle{"n":4}', body: 'notify.refiledFailed{"n":1}' })
     expect(notificationText({ kind: 'docs_refiled', title: '2', body: '0' }, tr).body).toBe('')
     expect(notificationText({ kind: 'backup_failed', title: 'NAS', body: 'kaputt' }, tr)).toEqual({ title: 'notify.backupFailedTitle{"name":"NAS"}', body: 'kaputt' })

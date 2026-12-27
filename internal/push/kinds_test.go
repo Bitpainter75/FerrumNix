@@ -17,6 +17,7 @@ var kindSamples = map[string][2]string{
 	"ocr_failed":           {"scan.pdf", "exit status 2"},
 	"mail_failed":          {"Privat", "mail_connect_failed"},
 	"docs_refiled":         {"3", "1"},
+	"share_upload":         {"Urlaub", "4"},
 	"backup_failed":        {"NAS", "repository missing"},
 	"backup_warning":       {"NAS", "file changed"},
 	"deploy_failed":        {"Website", "connection refused"},

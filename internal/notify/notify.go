@@ -23,6 +23,7 @@ const (
 var Kinds = []string{
 	KindInbox, KindOCRFailed, KindMailFailed,
 	"docs_refiled",
+	"share_upload",
 	"backup_failed", "backup_warning",
 	"deploy_failed", "deploy_warning",
 	"watch_release", "watch_change", "watch_failed", "watch_no_match",

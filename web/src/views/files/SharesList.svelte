@@ -7,8 +7,8 @@
   import { t, errorText } from '../../lib/i18n.js'
   import { showInFolder } from '../../lib/reveal.js'
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
-  import { formatDateTime } from '../../lib/format.js'
-  import { listShares, updateShare, deleteShare, shareLink, copyText, allowedExpiry, expiresAtFor, isExpired, shareLabel, canShareLinks } from '../../lib/shares.js'
+  import { formatBytes, formatDateTime } from '../../lib/format.js'
+  import { listShares, updateShare, deleteShare, shareLink, copyText, allowedExpiry, expiresAtFor, isExpired, shareLabel, canShareLinks, takesUploads, uploadLimitChoices, limitLabel } from '../../lib/shares.js'
   import { listnav } from '../../lib/listnav.js'
   import ContextMenu from './ContextMenu.svelte'
   import { longpress } from './press.js'
@@ -36,9 +36,16 @@
     try {
       await updateShare(s.id, { expiresAt: s.expiresAt, allowDownload: s.allowDownload, ...body })
       await load()
+      return true
     } catch (err) {
       error = errorText(err)
+      return false
     }
+  }
+
+  // Lehnt der Server ab (etwa ohne das Recht, Rechte zu vergeben), springt der Haken zurück.
+  async function toggleUpload(s, box) {
+    if (!(await update(s, { allowUpload: box.checked }))) box.checked = s.allowUpload
   }
 
   async function remove(s) {
@@ -124,6 +131,7 @@
       <span>{isExpired(s) ? t('share.expired') : s.expiresAt ? t('share.until', { date: when(s.expiresAt) }) : t('share.forever')}</span>
       <span>{t('share.views', { n: s.views })}</span>
       {#if s.lastViewedAt}<span>{t('share.lastViewed', { date: when(s.lastViewedAt) })}</span>{/if}
+      {#if s.allowUpload || s.uploadedFiles}<span>{t('share.uploadUsed', { used: formatBytes(s.uploadedBytes), limit: limitLabel(s.uploadLimit) })}</span>{/if}
     </div>
     <div class="controls">
       {#if canShareLinks()}
@@ -132,6 +140,14 @@
         {#each allowedExpiry(instance.shareMaxDays) as d (d)}<option value={d}>{d === 0 ? t('share.forever') : t('share.days', { n: d })}</option>{/each}
       </select>
       <label class="check"><input type="checkbox" checked={s.allowDownload} onchange={(e) => update(s, { allowDownload: e.currentTarget.checked })} />{t('share.allowDownload')}</label>
+      {#if takesUploads(s)}
+        <label class="check" title={t('share.allowUploadHint')}><input type="checkbox" checked={s.allowUpload} onchange={(e) => toggleUpload(s, e.currentTarget)} />{t('share.allowUpload')}</label>
+        {#if s.allowUpload}
+          <select title={t('share.uploadLimit')} aria-label={t('share.uploadLimit')} value={s.uploadLimit} onchange={(e) => update(s, { uploadLimit: Number(e.currentTarget.value) })}>
+            {#each uploadLimitChoices(s.uploadLimit) as n (n)}<option value={n}>{limitLabel(n)}</option>{/each}
+          </select>
+        {/if}
+      {/if}
       <button title={t('share.password')} class:on={s.hasPassword} onclick={() => setPassword(s)}><Icon name="lock" size={18} /></button>
       <button title={t('share.copy')} onclick={() => copy(s)}><Icon name={copied === s.id ? 'check' : 'copy'} size={18} /></button>
       {/if}
@@ -215,10 +231,12 @@
     display: flex;
     align-items: center;
     gap: 6px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 
   .controls select {
-    padding: 6px 8px;
+    padding: 6px 28px 6px 8px;
     font-size: 0.88rem;
   }
 
@@ -254,7 +272,7 @@
     }
 
     .controls {
-      flex-wrap: wrap;
+      justify-content: flex-start;
       padding-left: 36px;
     }
   }

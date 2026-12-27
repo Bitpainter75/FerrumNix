@@ -2145,4 +2145,20 @@ CREATE TRIGGER shop_change_items_i AFTER INSERT ON shop_items BEGIN UPDATE shop_
 CREATE TRIGGER shop_change_items_u AFTER UPDATE ON shop_items BEGIN UPDATE shop_changes SET n = n + 1; END;
 CREATE TRIGGER shop_change_items_d AFTER DELETE ON shop_items BEGIN UPDATE shop_changes SET n = n + 1; END;
 `,
+
+	// 64: Hochladen über einen Freigabelink (internal/modules/files/shares_upload.go): erlaubt oder nicht,
+	// Grenze und Verbrauch in Bytes, Zahl der Dateien; upload_new sind die, von denen der Besitzer noch
+	// nichts weiß.
+	`
+ALTER TABLE shares ADD COLUMN allow_upload INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE shares ADD COLUMN upload_limit INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE shares ADD COLUMN uploaded_bytes INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE shares ADD COLUMN uploaded_files INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE trash_shares ADD COLUMN allow_upload INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE trash_shares ADD COLUMN upload_limit INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE trash_shares ADD COLUMN uploaded_bytes INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE trash_shares ADD COLUMN uploaded_files INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE shares ADD COLUMN upload_new INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE shares ADD COLUMN last_upload_at INTEGER NOT NULL DEFAULT 0;
+`,
 }

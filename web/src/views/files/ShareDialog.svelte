@@ -1,25 +1,28 @@
 <script>
   // Teilen eines Eintrags per Link für Leute ohne Konto: Gültigkeit, Kennwort, Herunterladen
   // erlaubt oder nicht. Darunter die schon bestehenden Links für denselben Eintrag. Mit docId
-  // teilt der Dialog ein Dokument der Sicht Dokumente (Recht Bearbeiten am Dokument genügt).
+  // teilt der Dialog ein Dokument der Sicht Dokumente (Recht Bearbeiten am Dokument genügt). Bei
+  // einem Ordner (isDir) lässt sich zusätzlich das Hochladen erlauben.
   import { instance } from '../../lib/instance.svelte.js'
   import { onMount } from 'svelte'
   import Dialog from './Dialog.svelte'
   import Icon from '../Icon.svelte'
   import { t, errorText } from '../../lib/i18n.js'
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
-  import { formatDateTime } from '../../lib/format.js'
-  import { listShares, createShare, deleteShare, shareLink, copyText, allowedExpiry, expiresAtFor, isExpired } from '../../lib/shares.js'
+  import { formatBytes, formatDateTime } from '../../lib/format.js'
+  import { listShares, createShare, deleteShare, shareLink, copyText, allowedExpiry, expiresAtFor, isExpired, uploadLimits, defaultUploadLimit, limitLabel } from '../../lib/shares.js'
 
   // items: Auswahl von Dateien ({area, path}) unter einem Link (Fotos, 2026-12-11); dann gibt es
   // keine bestehenden Links zum Zeigen, nur die in diesem Dialog angelegten.
-  let { area = 0, path = '', docId = 0, items = null, name, onclose } = $props()
+  let { area = 0, path = '', docId = 0, items = null, isDir = false, name, onclose } = $props()
 
   let shares = $state([])
   // Vorgabe sieben Tage, sofern die höchste Gültigkeit das zulässt.
   let days = $state(allowedExpiry(instance.shareMaxDays).includes(7) ? 7 : allowedExpiry(instance.shareMaxDays)[0])
   let password = $state('')
   let allowDownload = $state(true)
+  let allowUpload = $state(false)
+  let uploadLimit = $state(defaultUploadLimit)
   let error = $state('')
   let busy = $state(false)
   let copied = $state(0)
@@ -43,7 +46,7 @@
     error = ''
     try {
       const target = items ? { items } : docId ? { docId } : { area, path }
-      const s = await createShare({ ...target, expiresAt: expiresAtFor(Number(days)), password, allowDownload })
+      const s = await createShare({ ...target, expiresAt: expiresAtFor(Number(days)), password, allowDownload, ...(isDir && allowUpload ? { allowUpload, uploadLimit } : {}) })
       password = ''
       await load(s)
       await copy(s)
@@ -98,6 +101,17 @@
       <input type="password" bind:value={password} autocomplete="new-password" placeholder={t('share.passwordHint')} />
     </label>
     <label class="check"><input type="checkbox" bind:checked={allowDownload} />{t('share.allowDownload')}</label>
+    {#if isDir}
+      <label class="check"><input type="checkbox" bind:checked={allowUpload} />{t('share.allowUpload')}</label>
+      {#if allowUpload}
+        <p class="dim small hint">{t('share.allowUploadHint')}</p>
+        <label>{t('share.uploadLimit')}
+          <select bind:value={uploadLimit}>
+            {#each uploadLimits as n (n)}<option value={n}>{limitLabel(n)}</option>{/each}
+          </select>
+        </label>
+      {/if}
+    {/if}
     <button class="accent" disabled={busy}><Icon name="link" size={18} /> {t('share.create')}</button>
   </form>
 
@@ -111,6 +125,7 @@
             {isExpired(s) ? t('share.expired') : s.expiresAt ? t('share.until', { date: when(s.expiresAt) }) : t('share.forever')}
             {#if s.hasPassword}<span> {t('share.withPassword')}</span>{/if}
             {#if !s.allowDownload}<span> {t('share.viewOnly')}</span>{/if}
+            {#if s.allowUpload}<span> {t('share.withUpload')} ({t('share.uploadUsed', { used: formatBytes(s.uploadedBytes), limit: limitLabel(s.uploadLimit) })})</span>{/if}
             <span> {t('share.views', { n: s.views })}</span>
           </span>
         </div>
@@ -143,6 +158,10 @@
     width: auto;
     margin: 0;
     accent-color: var(--accent);
+  }
+
+  .hint {
+    margin: 0 0 8px 24px;
   }
 
   form button {

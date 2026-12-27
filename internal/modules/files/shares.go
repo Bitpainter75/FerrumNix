@@ -77,6 +77,11 @@ type share struct {
 	// Kind "set": Freigabe einer Auswahl (shares_set.go) mit Count Dateien, Path leer.
 	Kind  string `json:"kind,omitempty"`
 	Count int    `json:"count,omitempty"`
+	// Hochladen über den Link (shares_upload.go): Grenze und Verbrauch in Bytes, dazu die Zahl der Dateien.
+	AllowUpload   bool  `json:"allowUpload,omitempty"`
+	UploadLimit   int64 `json:"uploadLimit,omitempty"`
+	UploadedBytes int64 `json:"uploadedBytes,omitempty"`
+	UploadedFiles int64 `json:"uploadedFiles,omitempty"`
 
 	ownerID      int64
 	ownerName    string
@@ -86,7 +91,8 @@ type share struct {
 const shareSelect = `SELECT s.id, s.token, s.area_id, a.name, s.path, s.is_dir, s.owner_id, ifnull(u.username, ''),
 		s.password_hash, s.allow_download, s.expires_at, s.created_at, s.views, s.last_viewed_at,
 		ifnull(s.doc_id, 0), ifnull(d.title, ''), s.kind,
-		(SELECT count(*) FROM share_items i WHERE i.share_id = s.id)
+		(SELECT count(*) FROM share_items i WHERE i.share_id = s.id),
+		s.allow_upload, s.upload_limit, s.uploaded_bytes, s.uploaded_files
 	FROM shares s JOIN areas a ON a.id = s.area_id LEFT JOIN users u ON u.id = s.owner_id
 	LEFT JOIN documents d ON d.id = s.doc_id`
 
@@ -94,7 +100,8 @@ func (m *Module) scanShare(row interface{ Scan(...any) error }) (share, error) {
 	var s share
 	err := row.Scan(&s.ID, &s.Token, &s.AreaID, &s.AreaName, &s.Path, &s.IsDir, &s.ownerID, &s.ownerName,
 		&s.passwordHash, &s.AllowDownload, &s.ExpiresAt, &s.CreatedAt, &s.Views, &s.LastViewedAt,
-		&s.DocID, &s.DocTitle, &s.Kind, &s.Count)
+		&s.DocID, &s.DocTitle, &s.Kind, &s.Count,
+		&s.AllowUpload, &s.UploadLimit, &s.UploadedBytes, &s.UploadedFiles)
 	if errors.Is(err, sql.ErrNoRows) {
 		return share{}, errNotFound
 	}
@@ -132,6 +139,9 @@ type shareCreateReq struct {
 	ExpiresAt     int64  `json:"expiresAt"`
 	Password      string `json:"password"`
 	AllowDownload bool   `json:"allowDownload"`
+	// AllowUpload erlaubt das Hochladen in einen Ordner, zusammen bis UploadLimit Bytes (0: Vorgabe).
+	AllowUpload bool  `json:"allowUpload"`
+	UploadLimit int64 `json:"uploadLimit"`
 	// DocID teilt ein Dokument der Sicht Dokumente; Area und Path entfallen dann.
 	DocID int64 `json:"docId"`
 	// Items teilt eine Auswahl von Dateien unter einem Link (shares_set.go); Area und Path
@@ -185,6 +195,17 @@ func (m *Module) handleShareCreate(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, err)
 		return
 	}
+	uploadLimit := int64(0)
+	if req.AllowUpload {
+		if len(req.Items) > 0 || req.DocID != 0 {
+			m.fail(w, errUploadTarget)
+			return
+		}
+		if uploadLimit, err = checkUploadLimit(req.UploadLimit); err != nil {
+			m.fail(w, err)
+			return
+		}
+	}
 	if len(req.Items) > 0 {
 		m.createSetShare(w, r, v, req)
 		return
@@ -228,6 +249,10 @@ func (m *Module) handleShareCreate(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, err)
 		return
 	}
+	if req.AllowUpload && !st.IsDir() {
+		m.fail(w, errUploadTarget)
+		return
+	}
 	hash := ""
 	if req.Password != "" {
 		if hash, err = auth.HashPassword(req.Password); err != nil {
@@ -235,8 +260,8 @@ func (m *Module) handleShareCreate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	res, err := m.db.ExecContext(r.Context(), `INSERT INTO shares(token, area_id, path, is_dir, owner_id, password_hash, allow_download, expires_at, created_at, doc_id)
-		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, newShareToken(), t.area.ID, t.path, st.IsDir(), v.User.ID, hash, req.AllowDownload, req.ExpiresAt, m.now().Unix(), docID)
+	res, err := m.db.ExecContext(r.Context(), `INSERT INTO shares(token, area_id, path, is_dir, owner_id, password_hash, allow_download, expires_at, created_at, doc_id, allow_upload, upload_limit)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, newShareToken(), t.area.ID, t.path, st.IsDir(), v.User.ID, hash, req.AllowDownload, req.ExpiresAt, m.now().Unix(), docID, req.AllowUpload, uploadLimit)
 	if err != nil {
 		m.fail(w, err)
 		return
@@ -313,6 +338,9 @@ type shareUpdateReq struct {
 	AllowDownload bool   `json:"allowDownload"`
 	Password      string `json:"password,omitempty"`
 	ClearPassword bool   `json:"clearPassword,omitempty"`
+	// Fehlen sie, bleibt das Hochladen, wie es ist.
+	AllowUpload *bool  `json:"allowUpload,omitempty"`
+	UploadLimit *int64 `json:"uploadLimit,omitempty"`
 }
 
 func (m *Module) handleShareUpdate(w http.ResponseWriter, r *http.Request) {
@@ -338,6 +366,35 @@ func (m *Module) handleShareUpdate(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, err)
 		return
 	}
+	upload, limit := s.AllowUpload, s.UploadLimit
+	if req.AllowUpload != nil {
+		upload = *req.AllowUpload
+	}
+	if req.UploadLimit != nil || upload && limit == 0 {
+		n := int64(0)
+		if req.UploadLimit != nil {
+			n = *req.UploadLimit
+		}
+		if limit, err = checkUploadLimit(n); err != nil {
+			m.fail(w, err)
+			return
+		}
+	}
+	if upload && !s.AllowUpload {
+		// Erlauben darf es nur, wer den Ordner jetzt noch so teilen dürfte.
+		if !s.IsDir || s.Kind == shareKindSet || s.DocID != 0 {
+			m.fail(w, errUploadTarget)
+			return
+		}
+		v, err := m.viewer(r)
+		if err == nil {
+			_, err = m.resolve(r.Context(), v, s.AreaID, s.Path, Manage)
+		}
+		if err != nil {
+			m.fail(w, err)
+			return
+		}
+	}
 	hash := s.passwordHash
 	switch {
 	case req.ClearPassword:
@@ -348,8 +405,8 @@ func (m *Module) handleShareUpdate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err := m.db.ExecContext(r.Context(), "UPDATE shares SET expires_at = ?, allow_download = ?, password_hash = ? WHERE id = ?",
-		req.ExpiresAt, req.AllowDownload, hash, s.ID); err != nil {
+	if _, err := m.db.ExecContext(r.Context(), "UPDATE shares SET expires_at = ?, allow_download = ?, password_hash = ?, allow_upload = ?, upload_limit = ? WHERE id = ?",
+		req.ExpiresAt, req.AllowDownload, hash, upload, limit, s.ID); err != nil {
 		m.fail(w, err)
 		return
 	}
@@ -386,6 +443,7 @@ func (m *Module) PublicRoutes() http.Handler {
 	mux.HandleFunc("GET /s/{token}/thumb", m.handlePublicThumb)
 	mux.HandleFunc("GET /s/{token}/preview", m.handlePublicPreview)
 	mux.HandleFunc("GET /s/{token}/zip", m.handlePublicZip)
+	mux.HandleFunc("PUT /s/{token}/upload", m.handlePublicUpload)
 	mux.HandleFunc("GET /site/{slug}", m.handlePublicSite)
 	mux.HandleFunc("POST /site/{slug}/unlock", m.handlePublicSiteUnlock)
 	mux.HandleFunc("GET /site/{slug}/page", m.handlePublicSitePage)
@@ -689,7 +747,11 @@ func (m *Module) handlePublicShare(w http.ResponseWriter, r *http.Request) {
 	if st.IsDir() {
 		size = 0
 	}
+	_, upErr := m.uploadTarget(r.Context(), s, target{area: a, path: s.Path})
 	writeJSON(w, http.StatusOK, map[string]any{
+		"allowUpload":   upErr == nil,
+		"uploadLeft":    max(0, s.UploadLimit-s.UploadedBytes),
+		"uploadMaxFile": m.maxUploadBytes(r.Context()),
 		"name":          s.Name,
 		"isDir":         st.IsDir(),
 		"size":          size,
@@ -810,20 +872,20 @@ const (
 
 var errShareZipLimit = apiError{http.StatusTooManyRequests, "too_many_zips"}
 
-// zipCounter zählt die laufenden ZIP-Dateien über Freigabelinks.
+// zipCounter zählt, was über Freigabelinks gerade läuft (ZIP-Dateien, Hochladen).
 type zipCounter struct {
 	mu      sync.Mutex
 	running map[string]int
 }
 
-// begin bucht eine ZIP-Datei; done gibt sie wieder frei.
-func (c *zipCounter) begin(share int64, sender string) (done func(), err error) {
+// begin bucht einen Vorgang, je Absender höchstens perSender und je Link perShare; done gibt ihn wieder frei.
+func (c *zipCounter) begin(share int64, sender string, perSender, perShare int, busy error) (done func(), err error) {
 	all := fmt.Sprint(share)
 	one := all + " " + sender
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.running[all] >= maxShareZips || c.running[one] >= maxSenderZips {
-		return nil, errShareZipLimit
+	if c.running[all] >= perShare || c.running[one] >= perSender {
+		return nil, busy
 	}
 	if c.running == nil {
 		c.running = map[string]int{}
@@ -855,7 +917,7 @@ func (m *Module) handlePublicZip(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, errDownloadForbidden)
 		return
 	}
-	done, err := m.shareZips.begin(s.ID, modules.RequestInfoFrom(r.Context()).ClientIP)
+	done, err := m.shareZips.begin(s.ID, modules.RequestInfoFrom(r.Context()).ClientIP, maxSenderZips, maxShareZips, errShareZipLimit)
 	if err != nil {
 		w.Header().Set("Retry-After", "60")
 		m.fail(w, err)
@@ -921,7 +983,7 @@ func (m *Module) ShareLinkFor(ctx context.Context, u auth.User, docID, areaID in
 	now := m.now().Unix()
 	var token string
 	err = m.db.QueryRowContext(ctx, `SELECT token FROM shares WHERE owner_id = ? AND area_id = ? AND path = ?
-		AND password_hash = '' AND allow_download = 1 AND (expires_at = 0 OR expires_at > ?)
+		AND password_hash = '' AND allow_download = 1 AND allow_upload = 0 AND (expires_at = 0 OR expires_at > ?)
 		AND (expires_at = 0 OR ? <> 0 AND expires_at >= ?)
 		ORDER BY id DESC LIMIT 1`, v.User.ID, t.area.ID, t.path, now, expiresAt, expiresAt).Scan(&token)
 	if err == nil {

@@ -1,5 +1,6 @@
 // Freigabelinks: Verwaltung (angemeldet) und die öffentlichen Adressen einer Freigabe.
 import { api } from './api.js'
+import { formatBytes } from './format.js'
 import { instance, publicOrigin } from './instance.svelte.js'
 
 // canShareLinks: Freigabelinks sind in dieser Installation erlaubt (cfg.shares.enabled). Sonst
@@ -35,6 +36,7 @@ export function publicUrls(token) {
       /\.svg$/i.test(name || '') ? `${base}/file?${q({ path })}` : `${base}/thumb?${q({ path, size })}`,
     preview: (path) => `${base}/preview?${q({ path })}`,
     zip: (path) => `${base}/zip?${q({ path })}`,
+    upload: `${base}/upload`,
   }
 }
 
@@ -54,6 +56,34 @@ export function allowedExpiry(maxDays) {
 // expiresAtFor rechnet eine Vorgabe in einen Zeitpunkt (Unix-Sekunden) um, 0 für unbegrenzt.
 export function expiresAtFor(days, now = Date.now()) {
   return days > 0 ? Math.floor(now / 1000) + days * 86400 : 0
+}
+
+// Wie viel über einen Link zusammen hochgeladen werden darf, in Byte; 1 GiB ist die Vorgabe des Servers.
+const MiB = 1024 * 1024
+export const defaultUploadLimit = 1024 * MiB
+export const uploadLimits = [100 * MiB, defaultUploadLimit, 5 * defaultUploadLimit, 20 * defaultUploadLimit, 100 * defaultUploadLimit]
+
+// uploadLimitChoices: die Vorgaben, dazu der gespeicherte Wert, falls er keine davon ist.
+export function uploadLimitChoices(current = 0) {
+  if (!current || uploadLimits.includes(current)) return uploadLimits
+  return [...uploadLimits, current].sort((a, b) => a - b)
+}
+
+// limitLabel nennt eine Größe knapp: "100 MB", "5 GB", auch für den Platz, der noch bleibt.
+export function limitLabel(n) {
+  if (n < MiB) return formatBytes(n)
+  const gib = n / defaultUploadLimit
+  return gib >= 0.9995 ? `${+gib.toFixed(1)} GB` : `${+(n / MiB).toFixed(1)} MB`
+}
+
+// takesUploads: nur Links auf einen Ordner der Ablage können Dateien annehmen.
+export const takesUploads = (s) => !!s.isDir && s.kind !== 'set' && !s.docId
+
+// uploadProblem sagt vor dem Senden, warum eine Datei nicht geht (Fehlercode wie vom Server), sonst "".
+// Der Server prüft selbst; vorher gefragt muss niemand eine große Datei umsonst losschicken.
+export function uploadProblem(size, left, maxFile) {
+  if (maxFile > 0 && size > maxFile) return 'file_too_large'
+  return size > left ? 'share_upload_full' : ''
 }
 
 // isExpired: abgelaufen, wenn ein Ablauf gesetzt und erreicht ist.

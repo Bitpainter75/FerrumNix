@@ -351,28 +351,31 @@ func TestShareEndsWhenOwnerLosesAccess(t *testing.T) {
 // bleiben davon unberührt.
 func TestShareZipLimit(t *testing.T) {
 	var c zipCounter
+	begin := func(id int64, who string) (func(), error) {
+		return c.begin(id, who, maxSenderZips, maxShareZips, errShareZipLimit)
+	}
 	var done []func()
 	for i := range maxSenderZips {
-		d, err := c.begin(1, "a")
+		d, err := begin(1, "a")
 		if err != nil {
 			t.Fatal(i, err)
 		}
 		done = append(done, d)
 	}
-	if _, err := c.begin(1, "a"); err != errShareZipLimit {
+	if _, err := begin(1, "a"); err != errShareZipLimit {
 		t.Fatalf("third zip of one sender: %v", err)
 	}
-	if _, err := c.begin(2, "a"); err != nil {
+	if _, err := begin(2, "a"); err != nil {
 		t.Fatal(err)
 	}
 	for i := maxSenderZips; i < maxShareZips; i++ {
-		d, err := c.begin(1, fmt.Sprint("b", i))
+		d, err := begin(1, fmt.Sprint("b", i))
 		if err != nil {
 			t.Fatal(i, err)
 		}
 		done = append(done, d)
 	}
-	if _, err := c.begin(1, "z"); err != errShareZipLimit {
+	if _, err := begin(1, "z"); err != errShareZipLimit {
 		t.Fatalf("more than the link allows: %v", err)
 	}
 	for _, d := range done {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { shareLink, shareToken, publicUrls, expiresAtFor, isExpired, canShareLinks } from './shares.js'
+import { shareLink, shareToken, publicUrls, expiresAtFor, isExpired, canShareLinks, takesUploads, uploadLimitChoices, uploadLimits, limitLabel, uploadProblem } from './shares.js'
 import { instance, applyInstance } from './instance.svelte.js'
 
 describe('share links', () => {
@@ -10,6 +10,21 @@ describe('share links', () => {
     expect(shareToken('/s/kurz')).toBeNull()
     expect(shareToken('/s/../etc')).toBeNull()
     expect(shareToken('/m/files')).toBeNull()
+  })
+
+  it('knows what takes uploads and what is too large', () => {
+    expect(takesUploads({ isDir: true })).toBe(true)
+    expect(takesUploads({ isDir: true, kind: 'set' })).toBe(false)
+    expect(takesUploads({ isDir: false })).toBe(false)
+    expect(takesUploads({ isDir: true, docId: 3 })).toBe(false)
+    expect(uploadLimits.map(limitLabel)).toEqual(['100 MB', '1 GB', '5 GB', '20 GB', '100 GB'])
+    expect(uploadLimitChoices(uploadLimits[1])).toEqual(uploadLimits)
+    expect(limitLabel(uploadLimitChoices(2 * 2 ** 30)[2])).toBe('2 GB')
+    expect(limitLabel(2 ** 30 - 24)).toBe('1 GB')
+    expect(limitLabel(300)).toBe('300 B')
+    expect(uploadProblem(10, 100, 0)).toBe('')
+    expect(uploadProblem(10, 100, 5)).toBe('file_too_large')
+    expect(uploadProblem(10, 9, 0)).toBe('share_upload_full')
   })
 
   it('builds public urls', () => {

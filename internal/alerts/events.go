@@ -32,6 +32,7 @@ var CoreEvents = []Event{
 	{Key: "inbox", Group: "docs", Level: LevelInfo, Sections: []string{"docs"}},
 	{Key: "ocr_failed", Group: "docs", Level: LevelWarning, Sections: []string{"docs"}},
 	{Key: "docs_refiled", Group: "docs", Level: LevelInfo, Sections: []string{"docs"}},
+	{Key: "share_upload", Group: "files", Level: LevelInfo, Sections: []string{"files"}},
 	{Key: "mail_failed", Group: "docs", Level: LevelWarning, Sections: []string{"docs"}},
 	{Key: "calendar_reminder", Group: "calendar", Level: LevelInfo, Sections: []string{"calendar"}},
 	{Key: "calendar_birthday", Group: "calendar", Level: LevelInfo, Sections: []string{"calendar"}},

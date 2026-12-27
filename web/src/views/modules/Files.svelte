@@ -2392,7 +2392,7 @@
     onconfirm={(toArea, toPath) => moveTo(dialog.list, dialog.copy, toArea, toPath, dialog.place)}
   />
 {:else if dialog?.kind === 'share'}
-  <ShareDialog area={dialog.item.area} path={dialog.item.path} name={dialog.item.name} onclose={() => (dialog = null)} />
+  <ShareDialog area={dialog.item.area} path={dialog.item.path} isDir={dialog.item.isDir} name={dialog.item.name} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === 'pdf'}
   <PdfEditor area={dialog.item.area} path={dialog.item.path} name={dialog.item.name} mtime={dialog.item.mtime} doc={dialog.item.docId || 0} onclose={() => (dialog = null)} ondone={(paths) => pdfDone(paths)} onstored={(paths) => pdfDone(paths, true)} />
 {:else if dialog?.kind === 'image'}

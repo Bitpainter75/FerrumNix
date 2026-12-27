@@ -413,6 +413,8 @@ export function notificationText(n, tr) {
         body: years ? tr('calendar.turns', { n: years }) : '',
       }
     }
+    case 'share_upload':
+      return { title: tr('notify.shareUploadTitle', { name: n.title }), body: tr('notify.shareUploadBody', { n: Number(n.body) || 0 }) }
     case 'shopping_invite':
       return { title: tr('notify.shoppingInviteTitle', { name: n.title }), body: tr('notify.shoppingInviteBody', { user: n.body }) }
     case 'shopping_going':
