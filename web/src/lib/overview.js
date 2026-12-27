@@ -26,6 +26,8 @@ export const tiles = [
   { id: 'inbox', icon: 'folder-up', module: 'files', section: 'docs', admin: false },
   { id: 'mail', icon: 'mail', module: 'mail', section: 'mail', admin: false },
   { id: 'calendar', icon: 'calendar', module: 'calendar', section: 'calendar', admin: false },
+  // Aus in der Vorgabe: schon das erste Laden legt einen Haushalt an.
+  { id: 'shopping', icon: 'shopping-cart', module: 'shopping', section: 'shopping', admin: false, off: true },
   { id: 'watch', icon: 'eye', module: 'watch', section: 'watch', admin: false },
   { id: 'backup', icon: 'backup', module: 'backup', admin: true },
   { id: 'recent', icon: 'clock', module: 'files', section: 'files', admin: false },

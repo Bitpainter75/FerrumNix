@@ -237,7 +237,7 @@ func (s *Users) SetAppearance(ctx context.Context, id int64, theme, accent strin
 // entscheidet die Oberfläche, gespeichert wird nur, was das Konto wählt. "search" war die
 // frühere Suchkachel (seit 2026-12-01 steht die Suche in der Kopfleiste der Übersicht); sie bleibt
 // gültig, damit gespeicherte Anordnungen nicht abgewiesen werden, die Oberfläche übergeht sie.
-var DashboardTiles = []string{"search", "inbox", "mail", "calendar", "watch", "backup", "recent", "books", "system",
+var DashboardTiles = []string{"search", "inbox", "mail", "calendar", "shopping", "watch", "backup", "recent", "books", "system",
 	"weather", "calc", "note", "clock"}
 
 // DashboardTile ist ein Eintrag der Anordnung: welche Kachel, eingeschaltet oder nicht, und bei

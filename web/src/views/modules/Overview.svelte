@@ -25,6 +25,7 @@
   import { availableTiles, visibleTiles, arrangeColumns } from '../../lib/overview.js'
   import BooksTile from '../overview/BooksTile.svelte'
   import CalendarTile from '../overview/CalendarTile.svelte'
+  import ShoppingTile from '../overview/ShoppingTile.svelte'
   import MailTile from '../overview/MailTile.svelte'
   import ClockTile from '../overview/ClockTile.svelte'
   import WeatherTile from '../overview/WeatherTile.svelte'
@@ -35,7 +36,7 @@
   // sub: "customize" zeigt die Seite Anpassen (/overview/customize) statt der Kacheln.
   let { me, onLogout, sub = '' } = $props()
 
-  const components = { inbox: InboxTile, mail: MailTile, watch: WatchTile, backup: BackupTile, recent: RecentTile, books: BooksTile, calendar: CalendarTile, system: SystemTile, clock: ClockTile, weather: WeatherTile, note: NoteTile, calc: CalcTile }
+  const components = { inbox: InboxTile, mail: MailTile, watch: WatchTile, backup: BackupTile, recent: RecentTile, books: BooksTile, calendar: CalendarTile, shopping: ShoppingTile, system: SystemTile, clock: ClockTile, weather: WeatherTile, note: NoteTile, calc: CalcTile }
 
   let modules = $state(null)
   // Globale Suche: in der Übersicht sucht das Suchfeld über alle Bereiche. Es steht in der
@@ -167,7 +168,7 @@
               <PluginTile {tl} />
             {:else}
               {@const Tile = components[tl.id]}
-              <Tile {version} {modules} />
+              <Tile {me} {version} {modules} />
             {/if}
           {/each}
         </div>

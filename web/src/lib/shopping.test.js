@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  applyOps, checkedItems, estimate, findOpen, formatPrice, groupItems, makeOp, marketPrices, mergeOps, newId, noteResults, offlineImages, openItems, parseEntry, parsePrice, queuedOps, stepQuantity, suggest,
+  applyOps, checkedItems, estimate, findOpen, formatPrice, groupItems, makeOp, marketPrices, mergeOps, newId, noteResults, offlineImages, openItems, openLists, parseEntry, parsePrice, queuedOps, stepQuantity, suggest,
 } from './shopping.js'
 
 const item = (id, o = {}) => ({ id, productId: 0, name: id, image: '', quantity: '', note: '', department: '', checked: false, checkedAt: 0, checkedBy: 0, addedAt: 1, addedBy: 1, ...o })
@@ -186,5 +186,22 @@ describe('Preise', () => {
   it('Schätzung zählt Stückzahlen, keine Maße', () => {
     const s = state([], [product(1, 'a', { priceCents: 100 })])
     expect(estimate(s, [item('x', { productId: 1, quantity: '3' }), item('y', { productId: 1, quantity: '2 Dosen' }), item('z', { productId: 1, quantity: '50 g' }), item('w')])).toEqual({ cents: 600, missing: 1 })
+  })
+})
+
+describe('openLists', () => {
+  const it1 = (id, name, extra = {}) => ({ id, name, department: '', checked: false, ...extra })
+  const state = { departments: ['produce', 'dairy', 'other'], lists: [
+    { id: 1, items: [it1('a', 'Milch', { department: 'dairy' }), it1('b', 'Apfel', { department: 'produce' }), it1('c', 'Brot', { checked: true })] },
+    { id: 2, items: [it1('d', 'Zange', { checked: true })] },
+    { id: 3, items: [] },
+  ] }
+  it('lists only what is open, by department', () => {
+    const r = openLists(state)
+    expect(r.map((l) => [l.list.id, l.open, l.items.map((x) => x.id)])).toEqual([[1, 2, ['b', 'a']]])
+    expect(openLists(null)).toEqual([])
+  })
+  it('keeps what was just ticked in its place', () => {
+    expect(openLists(state, ['d']).map((l) => [l.list.id, l.open, l.items.length])).toEqual([[1, 2, 2], [2, 0, 1]])
   })
 })

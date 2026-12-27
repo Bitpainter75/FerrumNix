@@ -8,7 +8,7 @@
   import { floating } from '../../lib/floating.js'
   import { findOpen, fold, parseEntry, suggest } from '../../lib/shopping.js'
 
-  let { state: stand, list, onadd, onscan } = $props()
+  let { state: stand, list, onadd, onscan = null } = $props()
 
   let text = $state('')
   let focused = $state(false)
@@ -78,7 +78,7 @@
     />
     {#if text}<button class="clear" onmousedown={(e) => e.preventDefault()} onclick={() => ((text = ''), input?.focus())} aria-label={t('shopping.clearInput')} title={t('shopping.clearInput')}><Icon name="close" size={18} /></button>{/if}
   </div>
-  <button class="scan" onclick={onscan} title={t('shopping.scan')} aria-label={t('shopping.scan')}><Icon name="barcode" size={26} /></button>
+  {#if onscan}<button class="scan" onclick={onscan} title={t('shopping.scan')} aria-label={t('shopping.scan')}><Icon name="barcode" size={26} /></button>{/if}
 </div>
 
 {#if open}

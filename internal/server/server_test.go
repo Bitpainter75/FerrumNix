@@ -741,10 +741,10 @@ func TestDashboardSetting(t *testing.T) {
 	}
 	// Die Helfer-Kacheln und die Suchkachel sind bekannte Kennungen; alle zwölf zusammen gehen durch.
 	all := []map[string]any{}
-	for _, id := range []string{"search", "inbox", "calendar", "watch", "backup", "recent", "books", "system", "weather", "calc", "note", "clock"} {
+	for _, id := range []string{"search", "inbox", "calendar", "shopping", "watch", "backup", "recent", "books", "system", "weather", "calc", "note", "clock"} {
 		all = append(all, map[string]any{"id": id, "on": id != "calc"})
 	}
-	if st, body := e.call("POST", "/api/me/settings", map[string]any{"dashboard": all}); st != 200 || len(body["dashboard"].([]any)) != 12 {
+	if st, body := e.call("POST", "/api/me/settings", map[string]any{"dashboard": all}); st != 200 || len(body["dashboard"].([]any)) != 13 {
 		t.Fatalf("helper tiles: %d %v", st, body)
 	}
 	if st, _ := e.call("POST", "/api/me/settings", map[string]any{"dashboard": []map[string]any{{"id": "weather2", "on": true}}}); st != 400 {

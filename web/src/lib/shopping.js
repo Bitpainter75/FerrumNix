@@ -249,6 +249,18 @@ export function groupItems(items, order = departments, lang) {
   return order.filter((d) => by.has(d)).map((key) => ({ key, items: by.get(key).sort((a, b) => cmp(a.name, b.name) || (a.id < b.id ? -1 : 1)) }))
 }
 
+// openLists: für die Kachel der Übersicht alle Listen mit Offenem, je Liste die Einträge in der Reihenfolge der
+// Abteilungen. held: eben Abgehaktes, das noch an seinem Platz steht; open zählt nur das Offene.
+export function openLists(state, held = [], lang) {
+  return (state?.lists || [])
+    .map((list) => ({
+      list,
+      open: openItems(list).length,
+      items: groupItems(list.items.filter((it) => !it.checked || held.includes(it.id)), state.departments, lang).flatMap((g) => g.items),
+    }))
+    .filter((l) => l.items.length)
+}
+
 // matches: alle Wörter kommen in einem der Texte vor (Suche nach Name, Marke, Notiz, Barcode).
 export function matches(q, ...texts) {
   const hay = fold(texts.filter(Boolean).join(' '))
