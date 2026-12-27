@@ -53,8 +53,7 @@ func TestIconSource(t *testing.T) {
 		t.Fatalf("blend colours: %v %v", at(m, 0, 0), at(m, 96, 96))
 	}
 
-	// Dunkles Zeichen mit durchsichtigem, schiefem Rand: weißer Grund, mittig, höchstens die Ecken außerhalb
-	// des sichtbaren Kreises.
+	// Dunkles Zeichen mit durchsichtigem, schiefem Rand: weißer Grund, mittig, im sichtbaren Kreis.
 	s, err = decodeIcon(pngOf(t, 200, 100, func(x, y int) color.NRGBA {
 		if in(x, y, 10, 50) && !in(x, y, 10, 25) { // Winkel, Ecke oben links fehlt
 			return black
@@ -72,8 +71,8 @@ func TestIconSource(t *testing.T) {
 			if c.A != 255 {
 				t.Fatalf("maskable not opaque at %d,%d", x, y)
 			}
-			if dx*dx+dy*dy > 239*239 && !near(c, iconLight) {
-				t.Fatalf("too far out at %d,%d: %v", x, y, c)
+			if dx*dx+dy*dy > 223*223 && !near(c, iconLight) {
+				t.Fatalf("outside the safe circle at %d,%d: %v", x, y, c)
 			}
 		}
 	}
@@ -128,8 +127,8 @@ func TestIconSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m = s.render(512, "maskable"); !near(at(m, 256-224, 256), s.bg) || near(at(m, 256-216, 256), s.bg) {
-		t.Fatalf("round logo: %v %v", at(m, 256-224, 256), at(m, 256-216, 256))
+	if m = s.render(512, "maskable"); !near(at(m, 256-226, 256), s.bg) || near(at(m, 256-219, 256), s.bg) {
+		t.Fatalf("round logo: %v %v", at(m, 256-226, 256), at(m, 256-219, 256))
 	}
 	// Einfarbige Fläche: darf nicht in gleichfarbigem Grund verschwinden.
 	s, err = decodeIcon(pngOf(t, 50, 50, func(x, y int) color.NRGBA { return orange }))

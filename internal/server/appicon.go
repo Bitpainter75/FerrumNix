@@ -46,12 +46,13 @@ const (
 
 	// Wie groß das Logo wird, als Radius im Verhältnis zur Kante. Android: Chrome rechnet das Symbol
 	// so um, dass der Startbildschirm bis 0.436 von der Mitte zeigt, je nach Gerät rund oder als
-	// abgerundetes Quadrat. Ganz im Kreis bliebe auf dem Quadrat ringsum ein breiter Rand; mit 0.465
-	// ist er schmal, und auf dem Kreis fehlen nur die äußersten Ecken eckiger Logos. Nach oben, unten
+	// abgerundetes Quadrat. Ganz im Kreis bliebe auf dem Quadrat ringsum ein breiter Rand; mit 0.495
+	// reicht ein eckiges Logo dort bis an die Kante, auf dem Kreis fehlen ihm dafür die Ecken (so gewählt). Nach oben, unten
 	// und zu den Seiten gilt maskableSide, sonst wären runde Logos ringsum beschnitten.
 	// iPhone: die Ecken sind mit gut 22 Prozent der Kante gerundet, bis zur Diagonale sind es 0.61.
-	maskableRadius = 0.465
-	maskableSide   = 0.43
+	maskableRadius = 0.495
+	maskableSide   = 0.436
+	maskableFree   = 0.43 // frei stehende Zeichen ohne eigene Fläche: ganz im Kreis
 	appleRadius    = 0.6
 )
 
@@ -69,6 +70,7 @@ type iconSource struct {
 	img   *image.NRGBA
 	bg    color.NRGBA
 	blend bool // der Rand des Logos hat die Farbe bg, es darf bis an die Kante reichen
+	tile  bool // Kachel mit eigenem Rand, bg ist dessen Farbe
 	full  bool // deckendes, etwa quadratisches Bild ohne einheitlichen Rand: füllt die Fläche
 	// Kleinster Kreis um alles, was sich sichtbar vom Grund abhebt.
 	cx, cy, radius float64
@@ -238,7 +240,7 @@ func (s *iconSource) analyze() {
 		// Eine Kachel mit eigenem Rand (Verlauf, Rahmen, Schatten): die Fläche dahinter bekommt dessen
 		// Farbe, sonst stünde das Logo auf Android in einem schwarzen oder weißen Rahmen.
 		if c, ok := s.edgeColor(); ok && opaque/area >= 0.6 && stands(c) {
-			s.bg = c
+			s.bg, s.tile = c, true
 		}
 		ratio := float64(w) / float64(h)
 		s.full = opaque/area >= 0.98 && ratio > 0.9 && ratio < 1.11
@@ -363,7 +365,11 @@ func (s *iconSource) render(size int, purpose string) image.Image {
 		case s.full:
 			scale = n / min(w, h)
 		case purpose == "maskable":
-			scale = min(scale, maskableRadius*n/s.radius, maskableSide*n/s.side)
+			r := maskableFree
+			if s.tile || s.blend {
+				r = maskableRadius
+			}
+			scale = min(scale, r*n/s.radius, maskableSide*n/s.side)
 			mx, my = s.cx+0.5, s.cy+0.5
 		case !s.blend:
 			scale = min(scale*0.94, appleRadius*n/s.radius)
