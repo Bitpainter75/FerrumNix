@@ -50,12 +50,21 @@ export function floating(node, anchor) {
     node.style.bottom = p.bottom !== undefined ? p.bottom + 'px' : 'auto'
   }
 
-  place()
-  const frame = requestAnimationFrame(place)
+  // Geht die Bildschirmtastatur auf, rückt ein Dialog erst nach derselben Meldung nach oben
+  // (Dialog.svelte). Deshalb im nächsten Bild noch einmal, sonst bliebe die Liste an der alten
+  // Stelle hinter der Tastatur.
+  let frame = 0
+  function follow() {
+    place()
+    cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(place)
+  }
+
+  follow()
   window.addEventListener('scroll', place, true)
-  window.addEventListener('resize', place)
-  window.visualViewport?.addEventListener('resize', place)
-  window.visualViewport?.addEventListener('scroll', place)
+  window.addEventListener('resize', follow)
+  window.visualViewport?.addEventListener('resize', follow)
+  window.visualViewport?.addEventListener('scroll', follow)
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null
   if (ro && a) ro.observe(a)
   if (ro) ro.observe(node)
@@ -70,9 +79,9 @@ export function floating(node, anchor) {
     destroy() {
       cancelAnimationFrame(frame)
       window.removeEventListener('scroll', place, true)
-      window.removeEventListener('resize', place)
-      window.visualViewport?.removeEventListener('resize', place)
-      window.visualViewport?.removeEventListener('scroll', place)
+      window.removeEventListener('resize', follow)
+      window.visualViewport?.removeEventListener('resize', follow)
+      window.visualViewport?.removeEventListener('scroll', follow)
       ro?.disconnect()
       node.remove()
     },
