@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -371,6 +372,9 @@ func TestSharedListShowsNoStock(t *testing.T) {
 	e.wantErr("anna", "PUT", fmt.Sprintf("/lists/%d/shares", l), M{"users": []int64{999}}, 400, "invalid_user")
 
 	body := e.raw("ben", "GET", "/state", nil).Body.String()
+	// Zufällige Kennungen heraus: "777" kommt darin gelegentlich von selbst vor.
+	body = regexp.MustCompile(`"rev":"[^"]*"`).ReplaceAllString(body, `"rev":""`)
+	body = strings.ReplaceAll(body, p.Image, "")
 	for _, secret := range []string{"Geheim", "777", "4006381333931", "dora", "cara", hidden.Image} {
 		if strings.Contains(body, secret) {
 			t.Errorf("shared state contains %q: %s", secret, body)
