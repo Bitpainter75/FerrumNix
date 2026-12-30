@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -163,9 +164,18 @@ func TestLinkwardenLimiterAndSecondFactor(t *testing.T) {
 	if r := e.lwDo("GET", "/linkwarden/api/v1/search?searchQueryString=", pw, nil); r.status != http.StatusOK {
 		t.Fatalf("ok: %d %s", r.status, r.body)
 	}
-	// Fünf Fehlversuche sperren den Absender, auch für das richtige Token.
-	for i := 0; i < 5; i++ {
-		if r := e.lwDo("GET", "/linkwarden/api/v1/collections", "aaaa-bbbb-cccc-dddd-eeee-ffff", nil); r.status != http.StatusUnauthorized {
+	// Dasselbe falsche Token immer wieder zählt nur einmal und sperrt nicht.
+	for i := 0; i < 20; i++ {
+		if r := e.lwDo("GET", "/linkwarden/api/v1/collections", "wrong-0", nil); r.status != http.StatusUnauthorized {
+			t.Fatalf("repeated %d: %d", i, r.status)
+		}
+	}
+	if r := e.lwDo("GET", "/linkwarden/api/v1/collections", pw, nil); r.status != http.StatusOK {
+		t.Fatalf("after repeats: %d", r.status)
+	}
+	// Fünf verschiedene Fehlversuche sperren den Absender, auch für das richtige Token.
+	for i := 1; i < 5; i++ {
+		if r := e.lwDo("GET", "/linkwarden/api/v1/collections", fmt.Sprintf("wrong-%d", i), nil); r.status != http.StatusUnauthorized {
 			t.Fatalf("wrong %d: %d", i, r.status)
 		}
 	}

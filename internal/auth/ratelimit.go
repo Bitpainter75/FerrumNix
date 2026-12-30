@@ -1,6 +1,9 @@
 package auth
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
 	"strings"
 	"sync"
 	"time"
@@ -15,16 +18,21 @@ type Limiter struct {
 	window time.Duration
 	now    func() time.Time
 	fails  map[string]*limitEntry
+	salt   [32]byte // je Prozess, für die gemerkten falschen Zugangsdaten
 }
 
 type limitEntry struct {
 	count int
 	first time.Time
+	// wrong: schon gezählte falsche Zugangsdaten (nur als HMAC), siehe Reject.
+	wrong map[[sha256.Size]byte]struct{}
 }
 
 // NewLimiter erlaubt max Fehlversuche je Schlüssel innerhalb von window.
 func NewLimiter(max int, window time.Duration) *Limiter {
-	return &Limiter{max: max, window: window, now: time.Now, fails: map[string]*limitEntry{}}
+	l := &Limiter{max: max, window: window, now: time.Now, fails: map[string]*limitEntry{}}
+	rand.Read(l.salt[:]) // scheitert nie (crypto/rand)
+	return l
 }
 
 // Allowed sagt, ob für key gerade ein Versuch zulässig ist.
@@ -95,6 +103,40 @@ func (l *Limiter) AttemptKeys(keys ...LimitKey) bool {
 func (l *Limiter) Release(keys ...LimitKey) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.release(keys)
+}
+
+// Reject meldet, dass der eben mit AttemptKeys gebuchte Versuch mit diesen Zugangsdaten falsch war.
+// Dieselben falschen Zugangsdaten desselben Absenders (erster Zähler) zählen je Fenster nur einmal:
+// Programme wie DAVx5 fragen beim Einrichten rund ein dutzend Mal hintereinander, ein einziges
+// falsches Kennwort sperrte sonst sofort. Beim Raten hilft eine Wiederholung nicht. Nur für Wege,
+// auf denen die Prüfung billig ist (App-Kennwörter, kein Argon2).
+func (l *Limiter) Reject(credentials string, keys ...LimitKey) {
+	if len(keys) == 0 {
+		return
+	}
+	mac := hmac.New(sha256.New, l.salt[:])
+	mac.Write([]byte(credentials))
+	var sum [sha256.Size]byte
+	mac.Sum(sum[:0])
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	e := l.entry(keys[0].Key)
+	if e == nil {
+		return
+	}
+	if _, known := e.wrong[sum]; known {
+		l.release(keys)
+		return
+	}
+	if e.wrong == nil {
+		e.wrong = map[[sha256.Size]byte]struct{}{}
+	}
+	e.wrong[sum] = struct{}{}
+}
+
+// release nimmt je Zähler einen Versuch zurück. Hält l.mu.
+func (l *Limiter) release(keys []LimitKey) {
 	for _, k := range keys {
 		e := l.entry(k.Key)
 		if e == nil {

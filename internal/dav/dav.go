@@ -204,7 +204,8 @@ func ownPath(p, base, username string) bool {
 
 // authenticate prüft Benutzername und App-Kennwort. Der Versuch wird vor der Prüfung gebucht
 // und erst nach Erfolg zurückgesetzt, damit gleichzeitige Anfragen nicht an der Sperre vorbei
-// kommen. Das normale Kennwort gilt hier nie.
+// kommen. Dasselbe falsche Kennwort zählt nur einmal (auth.Limiter.Reject). Das normale Kennwort
+// gilt hier nie.
 func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (*auth.User, bool) {
 	name, pass, ok := r.BasicAuth()
 	if !ok || name == "" || pass == "" {
@@ -221,6 +222,8 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (*auth.Use
 	if err != nil {
 		if !errors.Is(err, auth.ErrNotFound) {
 			s.o.Log.Error("dav: load user", "error", err)
+		} else {
+			s.o.Limiter.Reject(name+"\x00"+pass, keys...)
 		}
 		challenge(w)
 		return nil, false
@@ -228,6 +231,8 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (*auth.Use
 	if err := s.o.AppPasswords.Verify(r.Context(), u.ID, pass); err != nil {
 		if !errors.Is(err, auth.ErrInvalidAppPassword) {
 			s.o.Log.Error("dav: verify app password", "error", err)
+		} else {
+			s.o.Limiter.Reject(name+"\x00"+pass, keys...)
 		}
 		challenge(w)
 		return nil, false

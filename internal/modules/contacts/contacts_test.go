@@ -377,10 +377,20 @@ func TestDAVAuth(t *testing.T) {
 	if r := e.davReq("ben", e.appPassword(e.ben), "PROPFIND", "/dav/", "", nil); r.StatusCode != http.StatusForbidden {
 		t.Fatalf("totp required: %d", r.StatusCode)
 	}
-	// Sperre nach Fehlversuchen (Grenze 5 in diesem Test): auch ein richtiges Kennwort scheitert.
+	// Dasselbe falsche Kennwort zählt nur einmal: DAVx5 fragt beim Einrichten rund ein dutzend Mal.
 	pw2 := e.appPassword(e.anna)
+	for i := 0; i < 20; i++ {
+		if r := e.davReq("anna", "falsch", "PROPFIND", "/dav/", "", nil); r.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("repeated %d: %d", i, r.StatusCode)
+		}
+	}
+	if r := e.davReq("anna", pw2, "PROPFIND", "/dav/", "", nil); r.StatusCode != http.StatusMultiStatus {
+		t.Fatalf("after repeats: %d", r.StatusCode)
+	}
+	// Sperre nach verschiedenen Fehlversuchen (Grenze 5 in diesem Test): auch ein richtiges
+	// Kennwort scheitert.
 	for i := 0; i < 5; i++ {
-		e.davReq("anna", "falsch", "PROPFIND", "/dav/", "", nil)
+		e.davReq("anna", fmt.Sprintf("falsch-%d", i), "PROPFIND", "/dav/", "", nil)
 	}
 	if r := e.davReq("anna", pw2, "PROPFIND", "/dav/", "", nil); r.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("lockout: %d", r.StatusCode)

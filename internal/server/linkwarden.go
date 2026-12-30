@@ -54,6 +54,8 @@ func (s *Server) bearerAuth(next http.Handler) http.Handler {
 		if err != nil {
 			if !errors.Is(err, auth.ErrInvalidAppPassword) {
 				s.o.Log.Error("linkwarden: verify app password", "error", err)
+			} else {
+				s.o.Limiter.Reject(token, keys...)
 			}
 			bearerChallenge(w)
 			return
