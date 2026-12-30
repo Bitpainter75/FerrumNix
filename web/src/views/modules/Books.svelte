@@ -59,7 +59,7 @@
   import { setHeaderActions } from '../../lib/headerbar.svelte.js'
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
   import { runFileOp } from '../../lib/progress.svelte.js'
-  import { loadPref, savePref } from '../../lib/theme.js'
+  import { createDetails } from '../../lib/detailsheet.svelte.js'
   import { coarsePointer, longpress } from '../files/press.js'
 
   let { me, onLogout, query = '' } = $props()
@@ -102,26 +102,10 @@
   // Auswahl (Schlüssel bookKey) und Anker für Umschalt.
   let selected = $state(new Set())
   let anchor = null
-  // Detailleiste: am Rechner Vorgabe an, auf schmalen Fenstern ein Blatt von unten nur mit Auswahl.
-  const sheetQuery = '(max-width: 1100px)'
-  const mq = typeof matchMedia !== 'undefined' ? matchMedia(sheetQuery) : null
-  let sheet = $state(!!mq?.matches)
-  let showDetails = $state(loadPref('bookDetails', !mq?.matches))
+  const details = createDetails('bookDetails', true)
   let ctx = $state(null)
   let bulkCats = $state(false)
   let dragCat = $state(null)
-
-  onMount(() => {
-    if (!mq) return
-    const on = () => (sheet = mq.matches)
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
-  })
-
-  function toggleDetails() {
-    showDetails = !showDetails
-    savePref('bookDetails', showDetails)
-  }
 
   // Alle bekannten Bücher (Bibliothek und Weiterlesen) nach Schlüssel.
   let byKey = $derived.by(() => {
@@ -131,7 +115,7 @@
     return m
   })
   let selectedBooks = $derived([...selected].map((k) => byKey.get(k)).filter(Boolean))
-  let detailsShown = $derived(rootsSet && !rootsPage && showDetails && (!sheet || selectedBooks.length > 0))
+  let detailsShown = $derived(rootsSet && !rootsPage && details.on && (!details.sheet || selectedBooks.length > 0))
   let currentCategory = $derived(category && category !== 'none' ? categories.find((c) => String(c.id) === category) : null)
   let noFilter = $derived(!q && !author && !serie && !status && !category)
 
@@ -316,11 +300,13 @@
       openBook(b)
       return
     }
+    details.picked()
     selected = r.selected
     anchor = r.anchor
   }
 
   function toggleOne(b) {
+    details.picked()
     const next = new Set(selected)
     const k = bookKey(b)
     next.has(k) ? next.delete(k) : next.add(k)
@@ -609,7 +595,7 @@
   {#snippet bookTools()}
     <SortMenu fields={['title', 'author', 'added', 'read'].map((id) => ({ id, label: t('books.sort.' + id) }))} key={sort} onpick={pickSort} />
     <ToolMenu icon="grid" label={t('docs.tileSize')} items={Object.keys(bookTileSizes).map((k) => ({ label: t('docs.tileSize.' + k), active: tileSize === k, action: () => setTileSize(k) }))} />
-    <button title={t('files.details')} aria-label={t('files.details')} class:on={showDetails} onclick={toggleDetails}><Icon name="info" size={18} /></button>
+    {#if !details.sheet}<button title={t('files.details')} aria-label={t('files.details')} class:on={details.on} onclick={details.toggle}><Icon name="info" size={18} /></button>{/if}
   {/snippet}
   <PageBar
     icon={category ? 'tag' : 'book'}
@@ -708,7 +694,7 @@
     <BookDetails
       books={selectedBooks}
       {categories}
-      onclose={toggleDetails}
+      onclose={details.toggle}
       onread={openBook}
       ondelete={removeBooks}
       onsetcategories={setCategories}
@@ -725,6 +711,7 @@
     {#if selectedBooks.length === 1}
       <button data-prio="1" title={t('books.read')} onclick={() => openBook(selectedBooks[0])}><Icon name="book-open" size={16} /><span class="lbl">{t('books.read')}</span></button>
     {/if}
+    {#if details.sheet && selectedBooks.length}<button data-prio="1" class:on={details.on} title={t('files.details')} onclick={details.toggle}><Icon name="info" size={16} /><span class="lbl">{t('files.details')}</span></button>{/if}
     <button data-prio="2" title={t('books.cat.title')} onclick={() => (bulkCats = true)}><Icon name="tag" size={16} /><span class="lbl">{t('books.cat.title')}</span></button>
     {#if selectedBooks.length && selectedBooks.every((b) => b.canDelete)}
       <button data-prio="2" data-write title={t('files.delete')} onclick={() => removeBooks(selectedBooks)}><Icon name="trash" size={16} /><span class="lbl">{t('files.delete')}</span></button>

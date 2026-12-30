@@ -58,12 +58,12 @@
   // correspondent= bzw. type=) und setzen beim Öffnen genau diesen Filter.
   // onselection({docs, list, enabled, bulk}) meldet die Auswahl für die Detailleiste (Files.svelte);
   // bulk(mode) öffnet von dort den Dialog der Massenbearbeitung;
-  // enabled ist falsch, wo nichts auswählbar ist (Eingang als Karten). detailsOn und
-  // ontoggledetails steuern den Knopf der Detailleiste.
+  // enabled ist falsch, wo nichts auswählbar ist (Eingang als Karten). details ist die Detailleiste
+  // (lib/detailsheet.svelte.js).
   // ontools(besitzer, snippet): am Rechner ab 1100 px stehen die Werkzeuge (Aktualisieren,
   // Details, Ansichten, Darstellung, Sortieren) in der Leiste der Ablage und damit in der
   // Kopfleiste (Files.svelte zeigt das Snippet); darunter stehen sie hier über der Tabelle.
-    let { me, areas, inbox = null, view = null, presetTag = null, presetCorrespondent = null, presetType = null, onopen, ongoto, onview, onselection, detailsOn = false, ontoggledetails, ontools = null, oneditdoc = null, editKind = null } = $props()
+    let { me, areas, inbox = null, view = null, presetTag = null, presetCorrespondent = null, presetType = null, onopen, ongoto, onview, onselection, details, ontools = null, oneditdoc = null, editKind = null } = $props()
 
   const toolsOwner = {}
   $effect(() => {
@@ -547,7 +547,7 @@
     const left = new Set(rest.map((e) => e.id))
     const done = docs.filter((d) => !left.has(d.id)).map((d) => d.id)
     const gone = !!inbox || status === 'inbox'
-    let next = left.size || !detailsOn ? null : nextInInbox(items, done)
+    let next = left.size || !details.on ? null : nextInInbox(items, done)
     selected = left.size ? left : new Set(next ? [next.id] : [])
     if (gone) {
       items = items.filter((d) => !done.includes(d.id))
@@ -557,7 +557,7 @@
     // fast alles Geladene dabei, kommt der Rest des Eingangs nach.
     if (!gone || (items.length < total && items.length < 50)) {
       await load(true, true)
-      if (gone && detailsOn && !selected.size) {
+      if (gone && details.on && !selected.size) {
         next = items.find((d) => d.id && d.status === 'inbox') || null
         if (next) selected = new Set([next.id])
       }
@@ -584,6 +584,7 @@
   let allSelected = $derived(items.length > 0 && items.every((d) => selected.has(d.id)))
 
   function toggle(d) {
+    details.picked()
     const next = new Set(selected)
     next.has(d.id) ? next.delete(d.id) : next.add(d.id)
     selected = next
@@ -606,6 +607,7 @@
       return
     }
     if (!d.id) return
+    details.picked()
     const next = new Set(selected)
     if (e.shiftKey && anchor !== null) {
       const ids = list.filter((x) => x.id).map((x) => x.id)
@@ -804,8 +806,8 @@
 {#snippet docTools()}
   <div class="tool-group card">
     <button title={t('files.refresh')} aria-label={t('files.refresh')} onclick={() => load(true)}><Icon name="refresh" size={18} /></button>
-    {#if !inbox || layout === 'tiles'}
-      <button class="details-btn" class:on={detailsOn} aria-pressed={detailsOn} title={t('files.details')} onclick={() => ontoggledetails?.()}><Icon name="info" size={18} /></button>
+    {#if !details.sheet && (!inbox || layout === 'tiles')}
+      <button class="details-btn" class:on={details.on} aria-pressed={details.on} title={t('files.details')} onclick={details.toggle}><Icon name="info" size={18} /></button>
     {/if}
   </div>
   <div class="tool-group card">
@@ -995,6 +997,7 @@
     {#if selectedDocs.length === 1}
       <button data-prio="1" title={t('files.open')} onclick={() => onopen?.(selectedDocs[0], items)}><Icon name="eye" size={16} /><span class="lbl">{t('files.open')}</span></button>
     {/if}
+    {#if details.sheet && selectedDocs.length}<button data-prio="1" class:on={details.on} title={t('files.details')} onclick={details.toggle}><Icon name="info" size={16} /><span class="lbl">{t('files.details')}</span></button>{/if}
     <button data-prio="2" title={t('docbulk.addTags')} onclick={() => openBulk('changeTags')}><Icon name="tag" size={16} /><span class="lbl">{t('docbulk.addTags')}</span></button>
     <button data-prio="2" title={t('docbulk.correspondent')} onclick={() => openBulk('setCorrespondent')}><Icon name="users" size={16} /><span class="lbl">{t('docbulk.correspondent')}</span></button>
     {#if docData.types.length}<button data-prio="3" title={t('docbulk.docType')} onclick={() => openBulk('setDocType')}><Icon name="file" size={16} /><span class="lbl">{t('docbulk.docType')}</span></button>{/if}

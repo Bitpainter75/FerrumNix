@@ -61,6 +61,7 @@
   import { askConfirm, askText } from '../../lib/ask.svelte.js'
   import { arrival, navigate, route } from '../../lib/router.svelte.js'
   import { loadPref, savePref } from '../../lib/theme.js'
+  import { createDetails } from '../../lib/detailsheet.svelte.js'
   import { viewKeyFor, resolveViewPref, cachedPrefs, loadPrefs, rememberPref, forgetPrefs } from '../../lib/viewprefs.js'
   import { showInFolder } from '../../lib/reveal.js'
   import { uploadFile, relativeName, filesFromDrop } from '../../lib/upload.js'
@@ -131,13 +132,9 @@
   let view = $state(viewDefault.view)
   let sortBy = $state(viewDefault.sort)
   let sortDesc = $state(viewDefault.desc)
-  let showDetails = $state(loadPref('details', false))
-  // Detailleiste der Sicht Dokumente: eigener Schalter (Vorgabe am Rechner an, auf schmalen
-  // Fenstern aus, dort ist sie ein Blatt von unten) und die Auswahl, die DocsView meldet.
-  const sheetQuery = '(max-width: 1100px)'
-  const sheetAtStart = typeof matchMedia !== 'undefined' && matchMedia(sheetQuery).matches
-  let docSheet = $state(sheetAtStart)
-  let showDocDetails = $state(loadPref('docDetails', !sheetAtStart))
+  const details = createDetails('details', false)
+  // Detailleiste der Sicht Dokumente: eigener Schalter (Vorgabe an) und die Auswahl, die DocsView meldet.
+  const docDetails = createDetails('docDetails', true)
   let docSel = $state(null)
   // Werkzeuge der Sicht Dokumente in der Leiste (am Rechner ab 1100 px, DocsView ontools). Der
   // Besitzer steht außerhalb von $state (sonst ein Proxy, der Vergleich schlüge fehl).
@@ -153,12 +150,7 @@
     }
   }
   // Als Blatt erscheint die Leiste nur mit Auswahl, sonst verdeckte sie die Liste ohne Inhalt.
-  let docDetailsShown = $derived(!!loc.docs && !hits && !!docSel?.enabled && showDocDetails && (!docSheet || docSel.docs.length > 0))
-
-  function toggleDocDetails() {
-    showDocDetails = !showDocDetails
-    savePref('docDetails', showDocDetails)
-  }
+  let docDetailsShown = $derived(!!loc.docs && !hits && !!docSel?.enabled && docDetails.on && (!docDetails.sheet || docSel.docs.length > 0))
 
   // Gespeicherter Stand aus der Detailleiste: die Liste ersetzt den Eintrag (DocsView).
   function docUpdated(d) {
@@ -369,13 +361,7 @@
     const mq = matchMedia('(max-width: 900px)')
     const on = () => (narrow = mq.matches)
     mq.addEventListener('change', on)
-    const sq = matchMedia(sheetQuery)
-    const onSheet = () => (docSheet = sq.matches)
-    sq.addEventListener('change', onSheet)
-    return () => {
-      mq.removeEventListener('change', on)
-      sq.removeEventListener('change', onSheet)
-    }
+    return () => mq.removeEventListener('change', on)
   })
 
   let dualShown = $derived(dual.on && !narrow && inFolder && hits === null && areas.length > 0)
@@ -1142,11 +1128,6 @@
     applyViewPref(k)
   }
 
-  function toggleDetails() {
-    showDetails = !showDetails
-    savePref('details', showDetails)
-  }
-
   // --- Auswahl und Öffnen ---
 
   // Audiodateien spielen über die Player-Leiste statt im Betrachter: alle Audiodateien der Liste,
@@ -1210,6 +1191,7 @@
       open(it)
       return
     }
+    details.picked()
     const s = new Set(selected)
     if (e.shiftKey && anchor !== null) {
       const keys = items.map((i) => i.key)
@@ -1282,6 +1264,7 @@
 
   // Kästchen eines Eintrags: schaltet nur diesen um, öffnet nie.
   function toggleItem(it) {
+    details.picked()
     const s = new Set(selected)
     s.has(it.key) ? s.delete(it.key) : s.add(it.key)
     selected = s
@@ -1898,8 +1881,7 @@
       treeDetail = { item: it, at: detailPlace }
       return
     }
-    showDetails = true
-    savePref('details', true)
+    details.open()
     selected = new Set()
     // Suche, Dokumente, Papierkorb usw. haben diese Leiste nicht: dann in den Ordner wechseln.
     if (!inFolder || hits) {
@@ -1910,8 +1892,7 @@
 
   function openDetails(it) {
     selected = new Set([it.key])
-    showDetails = true
-    savePref('details', true)
+    details.open()
   }
 
   // Tastatur: Entf löscht, Eingabe öffnet, STRG+A wählt alles, ESC hebt die Auswahl auf,
@@ -2182,7 +2163,7 @@
         <div class="tool-group card">
           <button title={t('files.refresh')} onclick={refresh}><Icon name="refresh" size={18} /></button>
           {#if canManage}<button title={t('files.rights')} onclick={() => (dialog = { kind: 'acl', path: dir })}><Icon name="lock" size={18} /></button>{/if}
-          <button title={t('files.details')} class:on={showDetails} onclick={toggleDetails}><Icon name="info" size={18} /></button>
+          {#if !details.sheet}<button title={t('files.details')} class:on={details.on} onclick={details.toggle}><Icon name="info" size={18} /></button>{/if}
           {#if inFolder && !hits && !narrow}<button class="dual-toggle" title={t('files.dual.on')} onclick={toggleDual}><Icon name="columns" size={18} /></button>{/if}
         </div>
         <div class="tool-group card">
@@ -2216,7 +2197,7 @@
             </div>
           {/if}
         {:else if loc.docs && !hits}
-          <DocsView {me} {areas} inbox={loc.inbox} view={loc.view} presetTag={loc.tag ?? null} presetCorrespondent={loc.correspondent ?? null} presetType={loc.type ?? null} onopen={openDoc} ongoto={go} onview={(id) => navigate(docsRoute(null, id))} onselection={(s) => (docSel = s)} detailsOn={showDocDetails} ontoggledetails={toggleDocDetails} ontools={setDocsTools} oneditdoc={editDocFile} editKind={(d) => docEditKind(d, pdfOk)} />
+          <DocsView {me} {areas} inbox={loc.inbox} view={loc.view} presetTag={loc.tag ?? null} presetCorrespondent={loc.correspondent ?? null} presetType={loc.type ?? null} onopen={openDoc} ongoto={go} onview={(id) => navigate(docsRoute(null, id))} onselection={(s) => (docSel = s)} details={docDetails} ontools={setDocsTools} oneditdoc={editDocFile} editKind={(d) => docEditKind(d, pdfOk)} />
         {:else if loc.shares && !hits}
           <SharesList onopen={go} onopendoc={openDocById} />
         {:else if loc.trash && !hits}
@@ -2297,17 +2278,17 @@
       {#if dual.details}
         <Details isAdmin={me.isAdmin} item={treeDetailItem ?? dualDetail} areaName={areaLabel(areas.find((a) => a.id === (treeDetailItem ?? dualDetail)?.area))} onclose={() => setDual({ details: false })} />
       {/if}
-    {:else if showDetails && !hits && !loc.docs && !pageOnly}
-      <Details isAdmin={me.isAdmin} item={treeDetailItem ?? detailItem} areaName={areaLabel(areas.find((a) => a.id === (treeDetailItem ?? detailItem)?.area))} onclose={toggleDetails} />
+    {:else if details.on && (!details.sheet || (treeDetailItem ?? detailItem)) && !hits && !loc.docs && !pageOnly}
+      <Details isAdmin={me.isAdmin} item={treeDetailItem ?? detailItem} areaName={areaLabel(areas.find((a) => a.id === (treeDetailItem ?? detailItem)?.area))} onclose={details.toggle} />
     {:else if docDetailsShown}
       <DocDetails
         docs={docSel.docs}
         onbulk={docSel.bulk}
         onfilemany={docSel.file}
-        preview={docSheet || !docSel.tiles}
+        preview={docDetails.sheet || !docSel.tiles}
         {areas}
         isAdmin={me.isAdmin}
-        onclose={toggleDocDetails}
+        onclose={docDetails.toggle}
         onopen={(d) => openDoc(d, docSel.list.some((x) => x.id === d.id) ? docSel.list : [d])}
         onchanged={docUpdated}
         onfiled={(id, doc) => window.dispatchEvent(new CustomEvent('fnx-doc-filed', { detail: { id, doc } }))}
@@ -2408,6 +2389,7 @@
   <SelectionBar label={t('files.selected', { n: selected.size })} onclear={() => (selected = new Set())}>
           {#if selectedItems.length === 1}
             <button data-prio="1" title={t('files.open')} onclick={() => open(selectedItems[0])}><Icon name="eye" size={16} /><span class="lbl">{t('files.open')}</span></button>
+            {#if details.sheet && !dualShown && !hits && !loc.docs && !pageOnly}<button data-prio="1" class:on={details.on} title={t('files.details')} onclick={details.toggle}><Icon name="info" size={16} /><span class="lbl">{t('files.details')}</span></button>{/if}
           {/if}
           {#if canDownloadSelection}
             <button data-prio="2" title={t('files.download')} onclick={downloadSelection}><Icon name="download" size={16} /><span class="lbl">{t('files.download')}</span></button>
