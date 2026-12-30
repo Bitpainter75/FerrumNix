@@ -15,13 +15,19 @@
   import PageBar from '../PageBar.svelte'
   import ContactEditor from '../contacts/ContactEditor.svelte'
   import BooksPage from '../contacts/BooksPage.svelte'
+  import DuplicatesPage from '../contacts/DuplicatesPage.svelte'
+  import GroupsDialog from '../contacts/GroupsDialog.svelte'
+  import MergeDialog from '../contacts/MergeDialog.svelte'
+  import SelectBox from '../SelectBox.svelte'
+  import SelectionBar from '../SelectionBar.svelte'
+  import { setHeaderActions } from '../../lib/headerbar.svelte.js'
   import ContextMenu from '../files/ContextMenu.svelte'
-  import { longpress } from '../files/press.js'
+  import { coarsePointer, longpress } from '../files/press.js'
   import { t, errorText, currentLanguage } from '../../lib/i18n.js'
   import { navigate } from '../../lib/router.svelte.js'
   import { mayLeave } from '../../lib/leaveguard.js'
   import { modulePath } from '../../lib/routes.js'
-  import { askConfirm } from '../../lib/ask.svelte.js'
+  import { askChoice, askConfirm } from '../../lib/ask.svelte.js'
   import { panelStyle } from '../../lib/panels.svelte.js'
   import {
     listBooks,
@@ -34,9 +40,14 @@
     initials,
     groupByLetter,
     sortContacts,
+    deleteContacts,
+    moveContacts,
+    changeGroups,
+    exportContacts,
+    rangeIds,
   } from '../../lib/contacts.js'
 
-  // sub: Unterseite statt der Liste, heute nur "books" (Adressbücher, /contacts/books).
+  // sub: Unterseite statt der Liste: "books" (Adressbücher) oder "duplicates" (Dubletten).
   let { me, onLogout, sub = '' } = $props()
 
   let drawer = $state(false)
@@ -75,6 +86,9 @@
       if (n !== run) return
       items = res.items
       groups = res.groups
+      // Was die Liste nicht mehr zeigt, ist auch nicht mehr gewählt.
+      const shown = new Set(items.map((x) => x.id))
+      if ([...picked].some((id) => !shown.has(id))) picked = new Set([...picked].filter((id) => shown.has(id)))
       error = ''
       // Eine Gruppe ohne Kontakte gibt es nicht (mehr): der Filter fällt weg.
       if (group && !q.trim() && !items.length && !groups.some((g) => g.toLowerCase() === group.toLowerCase())) {
@@ -169,12 +183,138 @@
     }
   }
 
+  // --- Mehrere Kontakte ---
+  // Gewählt wird über das Kästchen, mit Strg oder Umschalt und, solange etwas gewählt ist, auf dem
+  // Handy mit einem Tipp auf die Zeile; sonst öffnet ein Klick den Kontakt.
+  let picked = $state(new Set())
+  let anchor = 0
+  let busy = $state(false)
+  let merging = $state(null) // Nummern der zusammenzuführenden Kontakte
+  let grouping = $state(false)
+  let order = $derived(sections.flatMap((x) => x.items))
+  let pickedItems = $derived(order.filter((x) => picked.has(x.id)))
+  let writable = $derived(pickedItems.filter((x) => bookOf(x.addressBookId)?.canWrite))
+  let targets = $derived(books.filter((b) => b.canWrite && pickedItems.some((x) => x.addressBookId !== b.id)))
+
+  function pick(e, it) {
+    if (e?.shiftKey && anchor) {
+      picked = new Set([...picked, ...rangeIds(order.map((x) => x.id), anchor, it.id)])
+      return
+    }
+    const s = new Set(picked)
+    s.has(it.id) ? s.delete(it.id) : s.add(it.id)
+    picked = s
+    anchor = it.id
+  }
+
+  function clickRow(e, it) {
+    if (e.shiftKey || e.ctrlKey || e.metaKey || (picked.size && coarsePointer())) {
+      if (e.shiftKey && !anchor) anchor = selected?.id || it.id
+      pick(e, it)
+    } else {
+      anchor = it.id
+      open(it)
+    }
+  }
+
+  const unpick = () => ((picked = new Set()), (anchor = 0))
+
+  $effect(() => {
+    setHeaderActions('contacts', picked.size > 0 && !sub ? selActions : null)
+    return () => setHeaderActions('contacts', null)
+  })
+
+  // Aktion ausführen, danach Liste und offenen Kontakt auffrischen. Was nicht ging, nennt der Hinweis.
+  async function runBulk(call, doneKey) {
+    if (busy || !(await mayLeave())) return false
+    busy = true
+    error = importInfo = ''
+    try {
+      const res = await call()
+      const failed = res.errors.slice(0, 5).map((x) => `${x.name || '?'}: ${errorText({ code: x.error })}`)
+      if (res.errors.length > 5) failed.push(`+${res.errors.length - 5}`)
+      importInfo = [t(doneKey, { n: res.done }), ...failed].join(' ')
+      picked = new Set(res.errors.map((x) => x.id))
+      await afterChange()
+      return true
+    } catch (err) {
+      error = errorText(err)
+      return false
+    } finally {
+      busy = false
+    }
+  }
+
+  async function afterChange() {
+    const id = selected?.id
+    openSeq++
+    const seq = openSeq
+    if (mode === 'edit') mode = 'view'
+    await refresh()
+    if (!id) return
+    const c = await getContact(id).catch(() => null)
+    if (seq === openSeq) selected = c
+  }
+
+  const idsOf = (list) => list.map((x) => x.id)
+
+  async function removePicked() {
+    const list = writable
+    if (!list.length) return
+    if (!(await askConfirm(t('contacts.deleteMany', { n: list.length }), { danger: true, okLabel: t('contacts.delete') }))) return
+    runBulk(() => deleteContacts(idsOf(list)), 'contacts.deletedMany')
+  }
+
+  async function movePicked() {
+    const list = writable
+    const i = await askChoice(t('contacts.moveTo'), t('contacts.selected', { n: list.length }), targets.map((b) => b.name + (b.own ? '' : ` (${b.ownerName})`)), { okLabel: t('files.move') })
+    if (i >= 0) {
+      const to = targets[i].id
+      runBulk(() => moveContacts(idsOf(list), to), 'contacts.movedMany')
+    }
+  }
+
+  async function exportPicked() {
+    error = ''
+    try {
+      const url = URL.createObjectURL(await exportContacts(idsOf(pickedItems)))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'contacts.vcf'
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 60000)
+    } catch (err) {
+      error = errorText(err)
+    }
+  }
+
+  async function startMerge() {
+    if (await mayLeave()) merging = idsOf(writable)
+  }
+
+  async function merged(c) {
+    merging = null
+    unpick()
+    openSeq++
+    selected = c
+    mode = 'view'
+    await refresh()
+  }
+
   // Kontextmenü eines Kontakts (Rechtsklick, auf dem Handy langes Drücken) mit den Aktionen der
   // Anzeige: Bearbeiten und Löschen öffnen den Kontakt zuvor (sie wirken auf den angezeigten).
   let ctx = $state(null)
   function contactMenu(e, it) {
     e?.preventDefault()
-    const items = [{ icon: 'eye', label: t('files.open'), action: () => open(it) }]
+    if (picked.size > 1 && picked.has(it.id)) {
+      const title = t('contacts.selected', { n: picked.size })
+      ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : title, items: bulkMenu() }
+      return
+    }
+    const items = [
+      { icon: 'eye', label: t('files.open'), action: () => open(it) },
+      { icon: 'check-square', label: picked.has(it.id) ? t('select.none') : t('contacts.select'), action: () => pick(null, it) },
+    ]
     if (bookOf(it.addressBookId)?.canWrite) {
       items.push({ icon: 'edit', label: t('contacts.edit'), action: async () => { if (await open(it)) startEdit() } })
       items.push({ divider: true })
@@ -183,9 +323,26 @@
     ctx = { x: e ? e.clientX : null, y: e ? e.clientY : null, title: e ? '' : it.name, items }
   }
 
+  function bulkMenu() {
+    const out = []
+    if (writable.length > 1) out.push({ icon: 'merge', label: t('contacts.merge'), action: startMerge })
+    if (writable.length) out.push({ icon: 'tag', label: t('contacts.groups'), action: () => (grouping = true) })
+    if (writable.length && targets.length) out.push({ icon: 'move', label: t('files.move'), action: movePicked })
+    out.push({ icon: 'download', label: t('contacts.export'), action: exportPicked })
+    if (writable.length) out.push({ divider: true }, { icon: 'trash', label: t('files.delete'), danger: true, action: removePicked })
+    return out
+  }
+
   // Pfeil hoch und runter, Bild auf und ab (um die sichtbaren Zeilen), Pos1 und Ende gehen in der Liste von Kontakt zu Kontakt und zeigen ihn
   // an (nicht beim Bearbeiten, in Feldern, Dialogen und Menüs).
   function listKey(e) {
+    if (['Escape', 'Delete'].includes(e.key) && picked.size && !sub && !e.defaultPrevented) {
+      if (e.target?.closest?.('input:not([type="checkbox"]), textarea, select, [contenteditable]')) return
+      if (document.querySelector('[role="dialog"], [role="menu"]')) return
+      e.preventDefault()
+      e.key === 'Escape' ? unpick() : removePicked()
+      return
+    }
     if (!['ArrowDown', 'ArrowUp', ...jumpKeys].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return
     if (mode === 'edit' || mode === 'new') return
     const el = e.target
@@ -205,7 +362,11 @@
     els[j].focus({ preventScroll: true })
     revealItem(els, j)
     const it = sections.flatMap((x) => x.items).find((x) => x.id === ids[j])
-    if (it) open(it)
+    if (it && e.shiftKey) {
+      // Umschalt erweitert die Auswahl, ohne den Kontakt zu öffnen.
+      if (!anchor) anchor = i >= 0 ? ids[i] : it.id
+      pick(e, it)
+    } else if (it) open(it)
   }
 
   // Ein noch laufender Abruf darf ein Formular nicht wieder schließen (openSeq).
@@ -289,6 +450,7 @@
 
   let menuItems = $derived([
     { icon: 'contacts', label: t('contacts.books'), action: () => go('/contacts/books') },
+    ...(canWriteAny ? [{ icon: 'merge', label: t('contacts.duplicates'), action: () => go('/contacts/duplicates') }] : []),
     ...(canWriteAny ? [{ icon: 'upload', label: t('contacts.import'), action: () => importInput?.click() }] : []),
     ...(book ? [{ icon: 'download', label: t('contacts.export'), action: () => (location.href = exportUrl(book)) }] : []),
   ])
@@ -300,6 +462,17 @@
 </script>
 
 <svelte:window onkeydown={listKey} />
+
+{#snippet selActions()}
+  <SelectionBar label={t('contacts.selected', { n: picked.size })} onclear={unpick}>
+    {#if writable.length > 1}<button data-prio="1" disabled={busy} title={t('contacts.merge')} onclick={startMerge}><Icon name="merge" size={16} /><span class="lbl">{t('contacts.merge')}</span></button>{/if}
+    {#if writable.length}<button data-prio="3" disabled={busy} title={t('contacts.groups')} onclick={() => (grouping = true)}><Icon name="tag" size={16} /><span class="lbl">{t('contacts.groups')}</span></button>{/if}
+    {#if writable.length && targets.length}<button data-prio="4" disabled={busy} title={t('files.move')} onclick={movePicked}><Icon name="move" size={16} /><span class="lbl">{t('files.move')}</span></button>{/if}
+    <button data-prio="5" title={t('contacts.export')} onclick={exportPicked}><Icon name="download" size={16} /><span class="lbl">{t('contacts.export')}</span></button>
+    {#if writable.length}<button data-prio="2" class="danger-text" disabled={busy} title={t('files.delete')} onclick={removePicked}><Icon name="trash" size={16} /><span class="lbl">{t('files.delete')}</span></button>{/if}
+    {#if picked.size < order.length}<button data-prio="6" title={t('select.all')} onclick={() => (picked = new Set(idsOf(order)))}><Icon name="check-square" size={16} /><span class="lbl">{t('select.all')}</span></button>{/if}
+  </SelectionBar>
+{/snippet}
 
 <AppFrame {me} {onLogout} bind:drawer fitPhone>
   {#snippet sidebar()}
@@ -321,6 +494,7 @@
       {/if}
       <div class="section"></div>
       <a class="item" class:here={sub === 'books'} href="/contacts/books" onclick={(e) => { e.preventDefault(); go('/contacts/books') }}><Icon name="settings" size={18} /><span>{t('contacts.books')}</span></a>
+      {#if canWriteAny}<a class="item" class:here={sub === 'duplicates'} href="/contacts/duplicates" onclick={(e) => { e.preventDefault(); go('/contacts/duplicates') }}><Icon name="merge" size={18} /><span>{t('contacts.duplicates')}</span></a>{/if}
     </nav>
   {/snippet}
 
@@ -335,6 +509,8 @@
   <div class="card books-page">
     <BooksPage bind:this={booksPage} {books} onchange={async () => { await loadBooks(); await load() }} />
   </div>
+  {:else if sub === 'duplicates'}
+  <DuplicatesPage {books} onback={() => go('/contacts')} onchange={afterChange} />
   {:else}
   <!-- Titel: die gewählte Gruppe bzw. das gewählte Adressbuch, sonst "Alle Kontakte" wie in der Leiste. -->
   <PageBar icon={group ? 'tag' : 'contacts'} title={group || books.find((b) => b.id === book)?.name || t('contacts.all')} newLabel={t('contacts.new')} onnew={canWriteAny ? startNew : null}>
@@ -361,13 +537,16 @@
           {#each sections as s (s.letter)}
             <h3 id={'contacts-letter-' + s.letter} class="letter">{s.letter}</h3>
             {#each s.items as it (it.id)}
-              <button class="row" class:on={selected?.id === it.id} data-contact-key={it.id} onclick={() => open(it)} oncontextmenu={(e) => contactMenu(e, it)} use:longpress={() => contactMenu(null, it)}>
-                <span class="avatar">{#if it.hasPhoto}<img src={photoUrl(it)} alt="" loading="lazy" />{:else}{initials(it.name)}{/if}</span>
-                <span class="meta">
-                  <strong>{it.name}</strong>
-                  <span class="dim">{it.org || it.email || it.phone}</span>
-                </span>
-              </button>
+              <div class="row" class:on={selected?.id === it.id} class:sel={picked.has(it.id)}>
+                <SelectBox checked={picked.has(it.id)} label={t('select.item', { name: it.name })} onpick={(e) => pick(e, it)} />
+                <button class="open" data-contact-key={it.id} onclick={(e) => clickRow(e, it)} oncontextmenu={(e) => contactMenu(e, it)} use:longpress={() => contactMenu(null, it)}>
+                  <span class="avatar">{#if it.hasPhoto}<img src={photoUrl(it)} alt="" loading="lazy" />{:else}{initials(it.name)}{/if}</span>
+                  <span class="meta">
+                    <strong>{it.name}</strong>
+                    <span class="dim">{it.org || it.email || it.phone}</span>
+                  </span>
+                </button>
+              </div>
             {/each}
           {/each}
         </div>
@@ -408,6 +587,14 @@
   </div>
   {/if}
 </AppFrame>
+
+{#if merging}
+  <MergeDialog ids={merging} {books} onclose={() => (merging = null)} onmerged={merged} />
+{/if}
+
+{#if grouping}
+  <GroupsDialog items={writable} {groups} onclose={() => (grouping = false)} onsave={(add, remove) => { grouping = false; runBulk(() => changeGroups(idsOf(writable), add, remove), 'contacts.changedMany') }} />
+{/if}
 
 {#if ctx}
   <ContextMenu x={ctx.x} y={ctx.y} title={ctx.title} items={ctx.items} onclose={() => (ctx = null)} />
@@ -535,11 +722,19 @@
   }
 
   .row {
+    position: relative;
     display: flex;
     align-items: center;
+    padding-left: 12px;
+  }
+
+  .open {
+    display: flex;
+    flex: 1;
+    align-items: center;
     gap: 10px;
-    width: 100%;
-    padding: 8px 14px;
+    min-width: 0;
+    padding: 8px 14px 8px 12px;
     border: none;
     border-radius: 0;
     background: none;
@@ -551,7 +746,12 @@
     background: var(--surface-2);
   }
 
-  .row.on {
+  .open:hover {
+    background: none;
+  }
+
+  .row.on,
+  .row.sel {
     background: var(--accent-soft);
   }
 

@@ -65,6 +65,7 @@ describe('sub pages instead of dialogs', () => {
     expect(parseRoute('/overview/customize')).toEqual({ view: 'overview', sub: 'customize' })
     expect(parseRoute('/mail/accounts')).toEqual({ view: 'mail', query: '', sub: 'accounts' })
     expect(parseRoute('/contacts/books')).toEqual({ view: 'contacts', sub: 'books' })
+    expect(parseRoute('/contacts/duplicates')).toEqual({ view: 'contacts', sub: 'duplicates' })
     expect(parseRoute('/calendar/setup')).toEqual({ view: 'calendar', query: '', sub: 'setup' })
     expect(parseRoute('/mail/other')).toEqual({ view: 'notfound' })
     expect(parseRoute('/contacts/books/x')).toEqual({ view: 'notfound' })

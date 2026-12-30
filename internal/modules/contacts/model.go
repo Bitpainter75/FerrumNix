@@ -289,16 +289,21 @@ func (f Fields) Apply(c vcard.Card) error {
 		setDate(c, vcard.FieldAnniversary, ann)
 	}
 	if !slices.Equal(f.Groups, was.Groups) {
-		if field := c.Preferred(vcard.FieldCategories); field != nil && len(f.Groups) > 0 {
-			field.Value = strings.Join(f.Groups, ",")
-		} else if len(f.Groups) > 0 {
-			c.SetCategories(f.Groups)
-		} else {
-			delete(c, vcard.FieldCategories)
-		}
+		setGroups(c, f.Groups)
 	}
 	dropLabels(c, labels)
 	return nil
+}
+
+// setGroups ersetzt die Gruppen einer vCard.
+func setGroups(c vcard.Card, groups []string) {
+	if field := c.Preferred(vcard.FieldCategories); field != nil && len(groups) > 0 {
+		field.Value = strings.Join(groups, ",")
+	} else if len(groups) > 0 {
+		c.SetCategories(groups)
+	} else {
+		delete(c, vcard.FieldCategories)
+	}
 }
 
 // trim kürzt und säubert die Eingabe; leere Einträge und doppelte Gruppen fallen weg.

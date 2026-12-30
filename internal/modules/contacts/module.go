@@ -57,6 +57,9 @@ func (m *Module) Routes() http.Handler {
 	mux.HandleFunc("GET /people", m.handlePeople)
 	mux.HandleFunc("GET /contacts", m.handleList)
 	mux.HandleFunc("POST /contacts", m.handleCreate)
+	mux.HandleFunc("POST /contacts/bulk", m.handleBulk)
+	mux.HandleFunc("POST /contacts/merge/preview", m.handleMergePreview)
+	mux.HandleFunc("POST /contacts/merge", m.handleMerge)
 	mux.HandleFunc("GET /contacts/{id}", m.handleGet)
 	mux.HandleFunc("PUT /contacts/{id}", m.handleUpdate)
 	mux.HandleFunc("DELETE /contacts/{id}", m.handleDelete)
@@ -65,6 +68,10 @@ func (m *Module) Routes() http.Handler {
 	mux.HandleFunc("DELETE /contacts/{id}/photo", m.handlePhotoDelete)
 	mux.HandleFunc("POST /import", m.handleImport)
 	mux.HandleFunc("GET /export", m.handleExport)
+	mux.HandleFunc("POST /export", m.handleExportSelected)
+	mux.HandleFunc("GET /duplicates", m.handleDuplicates)
+	mux.HandleFunc("POST /duplicates/ignore", m.handleIgnore)
+	mux.HandleFunc("DELETE /duplicates/ignore", m.handleIgnoreReset)
 	mux.HandleFunc("GET /birthdays", m.handleBirthdays)
 	mux.HandleFunc("GET /suggest", m.handleSuggest)
 	return mux
@@ -317,6 +324,8 @@ type Summary struct {
 	HasPhoto bool   `json:"hasPhoto"`
 	Birthday string `json:"birthday"`
 	ETag     string `json:"etag"`
+	// Groups für die Gruppen einer Auswahl.
+	Groups []string `json:"groups"`
 }
 
 // Full ist ein Kontakt mit allen bekannten Feldern.
@@ -334,7 +343,7 @@ func firstLine(s string) string {
 
 func summaryOf(c Contact) Summary {
 	return Summary{ID: c.ID, BookID: c.BookID, Name: c.Name, SortKey: c.SortKey, Org: c.Org, Email: firstLine(c.Emails),
-		Phone: firstLine(c.Phones), HasPhoto: c.HasPhoto, Birthday: c.Birthday, ETag: c.ETag}
+		Phone: firstLine(c.Phones), HasPhoto: c.HasPhoto, Birthday: c.Birthday, ETag: c.ETag, Groups: cleanGroups(strings.Split(c.Groups, "\n"))}
 }
 
 func (m *Module) handleList(w http.ResponseWriter, r *http.Request) {

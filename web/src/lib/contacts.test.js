@@ -17,6 +17,9 @@ import {
   davUrls,
   uploadPhoto,
   saveContact,
+  rangeIds,
+  groupState,
+  groupChanges,
 } from './contacts.js'
 
 describe('contact form', () => {
@@ -164,5 +167,24 @@ describe('saveContact', () => {
     await expect(saveContact(known, { book: 1, fields: { given: 'A' }, photo: {} }, (k) => (known = k), s.calls)).rejects.toThrow('photo')
     await saveContact(known, { book: 1, fields: { given: 'B' }, photo: {} }, (k) => (known = k), s.calls)
     expect(s.log).toEqual(['update e0', 'photo 7', 'update e1', 'photo 7'])
+  })
+})
+
+describe('selection', () => {
+  it('takes a range in list order', () => {
+    expect(rangeIds([5, 3, 9, 1], 9, 5)).toEqual([5, 3, 9])
+    expect(rangeIds([5, 3], 7, 3)).toEqual([3])
+  })
+
+  it('counts the groups of a selection and reports only changes', () => {
+    const s = groupState([{ groups: ['Sport', 'familie'] }, { groups: ['Familie', 'FAMILIE'] }, {}])
+    expect(s).toEqual([{ name: 'familie', count: 2 }, { name: 'Sport', count: 1 }])
+    const rows = [
+      { name: 'a', before: 'some', now: 'some' },
+      { name: 'b', before: 'some', now: 'all' },
+      { name: 'c', before: 'all', now: 'none' },
+      { name: 'd', before: 'none', now: 'none' },
+    ]
+    expect(groupChanges(rows)).toEqual({ add: ['b'], remove: ['c'] })
   })
 })

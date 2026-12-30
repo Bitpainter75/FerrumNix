@@ -301,6 +301,20 @@ func derive(c *Contact, card vcard.Card) {
 // putCard speichert eine vCard unter href im Adressbuch (neu oder ersetzt). ifMatch leer heißt
 // ohne Prüfung, "*" nur Ersetzen; sonst muss das ETag stimmen. Die UID ist je Adressbuch eindeutig.
 func (m *Module) putCard(ctx context.Context, bookID int64, href string, card vcard.Card, ifMatch string, mustNotExist bool) (Contact, bool, error) {
+	tx, err := m.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Contact{}, false, err
+	}
+	defer tx.Rollback()
+	c, created, err := m.putCardTx(ctx, tx, bookID, href, card, ifMatch, mustNotExist)
+	if err != nil {
+		return Contact{}, false, err
+	}
+	return c, created, tx.Commit()
+}
+
+// putCardTx ist putCard innerhalb einer Transaktion.
+func (m *Module) putCardTx(ctx context.Context, tx *sql.Tx, bookID int64, href string, card vcard.Card, ifMatch string, mustNotExist bool) (Contact, bool, error) {
 	uid := strings.TrimSpace(card.Value(vcard.FieldUID))
 	if uid == "" {
 		uid = strings.TrimSuffix(href, ".vcf")
@@ -315,11 +329,6 @@ func (m *Module) putCard(ctx context.Context, bookID int64, href string, card vc
 	derive(&c, card)
 	note := card.Value(vcard.FieldNote)
 
-	tx, err := m.db.BeginTx(ctx, nil)
-	if err != nil {
-		return Contact{}, false, err
-	}
-	defer tx.Rollback()
 	var existingID int64
 	var existingETag string
 	err = tx.QueryRowContext(ctx, "SELECT id, etag FROM contacts WHERE addressbook_id = ? AND href = ?", bookID, href).Scan(&existingID, &existingETag)
@@ -365,7 +374,7 @@ birthday = ?, anniversary = ?, has_photo = ?, updated_at = ? WHERE id = ?`, appe
 	if _, err := tx.ExecContext(ctx, "UPDATE addressbooks SET ctag = ctag + 1 WHERE id = ?", bookID); err != nil {
 		return Contact{}, false, err
 	}
-	return c, created, tx.Commit()
+	return c, created, nil
 }
 
 func (m *Module) deleteContact(ctx context.Context, c Contact, ifMatch string) error {
@@ -377,13 +386,18 @@ func (m *Module) deleteContact(ctx context.Context, c Contact, ifMatch string) e
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, "DELETE FROM contacts WHERE id = ?", c.ID); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, "UPDATE addressbooks SET ctag = ctag + 1 WHERE id = ?", c.BookID); err != nil {
+	if err := deleteContactTx(ctx, tx, c); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+func deleteContactTx(ctx context.Context, tx *sql.Tx, c Contact) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM contacts WHERE id = ?", c.ID); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE addressbooks SET ctag = ctag + 1 WHERE id = ?", c.BookID)
+	return err
 }
 
 // moveContact verschiebt einen Kontakt in ein anderes Adressbuch (gleiche UID dort: Konflikt).
@@ -393,6 +407,13 @@ func (m *Module) moveContact(ctx context.Context, c Contact, toBook int64) error
 		return err
 	}
 	defer tx.Rollback()
+	if err := moveContactTx(ctx, tx, c, toBook); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func moveContactTx(ctx context.Context, tx *sql.Tx, c Contact, toBook int64) error {
 	var n int
 	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM contacts WHERE addressbook_id = ? AND (uid = ? OR href = ?)", toBook, c.UID, c.Href).Scan(&n); err != nil {
 		return err
@@ -403,10 +424,8 @@ func (m *Module) moveContact(ctx context.Context, c Contact, toBook int64) error
 	if _, err := tx.ExecContext(ctx, "UPDATE contacts SET addressbook_id = ? WHERE id = ?", toBook, c.ID); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE addressbooks SET ctag = ctag + 1 WHERE id IN (?, ?)", c.BookID, toBook); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err := tx.ExecContext(ctx, "UPDATE addressbooks SET ctag = ctag + 1 WHERE id IN (?, ?)", c.BookID, toBook)
+	return err
 }
 
 // ftsQuery macht aus der Eingabe eine FTS5-Abfrage mit Präfixsuche; jedes Wort in

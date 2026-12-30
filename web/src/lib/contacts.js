@@ -50,6 +50,61 @@ async function sendRaw(method, path, body, type, fetchImpl = globalThis.fetch) {
 export const uploadPhoto = (id, file, fetchImpl) => sendRaw('PUT', `${base}/contacts/${id}/photo`, file, file.type || 'application/octet-stream', fetchImpl)
 export const importVCards = (book, file, fetchImpl) => sendRaw('POST', `${base}/import?book=${book}`, file, 'text/vcard', fetchImpl)
 
+// --- Mehrere Kontakte ---
+
+// Aktion auf allen genannten Kontakten; Antwort {done, errors: [{id, name, error}]}.
+const bulk = (ids, body) => api('POST', `${base}/contacts/bulk`, { ids, ...body })
+export const deleteContacts = (ids) => bulk(ids, { action: 'delete' })
+export const moveContacts = (ids, addressBookId) => bulk(ids, { action: 'move', addressBookId })
+export const changeGroups = (ids, add, remove) => bulk(ids, { action: 'groups', add, remove })
+
+// exportContacts holt die genannten Kontakte als eine vCard-Datei (Blob).
+export async function exportContacts(ids, fetchImpl = globalThis.fetch) {
+  const res = await fetchImpl(`/api${base}/export`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'X-FerrumNix': '1', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids }),
+  })
+  if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => null))?.error)
+  return res.blob()
+}
+
+// Zusammenführen: { ids, keep, pick: {Angabe: Kontakt}, etags: {Kontakt: etag} }.
+export const previewMerge = (req) => api('POST', `${base}/contacts/merge/preview`, req)
+export const mergeContacts = (req) => api('POST', `${base}/contacts/merge`, req)
+export const etagsOf = (items) => Object.fromEntries(items.map((it) => [it.id, it.etag]))
+
+export const listDuplicates = () => get(`${base}/duplicates`)
+export const ignoreDuplicates = (ids) => api('POST', `${base}/duplicates/ignore`, { ids })
+export const resetIgnored = () => api('DELETE', `${base}/duplicates/ignore`)
+
+// rangeIds: die Nummern von from bis to in der Reihenfolge der Liste (ohne from nur to).
+export function rangeIds(ids, from, to) {
+  const a = ids.indexOf(from)
+  const b = ids.indexOf(to)
+  if (a < 0 || b < 0) return [to]
+  return ids.slice(Math.min(a, b), Math.max(a, b) + 1)
+}
+
+// groupState: die Gruppen einer Auswahl mit der Zahl der Kontakte, ohne Groß/Klein.
+export function groupState(items) {
+  const found = new Map()
+  for (const it of items) {
+    for (const g of new Set((it.groups || []).map((x) => x.toLowerCase()))) {
+      if (!found.has(g)) found.set(g, { name: it.groups.find((x) => x.toLowerCase() === g), count: 0 })
+      found.get(g).count++
+    }
+  }
+  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+// groupChanges: rows [{name, before, now}] mit all, some oder none; nur Geändertes zählt.
+export function groupChanges(rows) {
+  const to = (v) => rows.filter((r) => r.now === v && r.before !== v).map((r) => r.name)
+  return { add: to('all'), remove: to('none') }
+}
+
 // App-Kennwörter für DAV-Programme (Kontomenü "Geräte und App-Kennwörter").
 export const listAppPasswords = () => get('/me/app-passwords')
 export const createAppPassword = (name, password) => api('POST', '/me/app-passwords', { name, password })

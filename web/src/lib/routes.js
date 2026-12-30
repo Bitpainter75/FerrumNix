@@ -11,7 +11,7 @@
 //   "/m/<id>/..." ergibt { view: 'module', id, rest }
 //   "/account/<seite>" ergibt { view: 'account', page } (Konto: Erscheinungsbild, Geräte usw.)
 //   Unterseiten eines Abschnitts (statt Dialogen aus dessen Leiste oder Menü) tragen sub:
-//   "/overview/customize", "/mail/accounts", "/contacts/books", "/calendar/setup",
+//   "/overview/customize", "/mail/accounts", "/contacts/books", "/contacts/duplicates", "/calendar/setup",
 //   "/shopping/products", "/shopping/household"; andere
 //   Namen ergeben notfound
 //   "/wiki/<n>/<pfad>" ergibt { view: 'wiki', id: n, page: pfad } (Wiki-Ansicht); "?tab=publish"
@@ -26,7 +26,7 @@
 // Seite selbst auswertet.
 const subPages = {
   overview: ['customize'],
-  contacts: ['books'],
+  contacts: ['books', 'duplicates'],
   mail: ['accounts'],
   calendar: ['setup'],
   shopping: ['products', 'household'],
