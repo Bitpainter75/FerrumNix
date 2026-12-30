@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.28
 
 - Shopping list: only the circle ticks an entry off. A tap on the name or picture opens the entry instead. On tiles the circle is in the top right corner.
 - Shopping list: nutrition facts, allergens and ingredients are shown right in the entry. Products created by hand can get them too: scan or type the barcode at the product, or use "Look up details online". Your own details stay, only gaps are filled.
