@@ -313,14 +313,16 @@
     <div class="ahead">
       <span class="acover"><CoverArt track={{ source: 'lyrion', server: server.id, coverId: a.coverId }} size={512} sizes="min(240px, 60vw)" /></span>
       <div class="ainfo">
-        <h2>{a.title}</h2>
-        <p class="artist"><MusicLink href={artistLink({ ...a, source: 'lyrion', server: server.id }, 'album').href} text={a.artist || ''} title={t('music.showArtist', { name: a.artist })} /></p>
-        <p class="dim">{[a.year || '', t('music.tracksCount', { n: album.tracks.length }), formatTime(albumTotal), server.name].filter(Boolean).join(' · ')}</p>
+        <div class="atext">
+          <h2>{a.title}</h2>
+          <p class="artist"><MusicLink href={artistLink({ ...a, source: 'lyrion', server: server.id }, 'album').href} text={a.artist || ''} title={t('music.showArtist', { name: a.artist })} /></p>
+          <p class="dim">{[a.year || '', t('music.tracksCount', { n: album.tracks.length }), formatTime(albumTotal), server.name].filter(Boolean).join(' · ')}</p>
+        </div>
         <div class="abtns">
-          <button class="accent" onclick={() => play(a.id, 0)}><Icon name="play" size={16} /> {onDevice ? t('lyrion.playOnDevice', { name: player.remote.name }) : t('music.playAll')}</button>
-          <button onclick={() => play(a.id, 0, true)}><Icon name="shuffle" size={16} /> {t('music.shufflePlay')}</button>
-          <button onclick={() => queueAlbum(a.id)}><Icon name="queue-music" size={16} /> {t('music.addQueue')}</button>
-          <button class:on={a.favorite} onclick={() => toggleFav(a)}><Icon name="star" weight={a.favorite ? 'fill' : 'regular'} size={16} /> {a.favorite ? t('lyrion.unfavorite') : t('lyrion.favorite')}</button>
+          <button class="accent" onclick={() => play(a.id, 0)}><Icon name="play" size={16} /> <span class="bl">{onDevice ? t('lyrion.playOnDevice', { name: player.remote.name }) : t('music.playAll')}</span></button>
+          <button onclick={() => play(a.id, 0, true)}><Icon name="shuffle" size={16} /> <span class="bl">{t('music.shufflePlay')}</span></button>
+          <button class="icononly" title={t('music.addQueue')} aria-label={t('music.addQueue')} onclick={() => queueAlbum(a.id)}><Icon name="queue-music" size={16} /> <span class="bl">{t('music.addQueue')}</span></button>
+          <button class="icononly" class:on={a.favorite} title={a.favorite ? t('lyrion.unfavorite') : t('lyrion.favorite')} aria-label={a.favorite ? t('lyrion.unfavorite') : t('lyrion.favorite')} onclick={() => toggleFav(a)}><Icon name="star" weight={a.favorite ? 'fill' : 'regular'} size={16} /> <span class="bl">{a.favorite ? t('lyrion.unfavorite') : t('lyrion.favorite')}</span></button>
         </div>
       </div>
     </div>
@@ -521,6 +523,13 @@
     font-size: 1.05rem;
   }
 
+  .atext {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
   .abtns {
     display: flex;
     flex-wrap: wrap;
@@ -615,12 +624,79 @@
   }
 
   @media (max-width: 700px) {
+    /* Kopf des Albums: Cover links, Angaben daneben, die Knöpfe als eine Zeile darunter. */
+    .ahead {
+      display: grid;
+      grid-template-columns: min(132px, 36vw) minmax(0, 1fr);
+      align-items: center;
+      gap: 14px;
+    }
+
+    .acover {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1;
+    }
+
+    .ainfo {
+      display: contents;
+    }
+
+    .atext h2 {
+      font-size: 1.15rem;
+      overflow-wrap: anywhere;
+    }
+
+    .atext p {
+      margin: 0;
+    }
+
+    .abtns {
+      grid-column: 1 / -1;
+      flex-wrap: nowrap;
+      gap: 8px;
+      margin-top: 0;
+    }
+
+    .abtns button {
+      flex: 1 1 auto;
+      justify-content: center;
+      min-width: 0;
+      min-height: 44px;
+      padding: 0 12px;
+    }
+
+    .bl {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .abtns .icononly {
+      flex: 0 0 44px;
+      padding: 0;
+    }
+
+    .icononly .bl {
+      display: none;
+    }
+
     .tech {
       display: none;
     }
 
     .trow {
       grid-template-columns: 30px minmax(0, 1fr) 50px 30px;
+    }
+  }
+
+  /* Sehr schmale Geräte: die Wörter statt der Symbole. */
+  @media (max-width: 360px) {
+    .abtns button:not(.icononly) {
+      padding: 0 6px;
+    }
+
+    .abtns button:not(.icononly) :global(svg) {
+      display: none;
     }
   }
 </style>

@@ -47,7 +47,7 @@ export function playAllItems(play) {
 // albumMenuItems: Menü für ein Album {area, dir, title}. tracks() liefert die Titel (bei Kacheln
 // erst beim Klick geladen). extra: addToList, toggle (Gruppe auf- oder zuklappen), remove
 // (Album aus der Warteschlange), open (Album öffnen), queued (Album steht in der Warteschlange,
-// dann kein "Zur Warteschlange").
+// dann kein "Zur Warteschlange"), offline {marked, busy, toggle} (offline verfügbar machen).
 export function albumMenuItems(album, tracks, extra = {}) {
   const local = album.source !== 'lyrion' && !!album.area
   const run = (fn) => async () => fn(await tracks())
@@ -62,6 +62,7 @@ export function albumMenuItems(album, tracks, extra = {}) {
   const more = [{ icon: 'shuffle', label: t('music.shufflePlay'), action: () => playLoaded(tracks, 0, { shuffle: true }) }]
   if (!extra.queued) more.push({ icon: 'queue-music', label: t('music.addQueue'), action: run((l) => enqueue(l)) })
   if (extra.addToList && local) more.push({ icon: 'plus', label: t('music.addList'), action: run((l) => extra.addToList(storageTracks(l))) })
+  if (extra.offline) more.push({ icon: 'download', label: extra.offline.marked ? t('offline.unmark') : t('offline.mark'), disabled: extra.offline.busy, action: extra.offline.toggle })
   if (extra.open) more.push({ icon: 'disc', label: t('music.menu.openAlbum'), action: extra.open })
   if (local) {
     more.push(

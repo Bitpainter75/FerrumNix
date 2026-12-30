@@ -9,6 +9,7 @@
 - Overview: a "Shopping list" tile shows all lists with open entries. Tick them off with the circle, tap a name to open the entry, and add what is missing right there, also without a connection. Switch it on under "Customize".
 - Share links: a link to a folder can now accept files ("Allow uploads"). People without an account add new files on the shared page, by button or by dragging; they cannot change, replace or delete anything. You set how much may arrive in total (1 GB by default), see the usage under "My shares", and get a notification when files have arrived.
 - Music on the phone: lists of tracks fit the screen, with title and artist below each other, and the column headings match the rows. The list was too wide before, which also made the player bar stick out past the screen, for example after turning the phone.
+- Music on the phone: the head of an album is compact. Title and rating stand beside the cover, and below them one row with "Play", "Shuffle", the queue and a menu with everything else, so the tracks start right away. Track names get the full width, with the stars below them. Playlists and albums from Lyrion got the same row.
 - Installed app on Android: the logo is larger, and the area behind it takes the color of the logo's own edge instead of black. This also applies to your own logo.
 - Documents on the phone: in the dialogs for selected documents, the list of correspondents stays visible when the on-screen keyboard opens. It stayed behind the keyboard before. The same goes for other fields with a suggestion list in a dialog.
 

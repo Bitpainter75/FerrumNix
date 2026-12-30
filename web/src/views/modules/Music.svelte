@@ -612,11 +612,13 @@
   function albumHeadMenu(e) {
     e?.preventDefault?.()
     const a = album.album
+    const item = offlineItem(a)
+    const offline = canOffline ? { marked: isMarked(item), busy: isLoading(item), toggle: () => toggleMark(item) } : null
     ctx = {
       x: e ? e.clientX : null,
       y: e ? e.clientY : null,
       title: a.title,
-      items: albumMenuItems(a, async () => albumTracks(), { addToList, play: () => playAlbum(0) }),
+      items: albumMenuItems(a, async () => albumTracks(), { addToList, play: () => playAlbum(0), offline }),
     }
   }
 
@@ -793,7 +795,7 @@
       y: e ? e.clientY : null,
       title: e ? '' : l.name,
       items: [
-        { icon: 'eye', label: t('files.open'), action: () => openList(l.id) },
+        ...(list?.id === l.id ? [] : [{ icon: 'eye', label: t('files.open'), action: () => openList(l.id) }]),
         { icon: 'play', label: t('music.playAll'), disabled: empty, action: () => playList(listTracks(l), 0) },
         { icon: 'shuffle', label: t('music.shufflePlay'), disabled: empty, action: () => playList(listTracks(l), 0, { shuffle: true }) },
         { divider: true },
@@ -1016,26 +1018,29 @@
     <section class="albumview">
       <div class="ahead">
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <span class="acover" oncontextmenu={albumHeadMenu} use:longpress={() => albumHeadMenu(null)}><CoverArt area={a.area} dir={a.dir} size={512} sizes="(max-width: 700px) 160px, 220px" /></span>
+        <span class="acover" oncontextmenu={albumHeadMenu} use:longpress={() => albumHeadMenu(null)}><CoverArt area={a.area} dir={a.dir} size={512} sizes="(max-width: 700px) 132px, 220px" /></span>
         <div class="ainfo">
-          <h2>{a.title}</h2>
-          <span class="artist"><MusicLink href={artistLink(a, 'album').href} text={a.artist || ''} title={t('music.showArtist', { name: a.artist })} /></span>
-          <p class="dim">{[a.year, t('music.tracksCount', { n: (album.tracks || []).length }), formatTime(albumTotal), a.plays ? t('music.playsCount', { n: a.plays }) : ''].filter(Boolean).join(' · ')}</p>
-          <Rating rating={a.rating || 0} favorite={!!a.favorite} size={18} onrate={(n) => rateAlbum({ rating: n })} onfav={(v) => rateAlbum({ favorite: v })} />
+          <div class="atext">
+            <h2>{a.title}</h2>
+            <span class="artist"><MusicLink href={artistLink(a, 'album').href} text={a.artist || ''} title={t('music.showArtist', { name: a.artist })} /></span>
+            <p class="dim">{[a.year, t('music.tracksCount', { n: (album.tracks || []).length }), formatTime(albumTotal), a.plays ? t('music.playsCount', { n: a.plays }) : ''].filter(Boolean).join(' · ')}</p>
+            <Rating rating={a.rating || 0} favorite={!!a.favorite} size={18} onrate={(n) => rateAlbum({ rating: n })} onfav={(v) => rateAlbum({ favorite: v })} />
+          </div>
+          <!-- Auf dem Handy eine Zeile unter Cover und Angaben: was .wideonly trägt, steht dort nur im Menü. -->
           <div class="abtns">
-            <button class="accent" onclick={() => playAlbum(0)}><Icon name="play" size={16} /> {t('music.playAll')}</button>
-            <button onclick={() => playAlbum(0, true)}><Icon name="shuffle" size={16} /> {t('music.shufflePlay')}</button>
-            <button onclick={() => enqueue(albumTracks())}><Icon name="queue-music" size={16} /> {t('music.addQueue')}</button>
-            <button onclick={() => addToList(albumTracks())}><Icon name="plus" size={16} /> {t('music.addList')}</button>
+            <button class="accent" onclick={() => playAlbum(0)}><Icon name="play" size={16} /> <span class="bl">{t('music.playAll')}</span></button>
+            <button onclick={() => playAlbum(0, true)}><Icon name="shuffle" size={16} /> <span class="bl">{t('music.shufflePlay')}</span></button>
+            <button class="icononly" title={t('music.addQueue')} aria-label={t('music.addQueue')} onclick={() => enqueue(albumTracks())}><Icon name="queue-music" size={16} /> <span class="bl">{t('music.addQueue')}</span></button>
+            <button class="wideonly" onclick={() => addToList(albumTracks())}><Icon name="plus" size={16} /> {t('music.addList')}</button>
             {#if canOffline}
-              <button class:on={isMarked(offlineItem(a))} disabled={isLoading(offlineItem(a))} onclick={() => toggleMark(offlineItem(a))}>
+              <button class="wideonly" class:on={isMarked(offlineItem(a))} disabled={isLoading(offlineItem(a))} onclick={() => toggleMark(offlineItem(a))}>
                 <Icon name="download" size={16} /> {isMarked(offlineItem(a)) ? t('offline.unmark') : t('offline.mark')}
               </button>
             {/if}
-            <button onclick={() => navigate(routeFor(a.area, a.dir))}><Icon name="folder" size={16} /> {t('files.showInFolder')}</button>
-            <button onclick={() => openTags({ tracks: asel.size ? album.tracks.filter((x) => asel.has(x.path)) : album.tracks })}><Icon name="tag" size={16} /> {t('music.menu.tags')}</button>
-            <button onclick={() => openConvert({ items: asel.size ? album.tracks.filter((x) => asel.has(x.path)) : album.tracks })}><Icon name="convert" size={16} /> {asel.size ? t('music.menu.convert') : t('music.menu.convertAlbum')}</button>
-            <button title={t('music.menu.more')} aria-label={t('music.menu.more')} onclick={albumHeadMenu}><Icon name="more" size={16} /></button>
+            <button class="wideonly" onclick={() => navigate(routeFor(a.area, a.dir))}><Icon name="folder" size={16} /> {t('files.showInFolder')}</button>
+            <button class="wideonly" onclick={() => openTags({ tracks: asel.size ? album.tracks.filter((x) => asel.has(x.path)) : album.tracks })}><Icon name="tag" size={16} /> {t('music.menu.tags')}</button>
+            <button class="wideonly" onclick={() => openConvert({ items: asel.size ? album.tracks.filter((x) => asel.has(x.path)) : album.tracks })}><Icon name="convert" size={16} /> {asel.size ? t('music.menu.convert') : t('music.menu.convertAlbum')}</button>
+            <button class="icononly" title={t('music.menu.more')} aria-label={t('music.menu.more')} onclick={albumHeadMenu}><Icon name="more" size={16} /></button>
           </div>
         </div>
       </div>
@@ -1043,7 +1048,7 @@
         {#each album.tracks as tr, i (tr.path)}
           {@const live = infoOf(tr) || tr}
           {#if albumDiscs[i]}<div class="disc dim">{t('music.discN', { n: albumDiscs[i] })}</div>{/if}
-          <div class="trow" role="listitem" class:off={off.has(tr.path)} class:sel={asel.has(tr.path)} oncontextmenu={(e) => albumTrackMenu(e, i)} use:longpress={() => albumTrackMenu(null, i)}>
+          <div class="trow atrow" role="listitem" class:off={off.has(tr.path)} class:sel={asel.has(tr.path)} oncontextmenu={(e) => albumTrackMenu(e, i)} use:longpress={() => albumTrackMenu(null, i)}>
             <input type="checkbox" checked={!off.has(tr.path)} onchange={() => toggleOff(tr.path)} aria-label={t('music.enabled')} />
             <span class="no dim">{tr.track || i + 1}</span>
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -1053,7 +1058,7 @@
             </span>
             <span class="tech dim small">{[tr.codec ? String(tr.codec).toUpperCase() : '', tr.sampleRate ? Math.round(tr.sampleRate / 100) / 10 + ' kHz' : '', tr.bitDepth ? tr.bitDepth + ' bit' : ''].filter(Boolean).join(' · ')}</span>
             <span class="dur dim">{formatTime(tr.duration)}</span>
-            <Rating rating={live.rating || 0} favorite={!!live.favorite} onrate={(n) => rateTrack(tr, { rating: n })} onfav={(v) => rateTrack(tr, { favorite: v })} />
+            <span class="trate"><Rating rating={live.rating || 0} favorite={!!live.favorite} onrate={(n) => rateTrack(tr, { rating: n })} onfav={(v) => rateTrack(tr, { favorite: v })} /></span>
             <button class="ib" title={t('music.addQueue')} aria-label={t('music.addQueue')} onclick={() => enqueue([tr])}><Icon name="plus" size={14} /></button>
           </div>
         {/each}
@@ -1064,9 +1069,10 @@
       <div class="lhead">
         <button class="accent" disabled={!(list.items || []).length} onclick={() => playList(listTracks(list), 0)}><Icon name="play" size={16} /> {t('music.playAll')}</button>
         <button disabled={!(list.items || []).length} onclick={() => playList(listTracks(list), 0, { shuffle: true })}><Icon name="shuffle" size={16} /> {t('music.shufflePlay')}</button>
-        <button onclick={() => renameList()}>{t('music.rename')}</button>
-        <a class="button" href={playlistExportUrl(list.id)} download>{t('music.export')}</a>
-        <button class="danger-text" onclick={() => removeList()}>{t('music.deleteList')}</button>
+        <button class="wideonly" onclick={() => renameList()}>{t('music.rename')}</button>
+        <a class="button wideonly" href={playlistExportUrl(list.id)} download>{t('music.export')}</a>
+        <button class="danger-text wideonly" onclick={() => removeList()}>{t('music.deleteList')}</button>
+        <button class="icononly phoneonly" title={t('music.menu.more')} aria-label={t('music.menu.more')} onclick={(e) => playlistMenu(e, list)}><Icon name="more" size={16} /></button>
       </div>
       <div class="tracks" use:listnav={rowNav}>
         {#each list.items || [] as it, i (it.area + ':' + it.path + ':' + i)}
@@ -1522,6 +1528,21 @@
     white-space: nowrap;
   }
 
+  .trate {
+    display: inline-flex;
+  }
+
+  .phoneonly {
+    display: none;
+  }
+
+  .atext {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
   .abtns button.on {
     color: var(--accent);
     border-color: var(--accent);
@@ -1704,9 +1725,126 @@
       display: none;
     }
 
+    /* Kopf des Albums: Cover links, Angaben daneben, die Knöpfe als eine Zeile darunter. */
+    .ahead {
+      display: grid;
+      grid-template-columns: min(132px, 36vw) minmax(0, 1fr);
+      align-items: center;
+      gap: 14px;
+    }
+
     .acover {
-      width: 160px;
-      height: 160px;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1;
+    }
+
+    .ainfo {
+      display: contents;
+    }
+
+    .atext h2 {
+      font-size: 1.15rem;
+      overflow-wrap: anywhere;
+    }
+
+    .atext p {
+      margin: 0;
+    }
+
+    .abtns {
+      grid-column: 1 / -1;
+      flex-wrap: nowrap;
+      gap: 8px;
+      margin-top: 0;
+    }
+
+    .abtns button {
+      flex: 1 1 auto;
+      justify-content: center;
+      min-width: 0;
+      min-height: 44px;
+      padding: 0 12px;
+    }
+
+    .bl {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .abtns .icononly {
+      flex: 0 0 44px;
+      padding: 0;
+    }
+
+    .icononly .bl,
+    .abtns .wideonly,
+    .lhead .wideonly {
+      display: none;
+    }
+
+    /* Titel des Albums in zwei Zeilen: der Name bekommt die Breite, Interpret und Sterne stehen darunter. */
+    .atrow {
+      display: grid;
+      grid-template-columns: auto auto minmax(0, 1fr) auto 44px 28px;
+      grid-template-areas: 'check no title title dur act' 'check no artist rate rate act';
+      gap: 0 8px;
+      padding: 4px 0;
+    }
+
+    .atrow input {
+      grid-area: check;
+    }
+
+    .atrow .no {
+      grid-area: no;
+      width: 22px;
+    }
+
+    .atrow .tcell {
+      display: contents;
+    }
+
+    .atrow .tname {
+      grid-area: title;
+      padding: 4px 0;
+    }
+
+    .atrow .ta {
+      grid-area: artist;
+    }
+
+    .atrow .dur {
+      grid-area: dur;
+      width: auto;
+    }
+
+    .atrow .trate {
+      grid-area: rate;
+      justify-self: end;
+    }
+
+    .atrow .ib {
+      grid-area: act;
+      justify-content: center;
+    }
+
+    .lhead .phoneonly {
+      display: inline-flex;
+      justify-content: center;
+      width: 44px;
+      padding-inline: 0;
+    }
+  }
+
+  /* Sehr schmale Geräte: die Wörter statt der Symbole. */
+  @media (max-width: 360px) {
+    .abtns button:not(.icononly) {
+      padding: 0 6px;
+    }
+
+    .abtns button:not(.icononly) :global(svg) {
+      display: none;
     }
   }
 
