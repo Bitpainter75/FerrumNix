@@ -188,12 +188,15 @@
   })
   onMount(() => () => void leaveWatches(leave))
 
+  // Am Rechner steht das Detail neben der Liste, sie bleibt also stehen; auf dem Handy ist es eine Seite.
+  const beside = () => window.matchMedia('(min-width: 901px)').matches
+
   function open(w) {
-    navigate(watchPath(w.id), { keep: true })
+    navigate(watchPath(w.id), { keep: true, stay: beside() })
   }
 
   function closeDetail() {
-    navigate(watchPath(), { keep: true })
+    navigate(watchPath(), { keep: true, stay: beside(), back: true })
   }
 
   function setFilter(f) {

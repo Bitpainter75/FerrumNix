@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A new page starts at the top. Opening an album, a folder, an artist or another section from far down in a list kept the scroll position before, which on the phone ended at the bottom of the new page. Going back returns to the place in the list you came from, and reloading keeps it too.
+
 ## 0.9.28
 
 - Shopping list: only the circle ticks an entry off. A tap on the name or picture opens the entry instead. On tiles the circle is in the top right corner.

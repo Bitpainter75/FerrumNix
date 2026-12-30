@@ -4,10 +4,13 @@
 import { tick } from 'svelte'
 import { parseRoute } from './routes.js'
 import { afterHistory } from './backlayer.js'
+import { createScrollMemory } from './scrollmemory.js'
 import { hasUnsaved, holdPop, leaveGuards, mayLeave } from './leaveguard.js'
 
 // lastPath: die Adresse, zu der current gehört.
 let lastPath = typeof location === 'undefined' ? '/' : location.pathname + location.search
+const scroll = typeof window === 'undefined' ? null : createScrollMemory(window)
+scroll?.start()
 let current = $state(parseRoute(typeof location === 'undefined' ? '/' : location.pathname + location.search))
 
 export const route = {
@@ -35,6 +38,8 @@ export const arrival = {
 // Bereich), damit die Zurück-Taste nicht wieder auf der Weiterleitung landet; die Art der Ankunft
 // bleibt. menu: aus der Navigation. keep: Wechsel innerhalb eines Bereichs, der seine Filter selbst
 // führt. Ohne Angabe ist es ein gezielter Link und zeigt sein Ziel ohne gemerkte Filter.
+// Eine neue Adresse beginnt oben (lib/scrollmemory.js), außer mit stay (die Liste bleibt stehen, nur
+// eine Leiste daneben wechselt) oder back (eigener Zurück-Knopf: an die zuletzt gesehene Stelle).
 // Ungespeicherte Eingaben (lib/leaveguard.js) fragt navigate vorher ab, außer bei replace.
 export function navigate(path, opts = {}) {
   if (opts.replace) return change(path, opts)
@@ -51,13 +56,16 @@ async function settled(fn) {
   afterHistory(fn)
 }
 
-function change(path, { replace = false, menu = false, keep = false }) {
+function change(path, { replace = false, menu = false, keep = false, stay = false, back = false }) {
   // Schließt eine Ebene gerade (lib/backlayer.js), erst nach ihrem Zurückgehen, sonst nähme es den
   // neuen Eintrag wieder weg.
   afterHistory(() => {
     if (location.pathname + location.search !== path) {
-      if (replace) history.replaceState(null, '', path)
-      else history.pushState(null, '', path)
+      if (replace) history.replaceState(scroll.state(), '', path)
+      else {
+        history.pushState(scroll.leave(lastPath), '', path)
+        scroll.arrive(path, { stay, back })
+      }
     }
     lastPath = path
     if (!replace) arrivedBy = { seq: arrivedBy.seq + 1, kind: menu ? 'menu' : keep ? 'keep' : 'link' }
@@ -71,7 +79,8 @@ if (typeof window !== 'undefined') {
     // Seite nicht und soll sie auch nicht neu laden.
     const now = location.pathname + location.search
     if (now === lastPath) return
-    if (holdPop(history, lastPath, settled)) return
+    if (holdPop(history, lastPath, settled)) return history.replaceState(scroll.state(), '')
+    scroll.pop(lastPath)
     lastPath = now
     arrivedBy = { seq: arrivedBy.seq + 1, kind: 'pop' }
     current = parseRoute(now)

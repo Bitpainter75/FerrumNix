@@ -61,7 +61,7 @@ export function openTagPrefs() {
 // taskBack führt von Tag-Editor oder Konverter dorthin zurück, wo sie geöffnet wurden.
 export function taskBack(kind) {
   const from = musicTask[kind]?.from
-  navigate(from && !from.includes('tab=' + kind) ? from : '/music', keep)
+  navigate(from && !from.includes('tab=' + kind) ? from : '/music', { ...keep, back: true })
 }
 
 // musicChanged sagt offenen Seiten, dass sich Dateien geändert haben (nach dem Schreiben).
