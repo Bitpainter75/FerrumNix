@@ -6,13 +6,16 @@
   // genau ein Element zeichnen. Alle Zeilen gelten als gleich hoch: das höchste gezeichnete
   // Element bestimmt die Höhe aller Zeilen. Gerollt werden darf das Fenster oder ein Vorfahr
   // mit eigenem Rollbereich.
-  import { untrack } from 'svelte'
+  // Lücken (undefined, lib/sparsepager.js) zeichnet es als leere Fläche; onrange(von, bis) meldet
+  // den gezeichneten Bereich, damit die Seite ihn nachlädt. marks: Sprungleiste (JumpList).
+  import { tick, untrack } from 'svelte'
+  import JumpList from './JumpList.svelte'
   import { gridColumns, windowRows, scrollRoot } from '../lib/paging.js'
 
-  let { items = [], key = (x, i) => i, minWidth = 0, gap = 0, rowGap = 0, overscan = 4, estimate = 220, class: cls = '', item } = $props()
+  let { items = [], key = (x, i) => i, minWidth = 0, gap = 0, rowGap = 0, overscan = 4, estimate = 220, class: cls = '', marks = null, onrange = null, item } = $props()
 
   let el = $state()
-  let width = $state(0)
+  let width = $state(0) // samt Sprungleiste
   let rowH = $state(0) // gemessene Höhe einer Zeile samt rowGap
   let range = $state({ start: 0, end: 0 })
 
@@ -23,6 +26,22 @@
   let endRow = $derived(Math.min(Math.max(range.end, startRow), rows))
   let first = $derived(startRow * cols)
   let slice = $derived(items.slice(first, Math.min(endRow * cols, items.length)))
+  // Schlüssel der gezeichneten Einträge. Hat sich die Liste auf dem Server zwischen zwei Seiten
+  // verschoben, kann einer doppelt vorkommen; daran bräche Svelte ab.
+  let keys = $derived.by(() => {
+    const seen = new Set()
+    return Array.from(slice, (it, i) => {
+      let k = it === undefined ? 'gap:' + (first + i) : key(it, first + i)
+      if (seen.has(k)) k = k + '#' + (first + i)
+      seen.add(k)
+      return k
+    })
+  })
+  $effect(() => {
+    const a = first
+    const b = first + slice.length
+    if (b > a) untrack(() => onrange?.(a, b))
+  })
   let padTop = $derived(startRow * h)
   let padBottom = $derived(Math.max(0, (rows - endRow) * h))
 
@@ -49,12 +68,8 @@
     const target = root || window
     target.addEventListener('scroll', schedule, { passive: true })
     window.addEventListener('resize', schedule)
-    const ro = new ResizeObserver(() => {
-      width = el.clientWidth
-      schedule()
-    })
+    const ro = new ResizeObserver(schedule)
     ro.observe(el)
-    width = el.clientWidth
     schedule()
     return () => {
       target.removeEventListener('scroll', schedule)
@@ -74,38 +89,67 @@
   })
 
   // Zeilenhöhe: das höchste gezeichnete Element (align-items: start, also seine eigene Höhe).
-  // Andere Spaltenzahl oder Kachelgröße misst neu.
+  // Andere Spaltenzahl oder Kachelgröße misst neu. Lücken zählen nicht.
   let measuredFor = ''
   $effect(() => {
     slice
     const sig = cols + ':' + minWidth
     if (!el) return
     let hh = 0
-    for (const c of el.children) hh = Math.max(hh, c.getBoundingClientRect().height)
+    for (const c of el.children) if (!c.classList.contains('gap')) hh = Math.max(hh, c.getBoundingClientRect().height)
     if (!hh) return
     hh += rowGap
     const cur = untrack(() => rowH)
     if (sig !== measuredFor) {
       measuredFor = sig
       if (Math.abs(hh - cur) > 0.5) rowH = hh
-    } else if (hh > cur + 0.5) rowH = hh
+    } else if (hh > cur + 0.5) setRowH(hh)
   })
+
+  // Werden alle Zeilen höher, bleibt die oberste sichtbare stehen: nach einem Sprung weit nach
+  // hinten verschöbe sonst eine einzige höhere Kachel die Liste um viele Bildschirme.
+  function setRowH(next) {
+    const old = untrack(() => h)
+    rowH = next
+    const at = -(el.getBoundingClientRect().top - (root ? root.getBoundingClientRect().top : 0))
+    if (at <= old || Math.abs(next - old) < 0.5) return
+    const row = Math.floor(at / old)
+    const offset = at - row * old
+    tick().then(() => {
+      if (!el) return
+      const now = el.getBoundingClientRect().top - (root ? root.getBoundingClientRect().top : 0)
+      const by = now + row * next + offset
+      if (Math.abs(by) < 1) return
+      if (root) root.scrollTop += by
+      else window.scrollBy({ top: by, behavior: 'instant' })
+    })
+  }
 </script>
 
+<JumpList {marks} yOf={(i) => Math.floor(i / cols) * h} bind:outerW={width}>
 <div
   bind:this={el}
   class={'vgrid ' + cls}
   style="grid-template-columns: repeat({cols}, minmax(0, 1fr)); column-gap: {gap}px; row-gap: {rowGap}px; padding-top: {padTop}px; padding-bottom: {padBottom}px{rowH ? `; grid-auto-rows: ${rowH - rowGap}px` : ''}"
 >
-  {#each slice as it, i (key(it, first + i))}
-    {@render item(it, first + i)}
+  {#each keys as k, i (k)}
+    {#if slice[i] !== undefined}{@render item(slice[i], first + i)}{:else}<div class="gap" style:height={h - rowGap + 'px'}></div>{/if}
   {/each}
 </div>
+</JumpList>
 
 <style>
   .vgrid {
     display: grid;
     align-items: start;
     min-width: 0;
+    /* Die Stelle hält setRowH selbst; beides zusammen verschöbe doppelt. */
+    overflow-anchor: none;
+  }
+
+  .gap {
+    border-radius: 10px;
+    background: var(--surface-2);
+    opacity: 0.5;
   }
 </style>

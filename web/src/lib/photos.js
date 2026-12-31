@@ -389,50 +389,8 @@ export function takenText(taken, lang) {
 
 // --- Zeitleiste am Rand ---
 
-export const RAIL_PAD = 10
-
-// railY: Lage auf der Leiste für eine Stelle im Inhalt (proportional zum Scrollbereich).
-export function railY(contentY, railHeight, range) {
-  const f = Math.min(1, Math.max(0, contentY / Math.max(1, range)))
-  return RAIL_PAD + f * Math.max(1, railHeight - 2 * RAIL_PAD)
-}
-
-// contentAt: Umkehrung von railY (y relativ zur Leiste).
-export function contentAt(y, railHeight, range) {
-  const f = Math.min(1, Math.max(0, (y - RAIL_PAD) / Math.max(1, railHeight - 2 * RAIL_PAD)))
-  return f * range
-}
-
-// railMarks: Jahreszahlen (mit mindestens 16 px Abstand) und, wenn Platz ist, ein Punkt je Monat.
-// rows sind die Zeilen des Rasters mit dem Monat ihres ersten Eintrags (month: "2024-05").
-export function railMarks(rows, railHeight, range) {
-  const years = []
-  const months = []
-  let lastYear = ''
-  let lastMonth = ''
-  for (const row of rows) {
-    const month = row.month || ''
-    if (!month || month === lastMonth) continue
-    lastMonth = month
-    const year = month.slice(0, 4)
-    const at = railY(row.y, railHeight, range)
-    if (year !== lastYear) {
-      lastYear = year
-      years.push({ at, year })
-    } else months.push(at)
-  }
-  const placed = []
-  for (const y of years) {
-    if (placed.length && y.at - placed[placed.length - 1].at < 16) continue
-    if (y.at > railHeight - 6) continue
-    placed.push(y)
-  }
-  const dots = []
-  if (months.length && railHeight / (months.length + years.length) >= 7) {
-    for (const at of months) if (!placed.some((p) => Math.abs(p.at - at) < 9)) dots.push(at)
-  }
-  return { years: placed, dots }
-}
+// Die Rechnungen teilt sie sich mit der Sprungleiste anderer Listen (lib/jumprail.js).
+export { RAIL_PAD, railY, contentAt, railMarks } from './jumprail.js'
 
 // --- Auswahl ---
 

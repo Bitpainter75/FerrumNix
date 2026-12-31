@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
+	"github.com/Bitpainter75/FerrumNix/internal/jumpmarks"
 )
 
 // Bibliothek: Die Albenliste wird vollständig geholt und kurz je Konto und Server
@@ -148,7 +149,7 @@ func matches(a album, words []string) bool {
 }
 
 func lessText(a, b string) int {
-	return strings.Compare(strings.ToLower(a), strings.ToLower(b))
+	return strings.Compare(jumpmarks.Key(a), jumpmarks.Key(b))
 }
 
 // sortAlbums sortiert nach added, artist (Interpret, Jahr, Album), album oder year (Jahr,
@@ -213,9 +214,25 @@ func sortAlbums(list []album, by string, desc bool) {
 	})
 }
 
+// albumMarks: Sprungmarken der sortierten Alben. Nach added gibt es keine: Lyrion nennt nur die
+// Reihenfolge, kein Datum.
+func albumMarks(list []album, by string) *jumpmarks.Marks {
+	switch by {
+	case "artist":
+		return jumpmarks.Of(jumpmarks.Letters, len(list), func(i int) string { return jumpmarks.Letter(jumpmarks.Key(list[i].Artist)) })
+	case "album":
+		return jumpmarks.Of(jumpmarks.Letters, len(list), func(i int) string { return jumpmarks.Letter(jumpmarks.Key(list[i].Title)) })
+	case "year":
+		return jumpmarks.Of(jumpmarks.Times, len(list), func(i int) string { return jumpmarks.Year(list[i].Year) })
+	}
+	return nil
+}
+
 type albumsResp struct {
 	Total int     `json:"total"`
 	Items []album `json:"items"`
+	// Sprungmarken, nur mit marks=1.
+	Marks *jumpmarks.Marks `json:"marks,omitempty"`
 }
 
 func (m *Module) handleAlbums(w http.ResponseWriter, r *http.Request) {
@@ -264,7 +281,11 @@ func (m *Module) handleAlbums(w http.ResponseWriter, r *http.Request) {
 		limit = 200
 	}
 	offset = max(0, min(offset, total))
-	writeJSON(w, http.StatusOK, albumsResp{Total: total, Items: out[offset:min(total, offset+limit)]})
+	res := albumsResp{Total: total, Items: out[offset:min(total, offset+limit)]}
+	if q.Get("marks") == "1" {
+		res.Marks = albumMarks(out, q.Get("sort"))
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 type artistView struct {

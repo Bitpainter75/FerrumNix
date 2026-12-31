@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
+	"github.com/Bitpainter75/FerrumNix/internal/jumpmarks"
 	"github.com/Bitpainter75/FerrumNix/internal/modules/files"
 )
 
@@ -515,7 +516,11 @@ func (m *Module) handleAlbums(w http.ResponseWriter, r *http.Request) {
 		list = sorted
 	}
 	offset, end := pageOf(q, len(list))
-	writeJSON(w, http.StatusOK, map[string]any{"items": list[offset:end], "total": len(list), "complete": complete})
+	res := map[string]any{"items": list[offset:end], "total": len(list), "complete": complete}
+	if q.Get("marks") == "1" {
+		res["marks"] = albumMarks(list, q.Get("sort"))
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 func albumMatches(a *album, needle string) bool {
@@ -532,8 +537,12 @@ func albumMatches(a *album, needle string) bool {
 
 // sortAlbums: added (neueste zuerst als Vorgabe), artist, album, year.
 func sortAlbums(list []*album, by string, desc bool) {
+	keys := make(map[*album]albumKey, len(list))
+	for _, a := range list {
+		keys[a] = albumKey{title: jumpmarks.Key(a.Title), artist: jumpmarks.Key(a.Artist)}
+	}
 	less := func(a, b *album) bool {
-		if c := albumOrder(a, b, by); c != 0 {
+		if c := albumOrder(a, b, keys[a], keys[b], by); c != 0 {
 			return c < 0
 		}
 		// Feste Reihenfolge bei Gleichstand, damit Seiten (offset) nichts doppelt oder gar nicht
@@ -556,19 +565,21 @@ func yearKey(y int) int {
 	return y
 }
 
+// albumKey: Sortierschlüssel eines Albums (jumpmarks.Key), einmal je Sortierung berechnet.
+type albumKey struct{ title, artist string }
+
 // albumOrder vergleicht zwei Alben nach by (artist, album, year, sonst neueste zuerst).
-func albumOrder(a, b *album, by string) int {
+func albumOrder(a, b *album, ka, kb albumKey, by string) int {
 	lt := func(x bool) int {
 		if x {
 			return -1
 		}
 		return 1
 	}
-	la, lb := strings.ToLower(a.Title), strings.ToLower(b.Title)
 	switch by {
 	case "artist":
-		if !strings.EqualFold(a.Artist, b.Artist) {
-			return lt(strings.ToLower(a.Artist) < strings.ToLower(b.Artist))
+		if ka.artist != kb.artist {
+			return lt(ka.artist < kb.artist)
 		}
 		// Je Interpret nach Jahr, Alben ohne Jahr am Ende (Patrick, 2026-12-03).
 		if a.Year != b.Year {
@@ -586,10 +597,33 @@ func albumOrder(a, b *album, by string) int {
 		}
 		return 0
 	}
-	if la != lb {
-		return lt(la < lb)
+	if ka.title != kb.title {
+		return lt(ka.title < kb.title)
 	}
 	return 0
+}
+
+// albumMarks: Sprungmarken der sortierten Alben, nil bei Sortierungen ohne Buchstaben oder Zeit.
+func albumMarks(list []albumView, by string) *jumpmarks.Marks {
+	letters := func(name func(a *albumView) string) *jumpmarks.Marks {
+		return jumpmarks.Of(jumpmarks.Letters, len(list), func(i int) string { return jumpmarks.Letter(jumpmarks.Key(name(&list[i]))) })
+	}
+	times := func(label func(a *albumView) string) *jumpmarks.Marks {
+		return jumpmarks.Of(jumpmarks.Times, len(list), func(i int) string { return label(&list[i]) })
+	}
+	switch by {
+	case "artist":
+		return letters(func(a *albumView) string { return a.Artist })
+	case "album":
+		return letters(func(a *albumView) string { return a.Title })
+	case "year":
+		return times(func(a *albumView) string { return jumpmarks.Year(a.Year) })
+	case "recentPlayed":
+		return times(func(a *albumView) string { return jumpmarks.Month(a.LastPlayed) })
+	case "", "added":
+		return times(func(a *albumView) string { return jumpmarks.Month(a.AddedAt) })
+	}
+	return nil
 }
 
 func (m *Module) handleAlbum(w http.ResponseWriter, r *http.Request) {
@@ -689,7 +723,10 @@ func (m *Module) handleArtists(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, *a)
 	}
-	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
+	sort.Slice(out, func(i, j int) bool {
+		a, b := jumpmarks.Key(out[i].Name), jumpmarks.Key(out[j].Name)
+		return a < b || a == b && out[i].Name < out[j].Name
+	})
 	writeJSON(w, http.StatusOK, out)
 }
 

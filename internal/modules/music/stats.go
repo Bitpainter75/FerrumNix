@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/Bitpainter75/FerrumNix/internal/auth"
+	"github.com/Bitpainter75/FerrumNix/internal/jumpmarks"
 	"github.com/Bitpainter75/FerrumNix/internal/modules/files"
 )
 
@@ -434,30 +435,47 @@ func (f trackFilter) match(a *album, tv trackView) bool {
 	return true
 }
 
+// trackKeys: Sortierschlüssel eines Titels (jumpmarks.Key), einmal je Sortierung berechnet.
+type trackKeys struct{ title, artist, album string }
+
+func trackTitle(t *trackView) string {
+	if t.Title != "" {
+		return t.Title
+	}
+	return t.Name
+}
+
 // sortTrackViews: title, artist, album, year, duration, plays, rating, lastPlayed, added.
 func sortTrackViews(list []trackView, by string, desc bool) {
-	lower := strings.ToLower
-	title := func(t trackView) string {
-		if t.Title != "" {
-			return lower(t.Title)
-		}
-		return lower(t.Name)
+	type entry struct {
+		k trackKeys
+		v trackView
 	}
-	less := func(a, b trackView) bool {
+	es := make([]entry, len(list))
+	for i := range list {
+		es[i].v = list[i]
+		es[i].k.title = jumpmarks.Key(trackTitle(&list[i]))
+		if by == "artist" || by == "album" {
+			es[i].k.artist = jumpmarks.Key(list[i].Artist)
+			es[i].k.album = jumpmarks.Key(list[i].Album)
+		}
+	}
+	less := func(ea, eb *entry) bool {
+		a, b, ka, kb := &ea.v, &eb.v, &ea.k, &eb.k
 		switch by {
 		case "artist":
-			if lower(a.Artist) != lower(b.Artist) {
-				return lower(a.Artist) < lower(b.Artist)
+			if ka.artist != kb.artist {
+				return ka.artist < kb.artist
 			}
-			if lower(a.Album) != lower(b.Album) {
-				return lower(a.Album) < lower(b.Album)
+			if ka.album != kb.album {
+				return ka.album < kb.album
 			}
 			if a.Track != b.Track {
 				return a.Track < b.Track
 			}
 		case "album":
-			if lower(a.Album) != lower(b.Album) {
-				return lower(a.Album) < lower(b.Album)
+			if ka.album != kb.album {
+				return ka.album < kb.album
 			}
 			if a.Disc != b.Disc {
 				return a.Disc < b.Disc
@@ -490,8 +508,8 @@ func sortTrackViews(list []trackView, by string, desc bool) {
 				return a.Mtime < b.Mtime
 			}
 		}
-		if title(a) != title(b) {
-			return title(a) < title(b)
+		if ka.title != kb.title {
+			return ka.title < kb.title
 		}
 		// Feste Reihenfolge bei Gleichstand, damit Seiten (offset) nichts doppelt oder gar nicht
 		// liefern.
@@ -500,12 +518,44 @@ func sortTrackViews(list []trackView, by string, desc bool) {
 		}
 		return a.Path < b.Path
 	}
-	sort.SliceStable(list, func(i, j int) bool {
+	order := make([]int, len(es))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(i, j int) bool {
 		if desc {
-			return less(list[j], list[i])
+			return less(&es[order[j]], &es[order[i]])
 		}
-		return less(list[i], list[j])
+		return less(&es[order[i]], &es[order[j]])
 	})
+	for i, o := range order {
+		list[i] = es[o].v
+	}
+}
+
+// trackMarks: Sprungmarken der sortierten Titel, nil bei Sortierungen ohne Buchstaben oder Zeit.
+func trackMarks(list []trackView, by string) *jumpmarks.Marks {
+	letters := func(name func(t *trackView) string) *jumpmarks.Marks {
+		return jumpmarks.Of(jumpmarks.Letters, len(list), func(i int) string { return jumpmarks.Letter(jumpmarks.Key(name(&list[i]))) })
+	}
+	times := func(label func(t *trackView) string) *jumpmarks.Marks {
+		return jumpmarks.Of(jumpmarks.Times, len(list), func(i int) string { return label(&list[i]) })
+	}
+	switch by {
+	case "", "title":
+		return letters(trackTitle)
+	case "artist":
+		return letters(func(t *trackView) string { return t.Artist })
+	case "album":
+		return letters(func(t *trackView) string { return t.Album })
+	case "year":
+		return times(func(t *trackView) string { return jumpmarks.Year(t.Year) })
+	case "added":
+		return times(func(t *trackView) string { return jumpmarks.Month(t.Mtime) })
+	case "lastPlayed":
+		return times(func(t *trackView) string { return jumpmarks.Month(t.LastPlayed) })
+	}
+	return nil
 }
 
 func pageOf(q map[string][]string, total int) (int, int) {
@@ -571,7 +621,11 @@ func (m *Module) handleTracks(w http.ResponseWriter, r *http.Request) {
 	}
 	sortTracksFor(list, q)
 	offset, end := pageOf(q, len(list))
-	writeJSON(w, http.StatusOK, map[string]any{"items": list[offset:end], "total": len(list), "complete": complete})
+	res := map[string]any{"items": list[offset:end], "total": len(list), "complete": complete}
+	if q.Get("marks") == "1" {
+		res["marks"] = trackMarks(list, q.Get("sort"))
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 // handleTracksPlay liefert die Titel zum Abspielen einer ganzen Liste in einer Antwort: Filter und

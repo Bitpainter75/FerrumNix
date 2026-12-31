@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/Bitpainter75/FerrumNix/internal/jumpmarks"
 )
 
 // Bibliothek, Lesestand und Markierungen der E-Books (Migration 22). Alles ist privat je Konto
@@ -131,7 +133,7 @@ func (m *Module) handleBooks(w http.ResponseWriter, r *http.Request) {
 	if books == nil {
 		books = []Book{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": books, "authors": authors, "series": series,
+	writeJSON(w, http.StatusOK, map[string]any{"items": books, "authors": authors, "series": series, "marks": bookMarks(books, q.Get("sort")),
 		"rootsSet": rootsSet, "categories": cats, "uncategorized": uncategorized})
 }
 
@@ -409,32 +411,56 @@ func containsFold(list []string, s string) bool {
 
 // sortBooks: title (Vorgabe), author, added (neueste Datei zuerst), read (zuletzt gelesen).
 func sortBooks(b []Book, by string) {
-	less := func(i, j int) bool { return naturalLess(sortTitle(b[i]), sortTitle(b[j])) }
+	type entry struct {
+		title, author string // Sortierschlüssel
+		b             Book
+	}
+	es := make([]entry, len(b))
+	for i := range b {
+		es[i] = entry{title: jumpmarks.Key(sortTitle(b[i])), author: jumpmarks.Key(b[i].Author), b: b[i]}
+	}
+	less := func(x, y *entry) bool { return naturalLess(x.title, y.title) }
 	switch by {
 	case "author":
-		less = func(i, j int) bool {
-			if !strings.EqualFold(b[i].Author, b[j].Author) {
-				return naturalLess(b[i].Author, b[j].Author)
+		less = func(x, y *entry) bool {
+			if x.author != y.author {
+				return naturalLess(x.author, y.author)
 			}
-			if b[i].Series != b[j].Series {
-				return naturalLess(b[i].Series, b[j].Series)
+			if x.b.Series != y.b.Series {
+				return naturalLess(x.b.Series, y.b.Series)
 			}
-			if b[i].SeriesIndex != b[j].SeriesIndex {
-				return naturalLess(b[i].SeriesIndex, b[j].SeriesIndex)
+			if x.b.SeriesIndex != y.b.SeriesIndex {
+				return naturalLess(x.b.SeriesIndex, y.b.SeriesIndex)
 			}
-			return naturalLess(sortTitle(b[i]), sortTitle(b[j]))
+			return naturalLess(x.title, y.title)
 		}
 	case "added":
-		less = func(i, j int) bool { return b[i].Mtime > b[j].Mtime }
+		less = func(x, y *entry) bool { return x.b.Mtime > y.b.Mtime }
 	case "read":
-		less = func(i, j int) bool {
-			if b[i].LastRead != b[j].LastRead {
-				return b[i].LastRead > b[j].LastRead
+		less = func(x, y *entry) bool {
+			if x.b.LastRead != y.b.LastRead {
+				return x.b.LastRead > y.b.LastRead
 			}
-			return naturalLess(sortTitle(b[i]), sortTitle(b[j]))
+			return naturalLess(x.title, y.title)
 		}
 	}
-	sort.SliceStable(b, less)
+	sort.SliceStable(es, func(i, j int) bool { return less(&es[i], &es[j]) })
+	for i := range es {
+		b[i] = es[i].b
+	}
+}
+
+// bookMarks: Sprungmarken der sortierten Bücher.
+func bookMarks(b []Book, by string) *jumpmarks.Marks {
+	switch by {
+	case "author":
+		return jumpmarks.Of(jumpmarks.Letters, len(b), func(i int) string { return jumpmarks.Letter(jumpmarks.Key(b[i].Author)) })
+	case "added":
+		return jumpmarks.Of(jumpmarks.Times, len(b), func(i int) string { return jumpmarks.Month(b[i].Mtime) })
+	case "read":
+		return jumpmarks.Of(jumpmarks.Times, len(b), func(i int) string { return jumpmarks.Month(b[i].LastRead) })
+	}
+	return jumpmarks.Of(jumpmarks.Letters, len(b), func(i int) string { return jumpmarks.Letter(jumpmarks.Key(sortTitle(b[i]))) })
 }
 
 func sortTitle(b Book) string {

@@ -4,6 +4,7 @@
   // ein Klick auf den Titel spielt die Liste ab dieser Zeile.
   // Wie in FerrumKix: Strg und Umschalt wählen mehrere Titel, Strg+A alle; das Kontextmenü
   // (Rechtsklick, langes Drücken) gilt der Auswahl.
+  import { tick } from 'svelte'
   import Icon from '../Icon.svelte'
   import Rating from './Rating.svelte'
   import MusicLink from './MusicLink.svelte'
@@ -18,17 +19,20 @@
   import { t } from '../../lib/i18n.js'
   import { formatTime, trackKey } from '../../lib/music.js'
   import { tracks } from '../../lib/player.svelte.js'
-  import { nearEnd } from '../../lib/paging.js'
   import VirtualGrid from '../VirtualGrid.svelte'
 
-  let { items = [], total = 0, sort = '', order = 'asc', onsort = null, onplay, onqueue, onrate, onmore = null, compact = false, addToList = null } = $props()
+  // items hat die volle Länge, noch nicht Geladenes ist undefined (lib/sparsepager.js): onrange meldet
+  // den sichtbaren Bereich, ensure(von, bis) lädt einen Bereich ganz, marks sind die Sprungmarken.
+  let { items = [], sort = '', order = 'asc', onsort = null, onplay, onqueue, onrate, marks = null, onrange = null, ensure = null, compact = false, addToList = null } = $props()
 
   let sel = $state(new Set())
   let anchor = -1
   let ctx = $state(null)
-  const keyOf = (x) => x.area + ':' + x.path
-  // Neue Liste: Auswahl weg. Nachgeladene Seiten hängen nur an (gleicher erster Eintrag, nicht
-  // kürzer) und lassen die Auswahl stehen.
+  const keyOf = (x) => (x ? x.area + ':' + x.path : '')
+  // So viele Titel lädt eine Auswahl über Lücken hinweg höchstens nach.
+  const maxEnsure = 5000
+  // Neue Liste: Auswahl weg. Nachgeladene Seiten (gleicher erster Eintrag, nicht kürzer) lassen
+  // die Auswahl stehen.
   let shownFirst = ''
   let shownLen = 0
   $effect(() => {
@@ -41,9 +45,26 @@
     anchor = -1
   })
 
-  function click(e, i) {
+  // full: sind alle Titel von a bis b da, notfalls nachgeladen?
+  async function full(a, b) {
+    const gap = () => {
+      for (let i = a; i < b; i++) if (items[i] === undefined) return true
+      return false
+    }
+    if (!gap()) return true
+    return b - a <= maxEnsure && !!(await ensure?.(a, b)) && (await tick(), !gap())
+  }
+
+  async function click(e, i) {
     if (e.ctrlKey || e.metaKey || e.shiftKey) {
-      const r = selectClick(sel, items.map(keyOf), i, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey }, anchor)
+      const from = anchor
+      // Reicht der Bereich über zu viel Ungeladenes, gilt der Klick nur diesem Titel.
+      if (e.shiftKey && from >= 0 && !(await full(Math.min(from, i), Math.max(from, i) + 1))) {
+        sel = new Set([keyOf(items[i])])
+        anchor = i
+        return
+      }
+      const r = selectClick(sel, Array.from(items, keyOf), i, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey }, anchor)
       sel = r.sel
       anchor = r.anchor
       return
@@ -63,9 +84,8 @@
 
   function menu(e, i) {
     e?.preventDefault?.()
-    const keys = items.map(keyOf)
-    const chosen = contextTargets(sel, keys, i)
-    const list = items.filter((x) => chosen.includes(keyOf(x)))
+    const chosen = new Set(contextTargets(sel, Array.from(items, keyOf), i))
+    const list = items.filter((x) => x && chosen.has(keyOf(x)))
     const one = list.length === 1 ? list[0] : null
     ctx = {
       x: e ? e.clientX : null,
@@ -82,7 +102,7 @@
   function onkey(e) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && !/^(INPUT|TEXTAREA)$/.test(e.target?.tagName || '')) {
       e.preventDefault()
-      sel = new Set(items.map(keyOf))
+      full(0, items.length).then(() => (sel = new Set(items.filter(Boolean).map(keyOf))))
     } else if (e.key === 'Escape' && sel.size) {
       sel = new Set()
     }
@@ -118,7 +138,7 @@
   {/if}
   <!-- Nur die sichtbaren Zeilen werden gezeichnet (VirtualGrid): flüssig auch mit Zehntausenden
        Titeln. -->
-  <VirtualGrid items={items} key={(raw) => raw.area + ':' + raw.path} estimate={30}>
+  <VirtualGrid {items} {marks} {onrange} key={keyOf} estimate={30}>
   {#snippet item(raw, i)}
     {@const tr = live(raw)}
     {@const ar = artistLink(tr)}
@@ -134,10 +154,6 @@
     </div>
   {/snippet}
   </VirtualGrid>
-  {#if onmore && items.length < total}
-    <!-- Kurz vor dem Ende lädt die nächste Seite von selbst; der Knopf bleibt als Rückfall. -->
-    <button class="more" use:nearEnd={{ onmore, key: items.length }} onclick={onmore}>{t('music.more', { n: total - items.length })}</button>
-  {/if}
 </div>
 
 {#if ctx}
@@ -236,9 +252,9 @@
     padding: 12px 8px;
   }
 
-  .more {
-    align-self: center;
-    margin-top: 10px;
+  /* Steht neben den Zeilen die Sprungleiste, bleibt der Kopf über den Spalten. */
+  .table:has(:global(.jump-side)) .head {
+    padding-right: 56px;
   }
 
   .compact .head,
@@ -274,6 +290,10 @@
       grid-template-columns: minmax(0, 1fr) auto 28px;
       grid-template-areas: 'title duration act' 'artist rating act';
       gap: 0 8px;
+    }
+
+    .table:has(:global(.jump-side)) .head {
+      padding-right: 32px;
     }
 
     .title {

@@ -17,7 +17,7 @@ export const rescan = (id) => api('POST', `${base}/servers/${id}/rescan`)
 
 // --- Bibliothek ---
 
-export function getLyrionAlbums(server, { q = '', sort = 'added', desc = false, fav = false, artist = '', offset = 0, limit = 200, fresh = false } = {}) {
+export function getLyrionAlbums(server, { q = '', sort = 'added', desc = false, fav = false, artist = '', offset = 0, limit = 200, fresh = false, marks = false } = {}) {
   const p = new URLSearchParams()
   if (q) p.set('q', q)
   if (sort) p.set('sort', sort)
@@ -26,6 +26,7 @@ export function getLyrionAlbums(server, { q = '', sort = 'added', desc = false, 
   if (artist) p.set('artist', artist)
   if (offset) p.set('offset', String(offset))
   if (fresh) p.set('fresh', '1')
+  if (marks) p.set('marks', '1')
   p.set('limit', String(limit))
   return get(`${base}/servers/${server}/albums?${p}`)
 }

@@ -19,7 +19,7 @@
   import { t, errorText } from '../../lib/i18n.js'
   import { navigate } from '../../lib/router.svelte.js'
   import { formatTime, albumSortFor } from '../../lib/music.js'
-  import { createPager, nearEnd } from '../../lib/paging.js'
+  import { createSparsePager } from '../../lib/sparsepager.js'
   import { getLyrionAlbums, getLyrionArtists, getLyrionAlbum, setLyrionFavorite, rescan, getServerStatus, trackFromLyrion } from '../../lib/lyrion.js'
   import { player, playList, enqueue } from '../../lib/player.svelte.js'
   import { playAlbumOn, addAlbumOn } from '../../lib/lyrionremote.svelte.js'
@@ -44,7 +44,8 @@
   let artist = $state(kept?.lyrionArtist || '')
   let artists = $state([])
   let unresolved = $state('') // Name ohne Treffer in der Liste der Interpreten
-  let albums = $state([])
+  let albums = $state.raw([]) // volle Länge, noch nicht Geladenes ist undefined
+  let marks = $state.raw(null)
   let total = $state(0)
   let loading = $state(true)
   let error = $state('')
@@ -56,18 +57,16 @@
   // wählt (albumSortFor in lib/music.js).
   let pickedSort = $state(false)
   let eff = $derived(albumSortFor({ picked: pickedSort, q, sort, order: desc ? 'desc' : 'asc' }))
-  let done = $state(true)
 
-  // Seitenweise (lib/paging.js); am Ende des Rasters lädt nearEnd die nächste Seite.
+  // Seitenweise (lib/sparsepager.js): geladen wird, was zu sehen ist.
   let query = {}
-  const pager = createPager({
+  const pager = createSparsePager({
     pageSize: PAGE,
-    keyOf: (a) => a.id,
-    load: ({ offset, limit }) => getLyrionAlbums(server.id, { ...query, offset, limit }),
+    load: ({ offset, limit, marks: want }) => getLyrionAlbums(server.id, { ...query, offset, limit, marks: want }),
     onupdate: (st) => {
       albums = st.items
       total = st.total
-      done = st.done
+      marks = st.marks
       loading = st.loading
       if (st.error) error = errorText(st.error)
     },
@@ -232,11 +231,12 @@
 
   async function toggleFav(a) {
     const on = !a.favorite
-    const patch = (list) => list.map((x) => (x.id === a.id ? { ...x, favorite: on } : x))
-    pager.set(fav && !on ? albums.filter((x) => x.id !== a.id) : patch(albums))
+    pager.update((x) => (x?.id === a.id ? { ...x, favorite: on } : x))
     if (album && album.album.id === a.id) album = { ...album, album: { ...album.album, favorite: on } }
     try {
       await setLyrionFavorite(server.id, a.id, on)
+      // Unter "Favoriten" fällt das Album heraus und alles dahinter rückt nach.
+      if (fav && !on) pager.reload()
     } catch (err) {
       error = errorText(err)
       load()
@@ -368,7 +368,7 @@
     <p class="dim small">{t('music.albumsCount', { n: total })}</p>
     <!-- Pfeiltasten (lib/listnav.js): nur Fokus, Enter öffnet das Album. -->
     <div use:listnav={{ grid: true, activate: false }}>
-      <VirtualGrid items={albums} key={(a) => a.id} minWidth={160} gap={18} rowGap={18} estimate={220}>
+      <VirtualGrid items={albums} {marks} onrange={pager.need} key={(a) => a.id} minWidth={160} gap={18} rowGap={18} estimate={220}>
       {#snippet item(a)}
         <div class="tile" role="group" oncontextmenu={(e) => albumMenu(e, a)} use:longpress={() => albumMenu(null, a)}>
           <button class="tcover" data-nav onclick={() => go({ lalbum: a.id })} title={a.title}>
@@ -384,9 +384,6 @@
       {/snippet}
       </VirtualGrid>
     </div>
-    {#if !done}
-      <p class="more" use:nearEnd={{ onmore: () => pager.more(), key: albums.length }}><button onclick={() => pager.more()} disabled={loading}>{t('lyrion.more')}</button></p>
-    {/if}
   {/if}
 {/if}
 
@@ -474,11 +471,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .more {
-    margin: 16px 0;
-    text-align: center;
   }
 
   .empty {

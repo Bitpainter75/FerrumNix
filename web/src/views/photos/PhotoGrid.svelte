@@ -12,6 +12,7 @@
   // Farbetikett; auf kleinen Kacheln werden sie kleiner (tileTier).
   import { onMount, untrack } from 'svelte'
   import Icon from '../Icon.svelte'
+  import JumpRail from '../JumpRail.svelte'
   import SelectDot from '../SelectDot.svelte'
   import { t } from '../../lib/i18n.js'
   import { thumbUrl } from '../../lib/files.js'
@@ -30,8 +31,6 @@
     tileBadges,
     tileTier,
     railMarks,
-    railY,
-    contentAt,
     timeGroups,
     clampZoom,
     rotationStyle,
@@ -131,7 +130,6 @@
     raf = requestAnimationFrame(() => {
       raf = 0
       scrollTop = scroller?.scrollTop || 0
-      flash()
     })
   }
 
@@ -301,7 +299,6 @@
 
   // --- Zeitleiste ---
 
-  let railEl = $state(null)
   let railH = $derived(viewH)
   let range = $derived(Math.max(1, layout.height - viewH))
   function monthOf(gi) {
@@ -309,16 +306,6 @@
     return group === 'year' ? k : k.slice(0, 7)
   }
   let marks = $derived(railed ? railMarks(layout.rows.map((r) => ({ y: r.y, month: monthOf(r.group) })), railH, range) : { years: [], dots: [] })
-  let nowY = $derived(railY(scrollTop, railH, range))
-  let dragging = $state(false)
-  let hoverY = $state(null)
-  let flashing = $state(false)
-  let flashTimer = 0
-  function flash() {
-    flashing = true
-    clearTimeout(flashTimer)
-    flashTimer = setTimeout(() => (flashing = false), 1000)
-  }
   function bubbleAt(contentY) {
     const r = layout.rows[Math.min(rowAt(layout.rows, contentY, layout.size), layout.rows.length - 1)]
     if (!r) return ''
@@ -326,35 +313,9 @@
     if (group === 'year') return k
     return groupTitle('month', k.slice(0, 7), '', lang)
   }
-  let bubbleY = $derived(hoverY ?? nowY)
-  let bubbleText = $derived(railed ? bubbleAt(hoverY !== null ? contentAt(hoverY, railH, range) : scrollTop) : '')
-  function seek(e) {
-    const rect = railEl.getBoundingClientRect()
-    const y = contentAt(e.clientY - rect.top, railH, range)
+  function seek(y) {
     scroller.scrollTop = y
     scrollTop = y
-  }
-  function railDown(e) {
-    dragging = true
-    railEl.setPointerCapture(e.pointerId)
-    seek(e)
-    e.preventDefault()
-  }
-  function railMove(e) {
-    if (dragging) {
-      seek(e)
-      return
-    }
-    if (e.pointerType !== 'mouse') return
-    hoverY = e.clientY - railEl.getBoundingClientRect().top
-  }
-  function railEnd() {
-    dragging = false
-    flash()
-  }
-
-  function yearText(y) {
-    return y
   }
 
   let unknown = $derived(t(group === 'camera' ? 'photos.noCamera' : 'photos.unknown'))
@@ -443,28 +404,16 @@
     </div>
   </div>
   {#if railed && layout.rows.length}
-    <div
-      class="scrub"
-      class:dragging
-      class:flash={flashing}
-      class:hover={hoverY !== null}
-      bind:this={railEl}
-      role="scrollbar"
-      aria-controls={scrollId}
-      aria-valuenow={Math.round((scrollTop / range) * 100)}
-      aria-orientation="vertical"
-      tabindex="-1"
-      onpointerdown={railDown}
-      onpointermove={railMove}
-      onpointerup={railEnd}
-      onpointercancel={railEnd}
-      onpointerleave={() => (hoverY = null)}
-    >
-      {#each marks.years as y (y.year)}<span class="year" style:top={y.at + 'px'}>{yearText(y.year)}</span>{/each}
-      {#each marks.dots as d, i (i)}<span class="dot" style:top={d + 'px'}></span>{/each}
-      <span class="now" style:top={nowY + 'px'}></span>
-      <span class="bubble" style:top={bubbleY + 'px'}>{bubbleText}</span>
-    </div>
+    <JumpRail
+      labels={marks.years.map((y) => ({ at: y.at, text: y.year }))}
+      dots={marks.dots}
+      height={railH}
+      {range}
+      pos={scrollTop}
+      textAt={bubbleAt}
+      onseek={seek}
+      controls={scrollId}
+    />
   {/if}
 </div>
 
@@ -757,80 +706,5 @@
   .marks-tiny .fav :global(svg) {
     width: 14px;
     height: 14px;
-  }
-
-  .scrub {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    right: 0;
-    width: var(--rail-w);
-    z-index: 3;
-    touch-action: none;
-    user-select: none;
-    -webkit-user-select: none;
-    cursor: pointer;
-    border-left: 1px solid var(--border);
-  }
-
-  .year {
-    position: absolute;
-    left: 0;
-    right: 0;
-    text-align: center;
-    font-size: 11px;
-    font-weight: 650;
-    color: var(--text-dim);
-    transform: translateY(-50%);
-    line-height: 14px;
-    pointer-events: none;
-  }
-
-  .dot {
-    position: absolute;
-    left: 50%;
-    width: 4px;
-    height: 4px;
-    margin: -2px 0 0 -2px;
-    border-radius: 2px;
-    background: var(--border);
-    pointer-events: none;
-  }
-
-  .now {
-    position: absolute;
-    left: 3px;
-    right: 3px;
-    height: 3px;
-    margin-top: -1px;
-    border-radius: 2px;
-    background: var(--accent);
-    pointer-events: none;
-  }
-
-  .bubble {
-    position: absolute;
-    right: calc(var(--rail-w) + 6px);
-    display: none;
-    padding: 6px 12px;
-    border-radius: 16px;
-    background: var(--accent);
-    color: var(--accent-text);
-    font-weight: 700;
-    white-space: nowrap;
-    transform: translateY(-50%);
-    pointer-events: none;
-  }
-
-  .scrub.dragging .bubble,
-  .scrub.flash .bubble,
-  .scrub.hover .bubble {
-    display: block;
-  }
-
-  @media (max-width: 600px) {
-    .year {
-      font-size: 10px;
-    }
   }
 </style>

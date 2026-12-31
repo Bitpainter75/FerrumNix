@@ -7,6 +7,9 @@
   // Bedienung wie in der Ablage: Klick wählt (Strg ergänzt, Umschalt bis hierher), Doppelklick
   // oder Enter öffnet, der runde Knopf auf dem Cover öffnet direkt. Auf Geräten ohne Maus öffnet
   // ein Tipp, solange nichts ausgewählt ist.
+  import { MediaQuery } from 'svelte/reactivity'
+  import JumpList from '../JumpList.svelte'
+  import { gridColumns } from '../../lib/paging.js'
   import SortMenu from '../SortMenu.svelte'
   import { useSectionViewPref } from '../../lib/sectionviews.js'
   import ToolMenu from '../ToolMenu.svelte'
@@ -82,6 +85,16 @@
   // svelte-ignore state_referenced_locally
   let category = $state(categoryFromQuery(query))
   let sort = $state('title')
+  let marks = $state.raw(null) // Sprungmarken der Liste (JumpList)
+  let gridEl = $state(null)
+  let gridW = $state(0)
+  // Spalten nach der Breite samt Sprungleiste; auf dem Handy kleinere Kacheln.
+  const phone = new MediaQuery('max-width: 600px')
+  let gridCols = $derived(gridColumns(gridW, phone.current ? tileW * 0.78 : tileW, 16))
+  function bookY(i) {
+    const c = gridEl?.children
+    return c?.[i] ? c[i].getBoundingClientRect().top - c[0].getBoundingClientRect().top : 0
+  }
   let reading = $state([])
   let open = $state(null)
   let readerModule = $state(null)
@@ -148,6 +161,7 @@
       ])
       if (n !== run) return
       items = res.items || []
+      marks = res.marks || null
       rootsSet = res.rootsSet !== false
       authors = res.authors || []
       series = res.series || []
@@ -659,7 +673,8 @@
       {#if !noFilter}<button onclick={clearFilters}>{t('photos.filter.clear')}</button>{/if}
     </div>
   {:else}
-    <div class="grid" style="--tile: {tileW}px">
+    <JumpList {marks} yOf={bookY} bind:outerW={gridW}>
+    <div class="grid" bind:this={gridEl} style:grid-template-columns="repeat({gridCols}, minmax(0, 1fr))">
       {#each items as b (bookKey(b))}
         <div class="book sel-host" class:picked={selected.has(bookKey(b))} role="group" oncontextmenu={(e) => bookMenu(e, b)} use:longpress={() => bookMenu(null, b)}>
           <button class="cover-btn" data-nav data-key={bookKey(b)} onclick={(e) => clickBook(e, b, items)} ondblclick={() => openBook(b)} title={b.path}>
@@ -686,6 +701,7 @@
         </div>
       {/each}
     </div>
+    </JumpList>
   {/if}
   </div>
   </div>
@@ -891,7 +907,6 @@
 
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(var(--tile, 140px), 100%), 1fr));
     gap: 18px var(--gap-edge, 14px);
   }
 
@@ -1091,11 +1106,5 @@
     padding: 60px 16px;
     color: var(--text-dim);
     text-align: center;
-  }
-
-  @media (max-width: 600px) {
-    .grid {
-      grid-template-columns: repeat(auto-fill, minmax(min(calc(var(--tile, 140px) * 0.78), 100%), 1fr));
-    }
   }
 </style>

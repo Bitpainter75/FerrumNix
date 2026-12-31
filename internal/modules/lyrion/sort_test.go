@@ -25,3 +25,21 @@ func TestSortAlbumsArtistYearMissingLast(t *testing.T) {
 		t.Fatalf("order %v", got)
 	}
 }
+
+// Marken stehen dort, wo in der sortierten Liste ein neuer Buchstabe oder ein neues Jahr beginnt;
+// nach added nennt Lyrion kein Datum, also keine Marken.
+func TestAlbumMarks(t *testing.T) {
+	list := []album{{ID: "1", Title: "Zoo", Year: 1999}, {ID: "2", Title: "Über", Year: 2001}, {ID: "3", Title: "udo", Year: 1999}, {ID: "4", Title: "1984"}}
+	for _, c := range []struct {
+		by, want string
+		desc     bool
+	}{{"album", "[{# 0} {U 1} {Z 3}]", false}, {"album", "[{Z 0} {U 1} {# 3}]", true}, {"year", "[{2001 0} {1999 1} { 3}]", true}} {
+		sortAlbums(list, c.by, c.desc)
+		if got := fmt.Sprint(albumMarks(list, c.by).Items); got != c.want {
+			t.Errorf("%s: %s", c.by, got)
+		}
+	}
+	if albumMarks(list, "added") != nil {
+		t.Error("added: Marken ohne Datum")
+	}
+}

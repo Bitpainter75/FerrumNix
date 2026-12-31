@@ -84,7 +84,8 @@
   import { playList, playLoaded, enqueue, rememberTracks, infoOf, rateTrack, togglePlay, player } from '../../lib/player.svelte.js'
   import { offlineSupported } from '../../lib/offline.js'
   import { listnav, rangeOf } from '../../lib/listnav.js'
-  import { createPager, nearEnd } from '../../lib/paging.js'
+  import { createSparsePager, loadedRun } from '../../lib/sparsepager.js'
+  import { letterMarks } from '../../lib/jumprail.js'
   import { isMarked, isLoading, toggleMark } from '../../lib/offlinestore.svelte.js'
 
   let { me, onLogout, query = '' } = $props()
@@ -100,15 +101,18 @@
   let randomLimit = 0
   let randomSeq = 0
   let navWidth = $state(0)
-  let trackItems = $state([])
+  let trackItems = $state.raw([]) // volle Länge, noch nicht Geladenes ist undefined
   let trackTotal = $state(0)
+  let trackMarks = $state.raw(null)
   let trackSort = $state('title')
   let trackOrder = $state('asc')
   let genres = $state([])
   let decades = $state([])
-  let albums = $state([])
+  let albums = $state.raw([]) // wie trackItems
+  let albumMarks = $state.raw(null)
   let total = $state(0)
   let artists = $state([])
+  let artistMarks = $derived(letterMarks(artists, (ar) => ar.name))
   let lists = $state([])
   // Suchwort wie beim letzten Verlassen (lib/sectionmemory.js); Kategorie und Filter stehen in der
   // Adresse, zu der die Navigation zurückführt.
@@ -205,18 +209,16 @@
 
   let spec = $derived(categorySpec(tab, { artist, genre, year, decade, sort, order }))
 
-  // Alben und Titel kommen seitenweise (lib/paging.js); am Listenende lädt nearEnd die nächste
-  // Seite. Früher kam nur die erste Seite (200 Alben): nach Name sortiert endete die Liste bei A.
-  let albumsDone = $state(true)
+  // Alben und Titel kommen seitenweise (lib/sparsepager.js): geladen wird, was zu sehen ist, auch
+  // nach einem Sprung ans Ende.
   let albumQuery = {} // Abfrage der laufenden Liste
-  const albumPager = createPager({
+  const albumPager = createSparsePager({
     pageSize: 300,
-    keyOf: (a) => a.id,
-    load: ({ offset, limit }) => getAlbums({ ...albumQuery, offset, limit }),
+    load: ({ offset, limit, marks }) => getAlbums({ ...albumQuery, offset, limit, marks: marks ? 1 : 0 }),
     onupdate: (st) => {
       albums = st.items
       total = st.total
-      albumsDone = st.done
+      albumMarks = st.marks
       loading = st.loading && !st.loaded
       if (st.error) error = errorText(st.error)
     },
@@ -236,7 +238,6 @@
       albumPager.stop()
       albums = []
       total = 0
-      albumsDone = true
       loading = false
       return
     }
@@ -245,7 +246,6 @@
     albumPager.reset()
   }
 
-  let tracksDone = $state(true)
   // Je Abfrage ein eigener Pager; feste Listen (Entdecken: die neuesten 50 Titel usw.) haben
   // mit max eine Obergrenze.
   let trackPager = null
@@ -263,35 +263,25 @@
     if (!query) {
       trackItems = []
       trackTotal = 0
-      tracksDone = true
       return
     }
     const { params, max } = query
-    trackPager = createPager({
+    trackPager = createSparsePager({
       pageSize: max || 300,
       max,
-      keyOf: (x) => x.area + ':' + x.path,
-      load: ({ offset, limit }) =>
-        getTracks({ ...params, offset, limit }).then((res) => {
+      load: ({ offset, limit, marks }) =>
+        getTracks({ ...params, offset, limit, marks }).then((res) => {
           rememberTracks(res.items || [])
           return res
         }),
       onupdate: (st) => {
         trackItems = st.items
         trackTotal = st.total
-        tracksDone = st.done
+        trackMarks = max ? null : st.marks
         if (st.error) error = errorText(st.error)
       },
     })
     trackPager.reset()
-  }
-
-  function moreAlbums() {
-    if (!albumsDone) albumPager.more()
-  }
-
-  function moreTracks() {
-    if (!tracksDone) trackPager?.more()
   }
 
   async function loadCategory() {
@@ -343,8 +333,9 @@
     loadTracks()
   }
 
-  function playTracks(list, i) {
-    playList(list.map((x) => ({ ...x, enabled: true })), i)
+  function playTracks(items, i) {
+    const { list, index } = loadedRun(items, i)
+    playList(list.map((x) => ({ ...x, enabled: true })), index)
   }
 
   // Ganze Listen abspielen. Der Server wählt aus allen passenden Titeln, auch aus noch nicht
@@ -1127,7 +1118,7 @@
   {:else if tab === 'artists' && !artist}
     {#if artists.length}
       <div use:listnav={tileNav}>
-      <VirtualGrid items={artists} key={(ar) => ar.name} minWidth={musicTileSizes[tileSize]} gap={18} rowGap={18} estimate={musicTileSizes[tileSize] + 50}>
+      <VirtualGrid items={artists} marks={artistMarks} key={(ar) => ar.name} minWidth={musicTileSizes[tileSize]} gap={18} rowGap={18} estimate={musicTileSizes[tileSize] + 50}>
         {#snippet item(ar)}
           {@const name = ar.name || t('music.unknownArtist')}
           <div class="tile" role="group" oncontextmenu={(e) => artistMenu(e, ar)} use:longpress={() => artistMenu(null, ar)}>
@@ -1212,7 +1203,7 @@
       {:else if albums.length}
         {#if spec.tracks}<h3 class="sub">{t('music.albums')}</h3>{/if}
         <p class="dim small">{t('music.albumsCount', { n: total })}</p>
-        <VirtualGrid items={albums} key={(a) => a.id} minWidth={musicTileSizes[tileSize]} gap={18} rowGap={18} estimate={musicTileSizes[tileSize] + 60}>
+        <VirtualGrid items={albums} marks={albumMarks} onrange={albumPager.need} key={(a) => a.id} minWidth={musicTileSizes[tileSize]} gap={18} rowGap={18} estimate={musicTileSizes[tileSize] + 60}>
           {#snippet item(a)}
             <div class="tile" role="group" oncontextmenu={(e) => tileMenu(e, a)} use:longpress={() => tileMenu(null, a)}>
               <button class="tcover" data-nav onclick={() => openAlbum(a.id)} title={a.title}>
@@ -1227,9 +1218,6 @@
             </div>
           {/snippet}
         </VirtualGrid>
-        {#if !albumsDone}
-          <div class="sentinel" use:nearEnd={{ onmore: moreAlbums, key: albums.length }}><span class="dim small">{t('app.loading')}</span></div>
-        {/if}
       {/if}
     {/if}
     </div>
@@ -1238,7 +1226,6 @@
       {#if !spec.albums}{@render playListButtons()}{/if}
       <TrackTable
         items={trackItems}
-        total={trackTotal}
         sort={tab === 'tracks' ? trackSort : spec.tracks.sort}
         order={tab === 'tracks' ? trackOrder : spec.tracks.order}
         onsort={tab === 'tracks' ? sortTracksBy : null}
@@ -1246,7 +1233,9 @@
         onqueue={(tr) => enqueue([tr])}
         onrate={(tr, change) => rateTrack(tr, change)}
         {addToList}
-        onmore={tracksDone ? null : moreTracks}
+        marks={trackMarks}
+        onrange={(a, b) => trackPager?.need(a, b)}
+        ensure={(a, b) => trackPager?.ensure(a, b)}
       />
     {/if}
   {/if}
@@ -1401,12 +1390,6 @@
     min-width: 0;
   }
 
-  .sentinel {
-    display: flex;
-    justify-content: center;
-    min-height: 48px;
-    padding: 12px;
-  }
 
   .tcover {
     position: relative;

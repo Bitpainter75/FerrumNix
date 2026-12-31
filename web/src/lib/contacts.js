@@ -1,6 +1,7 @@
 // Kontakte: Aufrufe des Moduls contacts und Hilfen für Formular, Namen und Sortierung. Der
 // Server liest und schreibt die vCard; die Oberfläche arbeitet mit den bekannten Feldern
 // (fields) und lässt alles Übrige unberührt.
+import { letterOf } from './jumprail.js'
 import { api, get, ApiError } from './api.js'
 
 const base = '/m/contacts'
@@ -220,14 +221,7 @@ export function initials(name) {
   return (first + last).toUpperCase()
 }
 
-// letterOf ist der Buchstabe für die Buchstabenleiste: A bis Z, Umlaute wie ihr Grundbuchstabe,
-// alles andere "#".
-export function letterOf(sortKey) {
-  const c = String(sortKey || '').trim().charAt(0)
-  if (!c) return '#'
-  const plain = c.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase()
-  return /^[A-Z]$/.test(plain) ? plain : '#'
-}
+export { letterOf }
 
 // groupByLetter teilt eine sortierte Liste in Abschnitte je Buchstabe.
 export function groupByLetter(items) {

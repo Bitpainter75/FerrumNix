@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Music, books and contacts: a strip beside long lists jumps to a letter, or to a year where the list is sorted by year or date. Tap a letter or drag along the strip; a bubble shows where you are. It follows the sorting, in both directions, and stays away from short lists and from lists sorted by rating, plays or length. Lists from Lyrion have it too, except when sorted by "Added".
+- Music: long lists have their full length right away. Jumping or scrolling to the end loads only what you see instead of everything before it.
+- Music and books: names with accents are sorted with their base letter, so "Ärzte" is found under A and no longer after Z.
+- Contacts: names in Cyrillic or Greek letters get their own headings.
 - Contacts: select several at once, with the box in front of a contact, with Ctrl and Shift, or on the phone with a tap once one is selected. Selected contacts can be deleted, moved to another address book, exported as a vCard file, or added to and removed from groups together.
 - Contacts: merge contacts. A preview shows the result before anything changes. Numbers, addresses, groups and notes of all of them are kept; where name, company, birthday or photo differ, you choose.
 - Contacts: a "Duplicates" page finds contacts with the same name, email address or phone number, also when the number is written differently. Clear ones can be merged in one go, and "Not duplicates" hides a suggestion.

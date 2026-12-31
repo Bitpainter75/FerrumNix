@@ -5,6 +5,7 @@
   import { jumpKeys, navIndex, revealItem } from '../../lib/gridnav.js'
   import { setSearchText, useSectionSearch } from '../../lib/searchstore.svelte.js'
   import { keepSection, onSectionLink, openSection } from '../../lib/sectionmemory.svelte.js'
+  import JumpList from '../JumpList.svelte'
   import FilterBar from '../FilterBar.svelte'
   import { onMount } from 'svelte'
   import AppFrame from '../AppFrame.svelte'
@@ -69,7 +70,13 @@
   let lang = $derived(currentLanguage())
 
   let sections = $derived(groupByLetter(sortContacts(items, lang)))
-  let letters = $derived(sections.map((s) => s.letter))
+  // Sprungmarken: je Buchstabe die Stelle der Überschrift.
+  let marks = $derived({ kind: 'letter', items: sections.map((s, i) => ({ label: s.letter, at: i })) })
+  let listEl = $state(null)
+  function headY(i) {
+    const heads = listEl?.querySelectorAll('.sect')
+    return heads?.[i] ? heads[i].getBoundingClientRect().top - listEl.getBoundingClientRect().top : 0
+  }
   let canWriteAny = $derived(books.some((b) => b.canWrite))
   let bookOf = (id) => books.find((b) => b.id === id)
 
@@ -444,10 +451,6 @@
     }
   }
 
-  function jump(letter) {
-    document.getElementById('contacts-letter-' + letter)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-  }
-
   let menuItems = $derived([
     { icon: 'contacts', label: t('contacts.books'), action: () => go('/contacts/books') },
     ...(canWriteAny ? [{ icon: 'merge', label: t('contacts.duplicates'), action: () => go('/contacts/duplicates') }] : []),
@@ -534,8 +537,11 @@
         </div>
       {:else}
         <div class="scroll">
-          {#each sections as s (s.letter)}
-            <h3 id={'contacts-letter-' + s.letter} class="letter">{s.letter}</h3>
+          <JumpList {marks} yOf={headY}>
+          <div bind:this={listEl}>
+          {#each sections as s, si (si)}
+            <section class="sect">
+            <h3 class="letter">{s.letter}</h3>
             {#each s.items as it (it.id)}
               <div class="row" class:on={selected?.id === it.id} class:sel={picked.has(it.id)}>
                 <SelectBox checked={picked.has(it.id)} label={t('select.item', { name: it.name })} onpick={(e) => pick(e, it)} />
@@ -548,13 +554,11 @@
                 </button>
               </div>
             {/each}
+            </section>
           {/each}
+          </div>
+          </JumpList>
         </div>
-        {#if letters.length > 3}
-          <nav class="letters" aria-label={t('contacts.letters')}>
-            {#each letters as l (l)}<button onclick={() => jump(l)}>{l}</button>{/each}
-          </nav>
-        {/if}
       {/if}
       <Resizer name="contacts-list" side="left" label={t('panel.resize')} />
     </section>
@@ -786,22 +790,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .letters {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    padding: 4px 2px;
-  }
-
-  .letters button {
-    padding: 1px 6px;
-    border: none;
-    background: none;
-    color: var(--accent);
-    font-size: 0.7rem;
-    font-weight: 600;
   }
 
   .empty,
