@@ -82,3 +82,18 @@ func TestMarksMatchSortedLists(t *testing.T) {
 		}
 	}
 }
+
+// Absteigend nach added heißt neueste zuerst, wie bei allen anderen Sortierungen.
+func TestSortAlbumsAddedDirection(t *testing.T) {
+	list := []*album{{ID: "a", AddedAt: 2}, {ID: "b", AddedAt: 3}, {ID: "c", AddedAt: 1}}
+	order := func(desc bool) string {
+		sortAlbums(list, "added", desc)
+		return list[0].ID + list[1].ID + list[2].ID
+	}
+	if got := order(true); got != "bac" {
+		t.Errorf("desc: %s", got)
+	}
+	if got := order(false); got != "cab" {
+		t.Errorf("asc: %s", got)
+	}
+}

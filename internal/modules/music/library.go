@@ -508,7 +508,8 @@ func (m *Module) handleAlbums(w http.ResponseWriter, r *http.Request) {
 		for i := range list {
 			idx[ptrs[i]] = list[i].stat
 		}
-		sortAlbums(ptrs, by, q.Get("order") == "desc")
+		// Ohne Angabe die neuesten zuerst.
+		sortAlbums(ptrs, by, q.Get("order") == "desc" || (q.Get("order") == "" && (by == "" || by == "added")))
 		sorted := make([]albumView, len(ptrs))
 		for i, p := range ptrs {
 			sorted[i] = albumView{album: *p, stat: idx[p]}
@@ -535,7 +536,7 @@ func albumMatches(a *album, needle string) bool {
 	return false
 }
 
-// sortAlbums: added (neueste zuerst als Vorgabe), artist, album, year.
+// sortAlbums: added, artist, album, year; aufsteigend heißt bei added die ältesten zuerst.
 func sortAlbums(list []*album, by string, desc bool) {
 	keys := make(map[*album]albumKey, len(list))
 	for _, a := range list {
@@ -591,9 +592,8 @@ func albumOrder(a, b *album, ka, kb albumKey, by string) int {
 			return lt(a.Year < b.Year)
 		}
 	default:
-		// Neueste zuerst; desc kehrt um.
 		if a.AddedAt != b.AddedAt {
-			return lt(a.AddedAt > b.AddedAt)
+			return lt(a.AddedAt < b.AddedAt)
 		}
 		return 0
 	}
