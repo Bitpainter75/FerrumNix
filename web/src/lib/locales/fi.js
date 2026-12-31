@@ -797,6 +797,7 @@ export default {
   'navlayout.bottomLast': "Palkkiin jää vähintään yksi kohde. Valitse ensin toinen poistaaksesi tämän.",
   'navlayout.bottomNone': "Mikään valituista kohteista ei ole tällä hetkellä käytettävissä. Siihen asti palkki näyttää saman kuin päävalikko.",
   'account.title': "Tili",
+  'account.security': "Kirjautuminen ja turvallisuus",
   'appearance.theme': "Teema",
   'appearance.accent': "Korostusväri",
   'appearance.strength': "Korostuksen voimakkuus",

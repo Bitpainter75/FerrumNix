@@ -797,6 +797,7 @@ export default {
   'navlayout.bottomLast': "Minst en post blir kvar i fältet. Välj först en annan för att ta bort den här.",
   'navlayout.bottomNone': "Ingen av de valda posterna är tillgänglig just nu. Så länge visar fältet samma sak som huvudmenyn.",
   'account.title': "Konto",
+  'account.security': "Inloggning och säkerhet",
   'appearance.theme': "Tema",
   'appearance.accent': "Accentfärg",
   'appearance.strength': "Accentstyrka",

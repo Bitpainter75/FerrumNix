@@ -798,6 +798,7 @@ export default {
   'navlayout.bottomLast': "At least one entry stays in the bar. Select another one first to remove this one.",
   'navlayout.bottomNone': "None of the selected entries is available at the moment. Until then the bar shows the same as the main menu.",
   'account.title': "Account",
+  'account.security': "Sign-in and security",
   'appearance.theme': "Theme",
   'appearance.accent': "Accent color",
   'appearance.strength': "Accent strength",

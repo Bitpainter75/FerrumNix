@@ -27,7 +27,7 @@
   import { wikiData } from '../lib/wikistore.svelte.js'
   import { helpUrlForRoute, isHelpKey } from '../lib/help.js'
   import { uploads } from '../lib/uploads.svelte.js'
-  import { accountPath, accountPagesFor } from '../lib/account.js'
+  import { accountPath, accountPages, accountPage } from '../lib/account.js'
   import { clearSections, openFromMenu } from '../lib/sectionmemory.svelte.js'
   import { saveAndClose } from '../lib/player.svelte.js'
 
@@ -166,7 +166,7 @@
   }
 
   // Die Einträge des Kontos führen auf die Seiten unter /account (lib/account.js).
-  let accountHere = $derived(route.current.view === 'account' ? route.current.page || 'appearance' : '')
+  let accountHere = $derived(route.current.view === 'account' ? accountPage(route.current.page) : '')
   // Alle Seiten aus derselben Liste wie die Leiste des Kontos, damit im Menü keine fehlt.
   const userPage = (p) => ({
     icon: p.icon,
@@ -176,9 +176,9 @@
     action: () => go(accountPath(p.id)),
   })
   let userItems = $derived([
-    ...accountPagesFor(me).filter((p) => p.id !== 'about').map(userPage),
+    ...accountPages.filter((p) => p.id !== 'about').map(userPage),
     { icon: 'help', label: t('help.title'), action: openHelp },
-    ...accountPagesFor(me).filter((p) => p.id === 'about').map(userPage),
+    ...accountPages.filter((p) => p.id === 'about').map(userPage),
     { divider: true },
     { icon: 'logout', label: t('nav.logout'), action: logout },
   ])

@@ -797,6 +797,7 @@ export default {
   'navlayout.bottomLast': "Almeno una voce resta nella barra. Per togliere questa, scegline prima un'altra.",
   'navlayout.bottomNone': "Nessuna delle voci selezionate è disponibile al momento. Nel frattempo la barra mostra le stesse voci del menu principale.",
   'account.title': "Account",
+  'account.security': "Accesso e sicurezza",
   'appearance.theme': "Tema",
   'appearance.accent': "Colore accento",
   'appearance.strength': "Intensità dell'accento",

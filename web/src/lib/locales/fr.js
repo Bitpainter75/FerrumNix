@@ -797,6 +797,7 @@ export default {
   'navlayout.bottomLast': "Au moins une entrée reste dans la barre. Choisissez-en d'abord une autre pour retirer celle-ci.",
   'navlayout.bottomNone': "Aucune des entrées sélectionnées n'est disponible pour le moment. En attendant, la barre affiche la même chose que le menu principal.",
   'account.title': "Compte",
+  'account.security': "Connexion et sécurité",
   'appearance.theme': "Thème",
   'appearance.accent': "Couleur d'accent",
   'appearance.strength': "Intensité de l'accent",

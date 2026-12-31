@@ -7,6 +7,7 @@
 - Contacts: a "Duplicates" page finds contacts with the same name, email address or phone number, also when the number is written differently. Clear ones can be merged in one go, and "Not duplicates" hides a suggestion.
 - A new page starts at the top. Opening an album, a folder, an artist or another section from far down in a list kept the scroll position before, which on the phone ended at the bottom of the new page. Going back returns to the place in the list you came from, and reloading keeps it too.
 - Documents, files and books on the phone: the selection circle only selects. The details no longer open over the list with every selection; "Details" (the i) in the selection bar opens them, and they close again when you select something else.
+- Account: changing the password, passkeys and recovery codes are now together on one page, "Sign-in and security", each in a section that opens with a click. The account menu is shorter by two entries; "Devices and app passwords" stays a page of its own. Existing links still lead to the right section.
 
 ## 0.9.28
 

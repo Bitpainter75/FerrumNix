@@ -797,6 +797,7 @@ export default {
   'navlayout.bottomLast': "Al menos una entrada permanece en la barra. Elige antes otra para quitar esta.",
   'navlayout.bottomNone': "Ninguna de las entradas seleccionadas está disponible ahora. Mientras tanto, la barra muestra lo mismo que el menú principal.",
   'account.title': "Cuenta",
+  'account.security': "Inicio de sesión y seguridad",
   'appearance.theme': "Tema",
   'appearance.accent': "Color de acento",
   'appearance.strength': "Intensidad del acento",

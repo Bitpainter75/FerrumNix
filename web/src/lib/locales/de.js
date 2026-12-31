@@ -797,6 +797,7 @@ export default {
   'navlayout.bottomLast': "Mindestens ein Eintrag bleibt in der Leiste. Wähle erst einen anderen, um diesen herauszunehmen.",
   'navlayout.bottomNone': "Keiner der gewählten Einträge ist gerade verfügbar. Solange steht in der Leiste dasselbe wie im Hauptmenü.",
   'account.title': "Konto",
+  'account.security': "Anmeldung und Sicherheit",
   'appearance.theme': "Thema",
   'appearance.accent': "Akzentfarbe",
   'appearance.strength': "Akzentstärke",

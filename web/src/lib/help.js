@@ -37,6 +37,7 @@ const accountChapters = {
   notifications: '13-mobile.html',
   offline: '13-mobile.html',
   devices: '06-contacts-calendar.html',
+  security: '01-welcome.html',
   password: '01-welcome.html',
   passkeys: '01-welcome.html',
   about: '14-administration.html',

@@ -11,7 +11,8 @@
   import { passwordChangeWrap } from '../../lib/vaultstore.svelte.js'
   import { cryptoAvailable } from '../../lib/vaultcrypto.js'
 
-  let { me } = $props()
+  // onchanged(endOthers): das Kennwort ist geändert; mit endOthers sind auch die Passkeys weg.
+  let { me, onchanged = () => {} } = $props()
 
   let oldPw = $state('')
   let newPw = $state('')
@@ -67,6 +68,7 @@
       await post('/me/password', { oldPassword: oldPw, newPassword: newPw, code: code.replace(/\s/g, ''), endOthers, vault: wrap ? wrap.wrap : null })
       wrap?.apply()
       done = true
+      onchanged(endOthers)
       oldPw = newPw = newPw2 = code = ''
     } catch (err) {
       error = errorText(err)

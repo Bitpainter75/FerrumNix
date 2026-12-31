@@ -797,6 +797,7 @@ export default {
   'navlayout.bottomLast': "Na pasku zostaje co najmniej jedna pozycja. Aby usunąć tę, najpierw wybierz inną.",
   'navlayout.bottomNone': "Żadna z wybranych pozycji nie jest teraz dostępna. Do tego czasu pasek pokazuje to samo co menu główne.",
   'account.title': "Konto",
+  'account.security': "Logowanie i bezpieczeństwo",
   'appearance.theme': "Motyw",
   'appearance.accent': "Kolor akcentu",
   'appearance.strength': "Intensywność akcentu",

@@ -797,6 +797,7 @@ export default {
   'navlayout.bottomLast': "V liště zůstává alespoň jedna položka. Chcete-li tuto odebrat, nejprve vyberte jinou.",
   'navlayout.bottomNone': "Žádná z vybraných položek momentálně není k dispozici. Do té doby lišta zobrazuje totéž co hlavní nabídka.",
   'account.title': "Účet",
+  'account.security': "Přihlášení a zabezpečení",
   'appearance.theme': "Motiv",
   'appearance.accent': "Barva zvýraznění",
   'appearance.strength': "Síla zvýraznění",

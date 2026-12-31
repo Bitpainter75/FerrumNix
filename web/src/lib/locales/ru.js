@@ -797,6 +797,7 @@ export default {
   'navlayout.bottomLast': "На панели остаётся хотя бы один пункт. Сначала выберите другой, чтобы убрать этот.",
   'navlayout.bottomNone': "Ни один из выбранных пунктов сейчас недоступен. До тех пор панель показывает то же, что главное меню.",
   'account.title': "Учётная запись",
+  'account.security': "Вход и безопасность",
   'appearance.theme': "Тема",
   'appearance.accent': "Акцентный цвет",
   'appearance.strength': "Насыщенность акцента",

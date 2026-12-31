@@ -1,6 +1,6 @@
 <script>
   // Bereich "Konto" (/account/<seite>): Erscheinungsbild, Benachrichtigungen, Offline verfügbar,
-  // Geräte und App-Kennwörter, Wiederherstellungscodes und Über FerrumNix als eigene Seiten
+  // Anmeldung und Sicherheit, Geräte und App-Kennwörter und Über FerrumNix als eigene Seiten
   // statt Dialogen. Erreichbar über das Kontomenü oben rechts und auf dem Handy über "Mehr"; die
   // Leiste links nennt alle Seiten, die gerade offene ist hervorgehoben.
   import AppFrame from '../AppFrame.svelte'
@@ -11,27 +11,25 @@
   import AlertsPanel from '../account/AlertsPanel.svelte'
   import OfflinePanel from '../account/OfflinePanel.svelte'
   import AppPasswordsPanel from '../account/AppPasswordsPanel.svelte'
-  import RecoveryPanel from '../account/RecoveryPanel.svelte'
   import AboutPanel from '../account/AboutPanel.svelte'
-  import PasswordPanel from '../account/PasswordPanel.svelte'
-  import PasskeysPanel from '../account/PasskeysPanel.svelte'
+  import SecurityPanel from '../account/SecurityPanel.svelte'
   import NavigationPanel from '../account/NavigationPanel.svelte'
   import LanguagePanel from '../account/LanguagePanel.svelte'
   import { t } from '../../lib/i18n.js'
   import { navigate } from '../../lib/router.svelte.js'
-  import { accountPagesFor, accountPage, accountPath } from '../../lib/account.js'
+  import { accountPages, accountPage, accountPath, securitySection } from '../../lib/account.js'
 
   let { me, onLogout, page = '' } = $props()
 
   let drawer = $state(false)
-  let pages = $derived(accountPagesFor(me))
-  let current = $derived(accountPage(page, me))
-  let info = $derived(pages.find((p) => p.id === current))
+  let current = $derived(accountPage(page))
+  let section = $derived(securitySection(page, me))
+  let info = $derived(accountPages.find((p) => p.id === current))
 
-  // Eine unbekannte oder nicht sichtbare Seite in der Adresszeile durch die gezeigte ersetzen.
+  // Eine unbekannte Seite oder einen nicht sichtbaren Abschnitt in der Adresszeile durch die gezeigte ersetzen.
   $effect(() => {
     const want = accountPath(current)
-    if (page !== current && location.pathname !== want) history.replaceState(history.state, '', want)
+    if (page !== current && !section && location.pathname !== want) history.replaceState(history.state, '', want)
   })
 
   function go(e, id) {
@@ -48,7 +46,7 @@
         <span class="avatar">{me.username.slice(0, 1).toUpperCase()}</span>
         <strong>{me.username}</strong>
       </div>
-      {#each pages as p (p.id)}
+      {#each accountPages as p (p.id)}
         <a class="item" class:here={current === p.id} href={accountPath(p.id)} onclick={(e) => go(e, p.id)} aria-current={current === p.id ? 'page' : undefined}>
           <Icon name={p.icon} size={18} /><span>{t(p.label)}</span>
         </a>
@@ -66,10 +64,8 @@
         <LanguagePanel {me} />
       {:else if current === 'navigation'}
         <NavigationPanel />
-      {:else if current === 'password'}
-        <PasswordPanel {me} />
-      {:else if current === 'passkeys'}
-        <PasskeysPanel {me} />
+      {:else if current === 'security'}
+        <SecurityPanel {me} {section} />
       {:else if current === 'notifications'}
         <PushPanel {me} />
         <AlertsPanel />
@@ -77,8 +73,6 @@
         <OfflinePanel />
       {:else if current === 'devices'}
         <AppPasswordsPanel {me} />
-      {:else if current === 'recovery'}
-        <RecoveryPanel {me} />
       {:else if current === 'about'}
         <AboutPanel />
       {/if}

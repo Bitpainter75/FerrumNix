@@ -797,6 +797,7 @@ export default {
   'navlayout.bottomLast': "Setidaknya satu entri tetap di bilah. Pilih entri lain terlebih dahulu untuk menghapus yang ini.",
   'navlayout.bottomNone': "Tidak ada entri terpilih yang tersedia saat ini. Sampai saat itu bilah menampilkan hal yang sama dengan menu utama.",
   'account.title': "Akun",
+  'account.security': "Login dan keamanan",
   'appearance.theme': "Tema",
   'appearance.accent': "Warna aksen",
   'appearance.strength': "Kekuatan aksen",

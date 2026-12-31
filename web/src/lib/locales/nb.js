@@ -797,6 +797,7 @@ export default {
   'navlayout.bottomLast': "Minst én oppføring blir stående i linjen. Velg en annen først for å fjerne denne.",
   'navlayout.bottomNone': "Ingen av de valgte oppføringene er tilgjengelige for øyeblikket. Inntil videre viser linjen det samme som hovedmenyen.",
   'account.title': "Konto",
+  'account.security': "Innlogging og sikkerhet",
   'appearance.theme': "Tema",
   'appearance.accent': "Aksentfarge",
   'appearance.strength': "Aksentstyrke",

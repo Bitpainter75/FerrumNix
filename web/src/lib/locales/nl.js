@@ -797,6 +797,7 @@ export default {
   'navlayout.bottomLast': "Er blijft minstens één vermelding in de balk. Kies eerst een andere om deze weg te halen.",
   'navlayout.bottomNone': "Geen van de gekozen vermeldingen is nu beschikbaar. Zolang toont de balk hetzelfde als het hoofdmenu.",
   'account.title': "Account",
+  'account.security': "Inloggen en beveiliging",
   'appearance.theme': "Thema",
   'appearance.accent': "Accentkleur",
   'appearance.strength': "Accentsterkte",

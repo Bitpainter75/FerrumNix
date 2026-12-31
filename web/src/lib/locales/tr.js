@@ -797,6 +797,7 @@ export default {
   'navlayout.bottomLast': "Çubukta en az bir kayıt kalır. Bunu kaldırmak için önce başka birini seçin.",
   'navlayout.bottomNone': "Seçili kayıtların hiçbiri şu anda kullanılamıyor. O zamana kadar çubuk ana menüyle aynı şeyi gösterir.",
   'account.title': "Hesap",
+  'account.security': "Oturum açma ve güvenlik",
   'appearance.theme': "Tema",
   'appearance.accent': "Vurgu rengi",
   'appearance.strength': "Vurgu yoğunluğu",

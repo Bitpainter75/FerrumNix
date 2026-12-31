@@ -797,6 +797,7 @@ export default {
   'navlayout.bottomLast': "Mindst én post bliver i bjælken. Vælg først en anden for at fjerne denne.",
   'navlayout.bottomNone': "Ingen af de valgte poster er tilgængelige lige nu. Så længe viser bjælken det samme som hovedmenuen.",
   'account.title': "Konto",
+  'account.security': "Login og sikkerhed",
   'appearance.theme': "Tema",
   'appearance.accent': "Accentfarve",
   'appearance.strength': "Accentstyrke",
