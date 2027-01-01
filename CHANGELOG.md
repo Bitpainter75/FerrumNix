@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+FerrumTix (the plugin for servers):
+
+- The list of servers shows CPU and memory as rings with the current value, each with a curve of the last three hours. CPU was not in the list before.
+
 ## 0.9.29
 
 - Music, books and contacts: a strip beside long lists jumps to a letter, or to a year where the list is sorted by year or date. Tap a letter or drag along the strip; a bubble shows where you are. It follows the sorting, in both directions, and stays away from short lists and from lists sorted by rating, plays or length. Lists from Lyrion have it too, except when sorted by "Recently added".
