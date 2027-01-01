@@ -5,6 +5,7 @@
 FerrumTix (the plugin for servers):
 
 - The list of servers shows CPU and memory as rings with the current value, each with a curve of the last three hours. CPU was not in the list before.
+- The same rings and curves are on the page of each server under "Overview" and on its tile in the overview of FerrumNix. The tile now shows CPU as well, unless you chose yourself what it shows; then tick "CPU" at the server under "Overview tile". The tile needs this version of FerrumNix and the matching FerrumTix.
 
 ## 0.9.29
 

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { textIn, pluginPath, pluginTitle, pluginSubNav, pluginNavEntry, railPluginEntries, pluginNoteText, rightsOf } from './plugins.js'
 import { pluginTiles, availableTiles, isPluginTile, keepHidden } from './overview.js'
-import { sparkPath, stateClass } from './pluginview.js'
+import { sparkPath, splitFacts, stateClass, trendPath } from './pluginview.js'
 import { parseRoute } from './routes.js'
 import { activeNav, railEntries } from './appnav.js'
 import { helpUrlForRoute } from './help.js'
@@ -81,6 +81,16 @@ describe('plugin tiles', () => {
     expect(sparkPath([0, 50, 100], 100)).toBe('M0.00 30.00 L50.00 15.00 L100.00 0.00')
     expect(stateClass('error')).toBe('error')
     expect(stateClass('<b>')).toBe('')
+  })
+  it('zeichnet Ring und Kurve nur für Zeilen mit Verlauf und lässt Lücken offen', () => {
+    expect(trendPath([0, 50, 100])).toEqual({ line: 'M0.0 30.0L50.0 15.0L100.0 0.0', area: 'M0.0 30.0L50.0 15.0L100.0 0.0L100.0 30L0.0 30Z' })
+    expect(trendPath([10, null, 20])).toEqual({ line: 'M0.0 27.0h0.1M100.0 24.0h0.1', area: '' })
+    expect(trendPath([null, '<b>']).line).toBe('')
+    expect(trendPath(undefined).line).toBe('')
+    const cpu = { pct: 5, trend: [1, 2] }
+    const disk = { pct: 50 }
+    expect(splitFacts([cpu, disk, { trend: [1] }])).toEqual({ gauges: [cpu], rows: [disk, { trend: [1] }] })
+    expect(splitFacts(undefined)).toEqual({ gauges: [], rows: [] })
   })
 })
 
