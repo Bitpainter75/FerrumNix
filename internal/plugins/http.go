@@ -370,6 +370,10 @@ func (m *Manager) uiModule(ctx context.Context, p plugin) ([]byte, error) {
 	h := sha256.Sum256(b)
 	if hex.EncodeToString(h[:]) != sum {
 		m.o.Log.Warn("plugin ui hash mismatch", "plugin", p.ID)
+		// Meist wurde das Plugin gerade aktualisiert: das neue Manifest gleich holen statt erst mit dem
+		// nächsten Lauf des Jobs. Die Oberfläche fragt nach dem Fehler die Liste neu ab und lädt dann
+		// das neue Modul.
+		m.checkOne(ctx, p.ID)
 		return nil, ErrManifest
 	}
 	m.uiMu.Lock()

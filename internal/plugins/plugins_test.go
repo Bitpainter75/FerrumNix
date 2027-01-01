@@ -345,6 +345,25 @@ func TestPairProxyAndBackChannel(t *testing.T) {
 	if rec.Code == 200 {
 		t.Fatal("ui with wrong hash delivered")
 	}
+	// Nach einem Update des Plugins gilt das neue Manifest gleich nach dem ersten Fehlschlag, ohne Tick.
+	f.mu.Lock()
+	sum := sha256.Sum256(f.ui)
+	f.man.UI = &UI{Module: f.man.UI.Module, SHA256: hex.EncodeToString(sum[:]), Element: f.man.UI.Element}
+	f.mu.Unlock()
+	rec = httptest.NewRecorder()
+	e.m.UIHandler().ServeHTTP(rec, as(e.admin, "192.168.1.20", "GET", entries[0].Module, nil))
+	if rec.Code == 200 {
+		t.Fatal("new ui delivered under the old address")
+	}
+	rec = httptest.NewRecorder()
+	e.m.UserHandler().ServeHTTP(rec, as(e.admin, "192.168.1.20", "GET", "/api/plugins", nil))
+	entries = nil
+	json.Unmarshal(rec.Body.Bytes(), &entries)
+	rec = httptest.NewRecorder()
+	e.m.UIHandler().ServeHTTP(rec, as(e.admin, "192.168.1.20", "GET", entries[0].Module, nil))
+	if rec.Code != 200 || rec.Body.String() != "alert(1)" {
+		t.Fatalf("ui after update %d %s", rec.Code, rec.Body)
+	}
 
 	// Rückkanal: Geheimnis, Hinweis, Kachel.
 	if err := e.m.SetSecret(ctx, "linux", "ssh:nas", "PRIVATE"); err != nil {

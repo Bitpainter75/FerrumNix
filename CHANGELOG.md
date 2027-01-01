@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Plugins: after an update of a plugin and FerrumNix together, its page no longer says for up to a minute that it could not be loaded.
+
 FerrumTix (the plugin for servers):
 
 - The list of servers shows CPU and memory as rings with the current value, each with a curve of the last three hours. CPU was not in the list before.
